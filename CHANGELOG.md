@@ -8,6 +8,16 @@ tag lists the merged pull requests in detail.
 
 ### Added
 
+- **Live incidents** (issue #53): the running service now builds incidents from the agent's data by itself. A background pass at start
+  and every 30 seconds reads the agent's records stored since the previous pass and rebuilds only the incidents they touch (an
+  OOM kill, a record of an incident's window, a `gap` recorded after it), so an incident is stored, and shown in the list and on the
+  overview, normally within a minute of its kill, with no new option. Each incident is marked `live` or `after the fact` (the new
+  column and header entry *Detected*): live when a record of one of its kills was stored live, else rebuilt from backfilled or imported
+  data; incidents stored before read `after the fact` until rebuilt. The reconstruction, also of `vandoxd incidents`, now reads the
+  agent's `kernel_event` records as kills and boots, joined with their log-line copies into one kill or boot, and puts the agent's `gap`
+  records of the window into the timeline as entries of type `gap`; the memory the re-run held for the agent test of a kill is gone.
+  Kills stored before the upgrade and every import still need `vandoxd incidents`. The pass logs four lines under the logger `live
+  incidents`; nothing alerts.
 - **Services and MariaDB view** (issue #52): the new page *Services* (`/services`), between *Network* and *Logs*, shows for a range (the presets
   *1 h* to *1 y* or *From* and *To*, in UTC; 30 days by default) the table of the tracked services with their availability (the time a recorded
   state holds, up to 1 hour 5 minutes; time in a gap or beyond that counts as unknown), not-available time, restarts and latest state, and

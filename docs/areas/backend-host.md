@@ -108,6 +108,12 @@ sub-command in [Log import](log-import.md).
   `HourlyValues`, `TemplateHours`, `Incidents`, `Holds`), `retention program rollup` (76, information, `Snapshots`, `Skipped`, `Buckets`), `retention removal program rollups` (77, information,
   `FiveMinuteRows`, `HourlyRows`), `retention connection rollup` (79, information, `Snapshots`, `Skipped`, `Buckets`, `Trimmed`), `retention removal connection rollups` (80, information, `FiveMinuteRows`, `HourlyRows`), `retention step busy` (71, warning, `Operation`) and `retention step failed`
   (72, error, `Operation`, `Error`, the store's error text). A pass that changed nothing writes nothing.
+- The live incident pass ([Incidents](incidents.md), *When incidents are built*) writes four lines under the logger `live incidents`, with
+  counts as attributes and never stored text: `live incidents start` (event 86, information, `AfterId`, the first pass of this version,
+  which sets the cursor), `live incidents pass` (83, information, `Records`, `Created`, `Updated`, `Unchanged`, `Skipped`, after a pass that
+  rebuilt a range), `live incidents pass busy` (84, warning, the database was busy) and `live incidents pass failed` (85, error, `Error`:
+  the store's message for a store failure, only the exception's type name for any other). Each is written at most once per pass. A refused
+  incident is logged as `incident skipped` under the same logger, as in `vandoxd incidents`.
 
 ## Shutdown
 
@@ -119,6 +125,8 @@ finish, the database is closed, the service logs `vandoxd stopped` and exits 0.
 - The retention job is a hosted service of the service process only: it folds metric values into rollups and removes expired data in
   bounded steps from start-up on ([Retention and rollups](retention.md)). The stop signal ends it between steps; a step that has begun
   commits or rolls back first, and the drain and the close of the database come after it.
+- The live incident service is a second hosted service beside it: a pass at start and every 30 seconds ([Incidents](incidents.md), *When
+  incidents are built*). No failure of a pass reaches the host; the stop signal cancels a pass that has begun and ends the service.
 - A second signal ends the process at once. The deadline and the health timeout are constants, not options.
 
 ## Container image
@@ -219,7 +227,7 @@ finish, the database is closed, the service logs `vandoxd stopped` and exits 0.
   and log lines: [Ingest endpoint](ingest-endpoint.md).
 - The configuration file and the secrets: [Configuration and secrets](configuration-and-secrets.md); the options: [Configuration
   options](configuration-options.md).
-- The retention job, its periods and its steps: [Retention and rollups](retention.md). The import sub-command: [Log import](log-import.md). The incident reconstruction, the template statistics and the forensics report
+- The retention job, its periods and its steps: [Retention and rollups](retention.md). The import sub-command: [Log import](log-import.md). The incident reconstruction (the sub-command and the service's pass), the template statistics and the forensics report
   themselves: [Incidents](incidents.md), [Log templates](log-templates.md), [Forensics report](forensics-report.md).
 - The database: [Storage](storage.md). The batch format: [Wire format](wire-format.md). The agent's sending: [Agent
   sending](agent-sending.md).
@@ -231,6 +239,6 @@ finish, the database is closed, the service logs `vandoxd stopped` and exits 0.
 
 `Vandox.Backend` (`Cli/CommandLine`, `Hosting/BackendApp`, `ServeCommand` (the drain in a `finally`), `ListenerRoutes`, `PortRoutingMiddleware`,
 `SecurityHeadersMiddleware`, `HealthEndpoint`, `PingChecker`, `Cli/HealthCheckCommand`, `Cli/StoreCommand`, `Cli/TemplatesCommand`,
-`Retention/RetentionService`, `Logging/JsonLineLogger` with `[LoggerMessage]` methods in `Hosting/BackendLog`; the web UI as a Blazor Web App in the Interactive Server render
+`Retention/RetentionService`, `Incidents/LiveIncidentService` (registered in `ServeCommand` beside it), `Logging/JsonLineLogger` with `[LoggerMessage]` methods in `Hosting/BackendLog`; the web UI as a Blazor Web App in the Interactive Server render
 mode), `deploy/backend/` (Dockerfile, compose file, example configuration), `.github/scripts/smoke-test-backend.sh`. The ingest endpoint's
 types are listed in [Ingest endpoint](ingest-endpoint.md), *Implementation*.

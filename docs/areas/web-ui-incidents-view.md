@@ -5,7 +5,7 @@
 The pages of the [web UI](web-ui.md) that show the stored incidents: the list (`/incidents`), the incident page
 (`/incidents/<number>`) with the charts of its window and its notes, and the note endpoint (`POST /incidents/<number>/notes`), the first
 write of the web UI. The user relies on it to look at an outage and to write down what was found. The incidents themselves are built
-by `vandoxd incidents` ([Incidents](incidents.md)); the store reads and the note save are in
+by the running service from the agent's records and by `vandoxd incidents` ([Incidents](incidents.md)); the store reads and the note save are in
 [Storage reading](storage-reading.md) and [Storage writing](storage-writing.md).
 
 ## Behavior
@@ -13,8 +13,9 @@ by `vandoxd incidents` ([Incidents](incidents.md)); the store reads and the note
 ### List page (`/incidents`)
 
 - The page lists the stored incidents **newest first** (by window start, then number), **20 per page**: the number (a link to its page),
-  the time of the first kill (a link to the logs of that moment, below), the duration, the kills, the victim, the cause and the backup
-  state, and a marker for an incident that has a note.
+  the time of the first kill (a link to the logs of that moment, below), the duration, the kills, the victim, the cause, the backup
+  state, **Detected** and a marker for an incident that has a note. *Detected* is `live` or `after the fact` ([Incidents](incidents.md),
+  *Content*, the detected mark); an incident stored without a mark shows `after the fact`.
 - The duration runs from the first to the last kill (`H:MM:SS`, hours not bounded, `0:00:00` for one kill; the window's length is
   mostly the configured padding and is shown on the incident page). The victim is the command of the first kill, followed by `and
   further kills` when there are more. The cause is the programs that grew most in the window (`+<n> MiB` each, rounded half away from
@@ -31,14 +32,14 @@ by `vandoxd incidents` ([Incidents](incidents.md)); the store reads and the note
 ### Incident page (`/incidents/<number>`)
 
 - Header: the window, the first and the last kill (each a link to the logs of that moment), the duration from the first to the last kill,
-  the number of kills, and when the incident was built and last changed (UTC).
+  the number of kills, **Detected** (`live` or `after the fact`, after the kills) and when the incident was built and last changed (UTC).
 - Then the kills kept in the document (time, host, victim, process ID, anonymous memory, OOM score adjustment; at most 16, the page says
   how many more exist), the hypothesis (programs that grew, largest consumers, backup state and programs, the last boot, the number of
   process snapshots and service events), the timeline in stored order with the number of events the document left out, the connection
   peak (time, sockets, the number of connection snapshots in the window, the commands with the most sockets), the metric extremes (value,
   source, time) and the new templates and template spikes. A growth the incident could not tell is shown as `unknown`.
 - A timeline row of the type `oom_kill`, `boot`, `backup_first_seen` or `backup_last_seen` carries the class `mark-oom`, `mark-boot` or
-  `mark-backup` from this fixed map; no other type gets a class, whatever its text, and it is shown as escaped text.
+  `mark-backup` from this fixed map; no other type gets a class, whatever its text (a `gap` row too), and it is shown as escaped text.
 - **Every time links to the logs of that moment**: the link is `logs` with `from` and `to` of the logs view's address
   ([Logs view](web-ui-logs-view.md), *Address*): `from` is the time floored to the whole second minus 30 seconds, `to` that second plus
   5 minutes, both clipped to the first and last whole second of the storable range, so the moment is at the top of the first page of the

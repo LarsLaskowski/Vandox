@@ -27,7 +27,7 @@ changes](listener-changes.md). Operators and the later rule engine rely on it.
 
 The backend classifies **every agent record as live or backfilled** when it stores it (record 0130, amending 0022). The decision is
 final: a stored record is never updated, so a record that was backfilled never becomes live and can never alert later. No alert exists yet
-that reads the classification; the rule engine (#56, #61) and the gap views (#54) are its readers, through the store ([Storage reading](storage-reading.md)). The header's `mode` and `clock_offset_ns` are not used; the agent sends no clock offset.
+that reads the classification (the incident mark only displays it); the rule engine (#56, #61) and the gap views (#54) are its readers, through the store ([Storage reading](storage-reading.md)). The header's `mode` and `clock_offset_ns` are not used; the agent sends no clock offset.
 
 - **The rule.** A record is **live** exactly when its *lateness* lies within the allowance of its kind and no open sequence gap of its
   agent starts below its number; otherwise it is backfilled. Lateness is the batch's receive time minus the record's capture time
@@ -36,7 +36,9 @@ that reads the classification; the rule engine (#56, #61) and the gap views (#54
   after the whole batch has been applied, so the batch that brings the last missing number is live by lateness alone. Fresh records in a batch
   marked `backfill` are live, old records in a batch marked `live` are not.
 - **Alert rules are evaluated on live data only.** Backfilled data is stored and analyzed, appears in incidents and in the report, and
-  never alerts, so there is no alert storm after the backend host was off. Imported data (origin `import`) and records of the backend are
+  never alerts, so there is no alert storm after the backend host was off. The running service builds incidents from the agent's data and
+  marks each **live** when a record of one of its kills was stored live, else **after the fact** ([Incidents](incidents.md), *Content*);
+  the mark reads the stored classification and nothing alerts. Imported data (origin `import`) and records of the backend are
   stored backfilled and take no part in gaps or the offset; so are the agent records stored before the upgrade to schema 12.
 - **Fail-safe.** Every case the data cannot settle is backfilled: an open gap below, a capture time outside the allowance, an offset that is
   not yet measured where the clock is behind. The classification is no trust boundary: an agent that holds the token chooses its capture times

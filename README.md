@@ -444,14 +444,16 @@ address, so a view can be bookmarked and shared. The page and its limits: [Servi
 
 ### Reconstruct incidents
 
-`vandoxd incidents` rebuilds the outage incidents from everything stored, so run it after each import (it needs no
+The running service builds incidents from the agent's data by itself: normally within about a minute of an OOM kill the incident is stored
+and shown, each marked `live` or `after the fact`. `vandoxd incidents` rebuilds the outage incidents from everything stored; it is
+still needed after each import and for data stored before the upgrade to this version (it needs no
 argument; run it in the container like the import):
 
 ```
 docker exec -it vandoxd dotnet /app/vandoxd.dll incidents
 ```
 
-An incident is built from the OOM kills in the stored log lines, within `incidents.window_before` and
+An incident is built from the OOM kills in the stored log lines and the agent's kernel events, within `incidents.window_before` and
 `incidents.window_after` around each kill: a timeline, a cause hypothesis, metric extremes, the connection peak and the new and
 unusually frequent log templates. Where the data is missing, the incident says unknown instead of none. A re-run updates the
 stored incidents instead of adding new ones. The command prints one line per saved incident and then the counts:
@@ -475,7 +477,8 @@ command reads every stored log line, so it takes a while on a large database. Wh
 
 ### Look at incidents
 
-After `vandoxd incidents` the web UI shows the stored incidents under *Incidents* (`/incidents`), newest first. All times are
+The web UI shows the stored incidents under *Incidents* (`/incidents`), newest first, each as `live` or `after the fact` (*Detected*); those
+of an import appear after `vandoxd incidents`. All times are
 **UTC**. An incident's page (`/incidents/<number>`) shows its window, its kills, the hypothesis, the timeline, the connection peak,
 the metric extremes, the log templates and charts of memory and connections over the window. Every time on it opens *Logs* at
 that moment. A note per incident is saved with *Save note* and stays with its incident when `vandoxd incidents` runs again. The
