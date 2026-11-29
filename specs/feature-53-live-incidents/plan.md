@@ -27,7 +27,7 @@ See [spec.md](spec.md), *Problem*.
 | 12 | New templates and spikes depend on data before the window | `log-templates.md:82-102` | confirmed |
 | 13 | `vandoxd incidents` runs in the service's container (`docker exec`), limit 512 MiB | `README.md:451`; `deploy/backend/docker-compose.yml:60` | confirmed |
 | 14 | One build peaks at about 240 MiB with a 100 MiB-JSON snapshot; this version stores snapshots of at most 16 MiB JSON | `incidents.md:110-115` | confirmed |
-| 15 | Two builds (service and sub-command) plus ingest's 128 MiB budget and the idle service stay below 512 MiB on data of this version | to verify: Security measures on the plan confirmation round, the Dev re-checks in step 6 — *Approach*, *Memory* | unverified |
+| 15 | Two builds (service and sub-command) plus ingest's 128 MiB budget and the idle service stay below 512 MiB on data of this version | Security's measurement in one 512 MiB memory cgroup (*Security review*, B4): 374 MiB peak with page cache, 242 MiB without, plus 128 MiB; the Dev re-checks in step 6 — *Approach*, *Memory* | confirmed |
 | 16 | A `meta` key/value table exists, so the cursor needs no migration | `SchemaMigrator.cs:51`; `RetentionQueries.ReadMeta`/`WriteMeta` (`:34-39`) | confirmed |
 | 17 | Holds of kernel kills are stored by the retention job every 5 minutes | `RetentionService._tick`; `retention.md:53-57` | confirmed |
 | 18 | The forensics report feeds the detector log lines only, so the detector change does not reach it | `ForensicsReporter.cs:212-239` (query of `log_line`) | confirmed |
@@ -51,7 +51,7 @@ See [spec.md](spec.md), *Problem*.
 | AC6 | `SignatureDetectorKernelBootJoinsBootLine`, `SignatureDetectorKernelBootWithoutBootTimeIsNoBoot`; `IncidentBuilderGapAddsTimelineEntry`, `IncidentBuilderGapStartsAtWindowStart`, `IncidentBuilderGapsPastBudgetKeepEventsAndCountOmitted`; `IncidentReconstructorKernelBootSetsSnapshotPeriod`, `IncidentReconstructorGapCapturedAfterWindowIsInTimeline`, `IncidentReconstructorGapOutsideWindowIsNotInTimeline`, `IncidentReconstructorGapCapturedPastSevenDaysIsNotInTimeline` | `SignatureDetectorTests.cs`; `tests/Vandox.Core.Tests/IncidentBuilderTests.cs`; `IncidentReconstructorTests.cs` |
 | AC7 | `LiveIncidentPassIncidentEqualsFullRun` (a pass, then `RunAsync`: every incident `unchanged`), `LiveIncidentPassOldWindowFollowsRerunRule`, `LiveIncidentPassAfterFullRunStoresNoDuplicate` | `LiveIncidentPassTests.cs` |
 | AC8 | `LiveIncidentPassRefusedIncidentLogsOncePerPass`, `LiveIncidentPassOverlappingGroupRangesBuildOnce`, `LiveIncidentPassSecondGroupBusyKeepsCursor` (interleaving touch IDs; the next pass rebuilds the second group), `LiveIncidentPassRestartBuildsKillStoredBeforeStop`, `LiveIncidentPassCatchesRecordAfterRetentionRemoval`; `LiveIncidentServiceBusyStoreLogsWarningAndContinues`, `LiveIncidentServiceFailureLogsErrorAndContinues`, `LiveIncidentServiceUnexpectedExceptionLogsTypeAndContinues` | `LiveIncidentPassTests.cs`; `LiveIncidentServiceTests.cs` |
-| AC9 | `LiveIncidentPassImportedRecordsTriggerNothing`, `LiveIncidentPassImportOnlyMovesCursorToHighestId` (two passes; the second reads nothing), `LiveIncidentPassFirstPassStartsAtHighestId`, `LiveIncidentPassReadsAtMostTenThousandRecords`, `LiveIncidentPassFloodBuildsOneIncidentAtATime`, `LiveIncidentPassFloodRetainsBoundedMemory`, `LiveIncidentPassLongGapRebuildsOnlyWithinBand` (30 days), `LiveIncidentPassExtremeGapSpansComplete` (0001–9999 and the storable range: completes, cursor moves, only in-band incidents rebuilt), `LiveIncidentPassLineAtStorableMaxCompletes`; `LiveIncidentServiceRunsNextPassAtOnceAfterMore`; `SqliteStoreLiveIncidentTouchesAreAgentRecordsAboveCursor`, `SqliteStoreLiveIncidentTouchesStopAtHighestId`, `SqliteStoreLiveIncidentGapTouchIsClippedToBand`, `SqliteStoreLiveIncidentMayBeKillCoversCatalogKillForms` (the three forms of `signatures.yaml:13`, with and without `[ n.n] `, each matched by the built-in `oom_kill`; its programs exactly `kernel`, no sources) | `LiveIncidentPassTests.cs`; `LiveIncidentServiceTests.cs`; `tests/Vandox.Storage.Tests/SqliteStoreLiveIncidentTests.cs` |
+| AC9 | `LiveIncidentPassImportedRecordsTriggerNothing`, `LiveIncidentPassImportOnlyMovesCursorToHighestId` (two passes; the second reads nothing), `LiveIncidentPassFirstPassStartsAtHighestId`, `LiveIncidentPassReadsAtMostTenThousandRecords`, `LiveIncidentPassFloodBuildsOneIncidentAtATime`, `LiveIncidentPassFloodRetainsBoundedMemory`, `LiveIncidentPassLongGapRebuildsOnlyWithinBand` (30 days), `LiveIncidentPassExtremeGapSpansComplete` (0001–9999 and the storable range: completes, cursor moves, only in-band incidents rebuilt), `LiveIncidentPassLineAtStorableMaxCompletes`; `LiveIncidentServiceRunsNextPassAtOnceAfterMore`; `SqliteStoreLiveIncidentTouchesAreAgentRecordsAboveCursor`, `SqliteStoreLiveIncidentTouchesStopAtHighestId`, `SqliteStoreLiveIncidentGapTouchIsClippedToBand` (also gaps captured at `StorableTime.Min` and `StorableTime.Max`), `SqliteStoreLiveIncidentMayBeKillCoversCatalogKillForms` (the three forms of `signatures.yaml:13`, with and without `[ n.n] `, each matched by the built-in `oom_kill`; its programs exactly `kernel`, no sources) | `LiveIncidentPassTests.cs`; `LiveIncidentServiceTests.cs`; `tests/Vandox.Storage.Tests/SqliteStoreLiveIncidentTests.cs` |
 
 The pass tests run against a real `SqliteStore` in `TempDirectory`, records written with `WriteBatchAsync` (agent batches with a
 `live` record and a late one) and the import path; `ListLogger` and `FakeTimeProvider` as today. `LiveIncidentPassFloodBuildsOneIncidentAtATime`
@@ -92,7 +92,7 @@ storable range, the shared helper `SeriesTime.Add` now calls):
    (`MaxRecordsPerPass` 10,000; `More` when the tenth page was full). A touch is a record of origin `agent`; the store computes its span:
    `[captured_at, captured_at + 1 tick)`, for a `gap` its `[from, to)` intersected with the band `[captured_at − 7 d, captured_at + 1 h +
    1 tick)` — exactly the windows whose gap read (*Approach* 2) includes it; an unparsable span or an empty intersection: the capture
-   time. `MayBeKill` is a `kernel_event` of type `oom_kill` or a `log_line` of program `kernel` whose message contains `Killed process `
+   time; the band's bounds go through StorableTime.Add as well. `MayBeKill` is a `kernel_event` of type `oom_kill` or a `log_line` of program `kernel` whose message contains `Killed process `
    (a superset of the catalog's condition, fact 23).
 3. Sorts the touches by start and merges them into groups while the next starts before the group's end plus `before + after`.
 4. A group without a `MayBeKill` touch whose span no stored window overlaps (`IncidentWindowsAsync`, limit 1) is skipped: most passes
@@ -118,9 +118,7 @@ and `vandoxd incidents` go on. A refused incident logs the existing `incident sk
 
 **Memory.** One range and one build at a time within the builder's caps; at most 10,000 small touch rows; one page per kind in the
 merged pager; two flags per open event (at most `MaxOpenEvents`). A gap touch spans at most 7 days and 1 hour, so a range's kill scan
-is bounded too (its time grows with the lines in it). Fact 15: Security measures on the confirmation round (one 16 MiB-JSON process
-snapshot at six bytes per character and 1,000 log lines of 16 KiB in one window; `/usr/bin/time -v` peak of `vandoxd incidents`, the idle
-service; two builds + 128 MiB + idle); the Dev repeats it in step 6 in a scratch worktree on the built code, figures into *Limits and
+is bounded too (its time grows with the lines in it). Fact 15, measured by Security (one 16 MiB-JSON process snapshot at six bytes per character and 1,000 log lines of 16 KiB in one window; the idle service and two concurrent vandoxd incidents runs in one 512 MiB memory cgroup; its peak usage plus 128 MiB, Security's round: 374 MiB with page cache, 242 MiB without); the Dev repeats it in step 6 in a scratch worktree on the built code, figures into *Limits and
 errors* of `incidents.md`. Fails closed: a sum at or over 512 MiB stops step 6 for a Lead decision.
 
 **Output layout.** List: a column `Detected` after `Backup`, before `Note`, cell `live` or `after the fact`. Page header: `<dt>Detected</dt>`
@@ -284,7 +282,9 @@ untrue). `docs/UNIT_TESTS.md`: none (no new test double).
 
 ## Out of scope / follow-ups
 
-As the spec's *Out of scope*; the forensics report keeps reading kills from log lines (0230).
+As the spec's *Out of scope*; the forensics report keeps reading kills from log lines (0230). The server-GC property typo in
+`src/Vandox.Backend/Vandox.Backend.csproj:13` (`ServerGarbageCollector` instead of `ServerGarbageCollection`) is an existing defect,
+out of scope here: a separate issue.
 
 ## Challenge
 
@@ -326,59 +326,20 @@ Security plan review (CHANGES_REQUIRED), answered by the Lead.
 - B3 (two record-ID sets in the service): accepted. `RecentAgentLines` is deleted, not renamed; each open event ORs two flags in `Join`
   (`DetectedEvent.HasAgentRecord`, `HasLiveRecord`), state bounded by `MaxOpenEvents`; `incidents.md` *Limits and errors* and record 0229
   say the 0210 residual is gone. Test `IncidentReconstructorManyAgentLinesOfOneTimeJudgeKill`.
-- B4 (fact 15 unmeasured): accepted. Fact 15 names Security's measurement on the confirmation round; the Dev's step-6 re-check with the
-  fail-closed stop at 512 MiB stays.
+- B4 (fact 15 unmeasured): accepted. Security measured on the confirmation round (plan at `7ccc419`): a database written by this
+  version with one agent process snapshot of 16,770,950 bytes of JSON (4,096 processes, six bytes per character) and 1,000 log lines of
+  16 KiB plus one kill in one window; the idle service and two concurrent `vandoxd incidents` runs in one 512 MiB memory cgroup peaked at
+  374 MiB with page cache (242 MiB without, `failcnt 0`), so 502 and 370 MiB with ingest's 128 MiB; one build alone about 160 MiB peak
+  RSS. Fact 15 is confirmed; the Dev's step-6 re-check with the fail-closed stop at 512 MiB stays.
 - Non-blocking (a): accepted. `CloseOldest` removes from the kernel-opened list (*Approach* 1); `SignatureDetectorManySpacedKernelKillsKeepKernelListBounded`.
 - Non-blocking (b): accepted, as M1.
 - Non-blocking (c): accepted. *Security areas touched* carries the line verbatim.
 
-## Security notes
+Security delta confirmation (APPROVED, three non-blocking notes), decided by the Lead:
 
-I'm approving the revised plan at commit `7ccc41950d5c81f28075436846914123327b2f2a`. All four blocking findings and all three non-blocking ones are resolved in `plan.md`, `spec.md` and records 0229/0230. The memory bound (fact 15) holds when measured the way a container counts memory. Three small non-blocking findings remain.
-
-### Round 1 findings
-- **B1 (gap span and out-of-range times): resolved.**
-  - A gap now touches a window only within the band `[captured_at − 7 d, captured_at + 1 h + 1 tick)`, which matches the 1 hour / 7 days the window read uses (*Approach* 2, step 2; spec N3, E10, AC6).
-  - Every time the pass and `ReadWindowAsync` compute goes through `StorableTime.Add`, and `AddGap` never starts an entry before the window start.
-  - Tested by `LiveIncidentPassExtremeGapSpansComplete` (0001–9999 and Min–Max), `LiveIncidentPassLineAtStorableMaxCompletes` and `LiveIncidentPassLongGapRebuildsOnlyWithinBand`.
-- **B2 (an exception stops the host): resolved.**
-  - The service catches everything except a cancellation on stop, so no failure reaches the host (fact 21).
-  - The error line carries the store's message for a `StoreException` and only the exception's type otherwise.
-  - The accepted risk is stated: a record that fails every pass keeps live detection stopped, with an error line every 30 s, until retention removes it; ingest, the web UI and `vandoxd incidents` keep working.
-  - Tested by `LiveIncidentServiceUnexpectedExceptionLogsTypeAndContinues`.
-- **B3 (record-ID sets in the service): resolved.**
-  - `RecentAgentLines` is deleted. Each open event now carries two flags, "has an agent record" and "has a live record", set as records join it.
-  - What it holds is capped by `MaxOpenEvents`, and record 0229 now says the memory residual of 0210 is gone.
-  - Tested by `IncidentReconstructorManyAgentLinesOfOneTimeJudgeKill` and `SignatureDetectorEventCarriesAgentAndLiveOfEveryJoinedRecord`.
-- **B4 (fact 15 not measured): resolved by the measurement below.**
-- **Non-blocking (a):** `CloseOldest` now removes events from the kernel list too, tested by `SignatureDetectorManySpacedKernelKillsKeepKernelListBounded`.
-- **Non-blocking (b):** the cursor is saved once, after every range is built: at the last touch read when `More` is set, else at `HighestId`. Tested by `LiveIncidentPassSecondGroupBusyKeepsCursor`.
-- **Non-blocking (c):** the *Security areas touched* line now includes area 3 verbatim.
-
-### Fact 15 measurement
-The test data was a database written by this version's `SqliteStore.WriteBatchAsync`:
-- one agent process snapshot of 4,096 processes, each `cmdline` 664 × `<`, which the default encoder writes as `<` (six bytes per character): **16,770,950 bytes of JSON**, under the 16,777,216-byte cap;
-- 1,000 agent log lines with 16 KiB messages and one kernel OOM-kill line, all in one window.
-
-The generator is `/tmp/claude-0/-home-user-Vandox/8ce11560-b6fe-5e96-92d3-674b04c20283/scratchpad/gen/Program.cs`. The binary was `dotnet publish src/Vandox.Backend/Vandox.Backend.csproj -c Release` at the current HEAD, published to the scratchpad. I installed GNU `time` (Debian package `time` 1.9) because `/usr/bin/time` was missing.
-
-1. **`vandoxd incidents` alone:** `/usr/bin/time -v .../vandoxd incidents --config .../vandoxd.yaml` printed `#1 created 2026-11-29T12:00:00Z kills=1 victim="c4000"`.
-   - Peak memory (max RSS) over four runs: 161,028 / 159,168 / 157,340 / 156,700 kB.
-   - On an empty database: 79,812 / 78,608 kB. With the snapshot shrunk to 477,062 bytes of JSON: 132,612 kB.
-   - Forcing workstation GC (`DOTNET_gcServer=0`): 188,128 / 189,004 kB.
-2. **Idle service, no memory limit:** `vandoxd --config …` with the two secrets set, `GET /login` returned 200, and after 30 s it held `VmRSS 142564 kB`.
-3. **The container case:** a 512 MiB memory cgroup (`/sys/fs/cgroup/memory/vmeasure`, `memory.limit_in_bytes 536870912`) held the service plus two concurrent `vandoxd incidents` runs on two copies of the database.
-   - Idle service: `VmRSS 109708 kB`, cgroup usage 63,016,960 bytes (of which 42 MB page cache).
-   - During the two builds: cgroup `memory.max_usage_in_bytes` **392,450,048 (374 MiB, page cache included)**. The highest sampled program memory (`total_rss`, excluding page cache) was **253,579,264 (242 MiB)**. `failcnt 0`. The two builds peaked at 162,656 and 169,112 kB.
-   - **374 + 128 MiB for ingest = 502 MiB, and 242 + 128 = 370 MiB, both under 512 MiB.** The cgroup was removed afterwards.
-
-This setup overstates the service's build: it runs as a second process with its own runtime (about 78 MiB), not inside the service.
-
-What reading has to cover until the code exists: the merged pager in the new design also holds one page of up to 1,000 `kernel_event` records. Each message is capped at 16 KiB, so the page is about 40 MiB at most, the same as today's log-line page. That fits inside the 142 MiB of program memory left under 512 MiB.
-
-### Non-blocking
-- **[NON-BLOCKING] The step-6 formula would stop the work for nothing.** *Approach*, *Memory* and fact 15 say "`/usr/bin/time -v` peak of `vandoxd incidents`, the idle service; two builds + 128 MiB + idle". Adding per-process peaks counts the shared runtime pages once per process and counts the service's build as a whole second process: 2 × 161,028 + 142,564 + 131,072 = 595,692 kB = 582 MiB. That is over 512 MiB, so the Dev's fail-closed stop would trip on data the container holds. Smallest fix, replacing the parenthesis in *Memory* verbatim: `(one 16 MiB-JSON process snapshot at six bytes per character and 1,000 log lines of 16 KiB in one window; the idle service and two concurrent vandoxd incidents runs in one 512 MiB memory cgroup; its peak usage plus 128 MiB, Security's round: 374 MiB with page cache, 242 MiB without)`. Recommendation: fix now
-- **[NON-BLOCKING] The store's band computation is not named as clamped.** *Approach* 3 sends "every instant it computes" through `StorableTime.Add`, but step 2 has "the store" compute the band `[captured_at − 7 d, captured_at + 1 h + 1 tick)`, and only the pass and `ReadWindowAsync` are named. For a gap captured near `StorableTime.Min` or `Max`, those bounds leave the storable range. Smallest fix, added to step 2 verbatim: `; the band's bounds go through StorableTime.Add as well`. Extend `SqliteStoreLiveIncidentGapTouchIsClippedToBand` with gaps captured at `StorableTime.Min` and `StorableTime.Max`. Recommendation: fix now
-- **[NON-BLOCKING] Existing defect, not this change: the backend ships with server GC.** `src/Vandox.Backend/Vandox.Backend.csproj:13` sets `<ServerGarbageCollector>false</ServerGarbageCollector>`, but the SDK property is `ServerGarbageCollection`: the SDK targets include `RuntimeHostConfigurationOption Include="System.GC.Server" Condition="'$(ServerGarbageCollection)' != ''"`. As a result the published `vandoxd.runtimeconfig.json` has `"System.GC.Server": true`, contrary to the comment at `deploy/backend/docker-compose.yml:59` ("workstation GC, no server GC"). My measurement used the GC the image actually ships with. Smallest fix: rename the property to `ServerGarbageCollection` and re-measure the idle service. Recommendation: issue
-
-I edited no repository files, and the working tree is clean. The publish build output went to the already-ignored `src/*/bin` and `obj` folders, and the measurement files are in `/tmp/claude-0/-home-user-Vandox/8ce11560-b6fe-5e96-92d3-674b04c20283/scratchpad/`.
+- Step-6 formula sums per-process peaks (582 MiB on data the container holds): fixed now. *Memory* carries Security's cgroup formula
+  verbatim, and task 10 measures that way.
+- The store's band bounds not named as clamped: fixed now. *Approach* 3 step 2 adds the sentence verbatim;
+  `SqliteStoreLiveIncidentGapTouchIsClippedToBand` adds gaps captured at `StorableTime.Min` and `StorableTime.Max`.
+- `ServerGarbageCollector` typo in `Vandox.Backend.csproj:13` (the image ships server GC against `docker-compose.yml:59`): a separate
+  issue, not this change: it predates it, touches build configuration, and needs its own re-measurement of the idle service.
