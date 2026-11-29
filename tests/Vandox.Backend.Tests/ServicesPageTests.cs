@@ -189,16 +189,16 @@ public class ServicesPageTests
         var restart = new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero);
         var rows = harness.TableRows(ServicesTitle);
 
-        Assert.AreSequenceEqual([ServicesTitle, MariaDbTitle, ThreadsTitle], harness.Headings().ToArray(), "the three sections");
-        Assert.AreSequenceEqual(["Service restarts", .. _chartNames, "Snapshots", "Threads of 2026-10-13 07:00:00 UTC"], harness.SubHeadings().ToArray(), "the subsections");
-        Assert.AreSequenceEqual(_chartNames, harness.WithClass("history-chart").Select(host => host.Attributes["aria-label"]).ToArray(), "the names of the charts are their headings");
+        Assert.AreSequenceEqual([ServicesTitle, MariaDbTitle, ThreadsTitle], [.. harness.Headings()], "the three sections");
+        Assert.AreSequenceEqual(["Service restarts", .. _chartNames, "Snapshots", "Threads of 2026-10-13 07:00:00 UTC"], [.. harness.SubHeadings()], "the subsections");
+        Assert.AreSequenceEqual(_chartNames, [.. harness.WithClass("history-chart").Select(host => host.Attributes["aria-label"])], "the names of the charts are their headings");
         Assert.HasCount(1, rows, "one unit");
         Assert.StartsWith($"{ServicesSamples.Nginx}|99.7 %|2 h 0 min|0 s|1|{LogsView.ShowSeconds(restart)}|", rows[0], "the cells of the unit");
-        Assert.AreSequenceEqual([$"{LogsView.ShowSeconds(restart)}|{ServicesSamples.Nginx}"], harness.TableRows("Service restarts").ToArray(), "the list of the restarts");
+        Assert.AreSequenceEqual([$"{LogsView.ShowSeconds(restart)}|{ServicesSamples.Nginx}"], [.. harness.TableRows("Service restarts")], "the list of the restarts");
         Assert.Contains("Up 100.0 %, down 0.0 %, not answering 0.0 %, unknown 0.0 % of this range.", harness.Section(MariaDbTitle, ThreadsTitle), "the summary line");
         Assert.Contains("In use 1.2 GiB of a theoretical maximum of unknown; RAM unknown.", harness.Section(MariaDbTitle, ThreadsTitle), "the budget line");
         Assert.Contains(ServicesView.AgentNoteText, harness.Section(ThreadsTitle, null), "the note of the agent");
-        Assert.AreSequenceEqual(["2026-10-13 07:00:00|40|1|2 min"], harness.TableRows("Snapshots").ToArray(), "the list of the snapshots");
+        Assert.AreSequenceEqual(["2026-10-13 07:00:00|40|1|2 min"], [.. harness.TableRows("Snapshots")], "the list of the snapshots");
         Assert.Contains("SELECT sleep(125)", harness.Section(ThreadsTitle, null), "the statement of the thread");
         Assert.Contains("39 sleeping connections recorded, not listed.", harness.Section(ThreadsTitle, null), "the sleeping connections");
         Assert.HasCount(1, harness.Services.Calls, "the services are read once");
@@ -411,7 +411,7 @@ public class ServicesPageTests
         Assert.AreEqual(expected, query.From, "the services for the new range");
         Assert.AreEqual(expected, status.From, "the status for the new range");
         Assert.AreEqual(expected, stamps.From, "the snapshots for the new range");
-        Assert.AreSequenceEqual(["7 d"], harness.Renderer.Elements(ServicesPageHarness.RootId).Where(element => element.Tag == "button" && element.Classes.Contains("active")).Select(element => element.Text.Trim()).ToArray(), "the new preset is marked");
+        Assert.AreSequenceEqual(["7 d"], [.. harness.Renderer.Elements(ServicesPageHarness.RootId).Where(element => element.Tag == "button" && element.Classes.Contains("active")).Select(element => element.Text.Trim())], "the new preset is marked");
     }
 
     /// <summary>
@@ -652,7 +652,7 @@ public class ServicesPageTests
         await harness.WaitForLoadedAsync();
 
         // Assert
-        Assert.DoesNotContain("Service restarts", harness.SubHeadings().ToArray(), "no restart, no list");
+        Assert.DoesNotContain("Service restarts", [.. harness.SubHeadings()], "no restart, no list");
     }
 
     /// <summary>

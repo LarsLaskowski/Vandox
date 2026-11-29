@@ -47,14 +47,14 @@ public class NetworkAddressReaderTests
         var addresses = await new NetworkAddressReader(rollups).ReadAsync("agent", _range, step, TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual(["Addresses"], rollups.Sequence.ToArray(), "one address read and nothing else");
+        Assert.AreSequenceEqual(["Addresses"], [.. rollups.Sequence], "one address read and nothing else");
         Assert.AreEqual("agent", rollups.Queries[0].Source, "the source of the charts");
         Assert.AreEqual(_range.Start, rollups.Queries[0].From, "the start of the range");
         Assert.AreEqual(_range.End, rollups.Queries[0].To, "the end of the range");
         Assert.AreEqual(step, rollups.Queries[0].Step, "the step of the charts");
         Assert.AreEqual(TestContext.CancellationToken, rollups.Calls[0].Token, "the token");
-        Assert.AreSequenceEqual(["203.0.113.7|12.3|40", "198.51.100.2|3.0|5"], addresses.Table.Rows.Select(NetworkSamples.Cells).ToArray(), "the rows of the table");
-        Assert.Contains("Each snapshot counts only its 25 most frequent remote addresses and the rollups keep only the most frequent ones; an address outside them counts 0 there.", addresses.Notes.ToArray(), "the note of the counts");
+        Assert.AreSequenceEqual(["203.0.113.7|12.3|40", "198.51.100.2|3.0|5"], [.. addresses.Table.Rows.Select(NetworkSamples.Cells)], "the rows of the table");
+        Assert.Contains("Each snapshot counts only its 25 most frequent remote addresses and the rollups keep only the most frequent ones; an address outside them counts 0 there.", [.. addresses.Notes], "the note of the counts");
     }
 
     /// <summary>

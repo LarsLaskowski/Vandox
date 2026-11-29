@@ -320,7 +320,7 @@ public class SqliteStoreQueryTests
         var terms = FtsQuery.BuildTerms(text);
 
         // Assert
-        Assert.AreSequenceEqual(expected, terms.ToArray(), "the quoted terms in order");
+        Assert.AreSequenceEqual(expected, [.. terms], "the quoted terms in order");
         Assert.AreEqual(FtsQuery.Build(text), string.Join(' ', terms), "the expression is the terms joined with one space");
     }
 

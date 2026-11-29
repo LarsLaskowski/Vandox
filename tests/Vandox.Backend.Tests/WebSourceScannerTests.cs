@@ -56,7 +56,7 @@ public class WebSourceScannerTests
         var found = WebSourceScanner.FindInMarkup(markup);
 
         // Assert
-        Assert.AreSequenceEqual(new[] { rule }, found.ToArray(), $"rule ids found in {markup}");
+        Assert.AreSequenceEqual([rule], [.. found], $"rule ids found in {markup}");
     }
 
     /// <summary>
@@ -100,7 +100,7 @@ public class WebSourceScannerTests
         var found = WebSourceScanner.FindInComponentCode(code);
 
         // Assert
-        Assert.AreSequenceEqual(new[] { rule }, found.ToArray(), $"rule ids found in {code}");
+        Assert.AreSequenceEqual([rule], [.. found], $"rule ids found in {code}");
     }
 
     /// <summary>
@@ -177,7 +177,7 @@ public class WebSourceScannerTests
             Assert.Contains("\\", script, "the input of an escape case still holds its backslash");
         }
 
-        Assert.AreSequenceEqual(new[] { rule }, found.ToArray(), $"rule ids found in {script}");
+        Assert.AreSequenceEqual([rule], [.. found], $"rule ids found in {script}");
     }
 
     /// <summary>
@@ -238,7 +238,7 @@ public class WebSourceScannerTests
             Assert.Contains("\\", styleSheet, "the input of an escape case still holds its backslash");
         }
 
-        Assert.AreSequenceEqual(new[] { rule }, found.ToArray(), $"rule ids found in {styleSheet}");
+        Assert.AreSequenceEqual([rule], [.. found], $"rule ids found in {styleSheet}");
     }
 
     /// <summary>

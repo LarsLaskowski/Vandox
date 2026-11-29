@@ -295,7 +295,7 @@ public class SqliteStoreListenerHistoryTests
         // Arrange
         var pages = new List<string>();
 
-        foreach (var order in new[] { new[] { "agent-a", "agent-b" }, new[] { "agent-b", "agent-a" } })
+        foreach (var order in new[] { new[] { "agent-a", "agent-b" }, ["agent-b", "agent-a"] })
         {
             using var directory = new TempDirectory();
             await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);

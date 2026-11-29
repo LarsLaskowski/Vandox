@@ -10,6 +10,7 @@ namespace Vandox.Backend.Tests;
 /// Tests for <see cref="HashPasswordCommand"/>
 /// </summary>
 [TestClass]
+[OSCondition(OperatingSystems.Linux)]
 public partial class HashPasswordCommandTests
 {
     #region Properties

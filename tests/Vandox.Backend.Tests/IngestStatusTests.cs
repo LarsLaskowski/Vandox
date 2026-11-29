@@ -73,7 +73,7 @@ public class IngestStatusTests
         Assert.AreEqual(1 << 20, limits.MaxLineBytes, "line limit is 1 MiB");
         Assert.AreEqual(2L << 20, limits.MaxBatchBytes, "batch limit is 2 MiB");
         Assert.AreEqual(20000, limits.MaxRecords, "record limit");
-        Assert.AreSequenceEqual(new[] { 2 << 20, 2, 16 }, new[] { IngestLimits.MaxBodyBytes, IngestLimits.Slots, IngestLimits.MaxConnections }, "body limit 2 MiB, two slots, sixteen connections");
+        Assert.AreSequenceEqual([2 << 20, 2, 16], [IngestLimits.MaxBodyBytes, IngestLimits.Slots, IngestLimits.MaxConnections], "body limit 2 MiB, two slots, sixteen connections");
         Assert.AreEqual(TimeSpan.FromSeconds(30), IngestLimits.RequestBudget, "budget");
     }
 

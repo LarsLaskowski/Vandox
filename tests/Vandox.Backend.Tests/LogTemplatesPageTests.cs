@@ -496,7 +496,7 @@ public partial class LogTemplatesPageTests
         // Assert
         var queries = harness.Explorer.Queries<TemplateListQuery>(FakeLogExplorer.Templates);
 
-        Assert.AreSequenceEqual([$"logs/templates{expected.ToQuery()}"], harness.Navigation.Targets.ToArray(), "one navigation to the same address");
+        Assert.AreSequenceEqual([$"logs/templates{expected.ToQuery()}"], [.. harness.Navigation.Targets], "one navigation to the same address");
         Assert.HasCount(2, queries, "the first listing and exactly one more");
         Assert.AreEqual(queries[0].Source, queries[1].Source, "same source");
         Assert.AreEqual(queries[0].Program, queries[1].Program, "same program");

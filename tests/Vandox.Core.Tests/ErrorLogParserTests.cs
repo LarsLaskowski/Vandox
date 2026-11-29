@@ -806,7 +806,7 @@ public class ErrorLogParserTests
         // Arrange
         var parser = Create(type, DateTimeZone.Utc);
         byte[] mark = [0xEF, 0xBB, 0xBF];
-        var bytes = withMark ? mark.Concat(Encoding.UTF8.GetBytes(head)).ToArray() : Encoding.UTF8.GetBytes(head);
+        var bytes = withMark ? [.. mark, .. Encoding.UTF8.GetBytes(head)] : Encoding.UTF8.GetBytes(head);
 
         // Act
         var confidence = parser.Detect(new LogFile("logs/other.txt", null), bytes);
@@ -941,7 +941,7 @@ public class ErrorLogParserTests
 
         // Assert
         Assert.IsNotEmpty(first.Records, "records were emitted");
-        Assert.AreSequenceEqual(first.Records.Select(RecordingEmitter.Describe).ToList(), second.Records.Select(RecordingEmitter.Describe).ToList(), "same records in the same order");
+        Assert.AreSequenceEqual(first.Records.Select(RecordingEmitter.Describe).ToList(), [.. second.Records.Select(RecordingEmitter.Describe)], "same records in the same order");
         Assert.AreSequenceEqual(first.Skips, second.Skips, "same skips");
         Assert.AreSequenceEqual(first.Warnings, second.Warnings, "same warnings");
     }

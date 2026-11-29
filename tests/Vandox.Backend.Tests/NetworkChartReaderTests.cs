@@ -66,21 +66,21 @@ public class NetworkChartReaderTests
         // Assert
         var queries = rollups.Queries;
 
-        Assert.AreSequenceEqual(["Sources", "Rollups"], rollups.Sequence.ToArray(), "one source list, then one rollup read");
+        Assert.AreSequenceEqual(["Sources", "Rollups"], [.. rollups.Sequence], "one source list, then one rollup read");
         Assert.HasCount(1, queries, "one rollup read");
         Assert.AreEqual("agent", queries[0].Source, "the chosen source");
         Assert.AreEqual(range.Start, queries[0].From, "the start of the range");
         Assert.AreEqual(range.End, queries[0].To, "the end of the range");
         Assert.IsTrue(rollups.Calls.All(call => call.Token == TestContext.CancellationToken), "every read carries the token");
         Assert.AreEqual("agent", charts.Source, "the source of the charts");
-        Assert.AreSequenceEqual(["agent"], charts.Sources.ToArray(), "the sources of the choice");
+        Assert.AreSequenceEqual(["agent"], [.. charts.Sources], "the sources of the choice");
         Assert.IsNotNull(charts.States, "the states chart");
         Assert.IsNotNull(charts.Programs, "the programs chart");
         Assert.IsTrue(charts.States.Stacked && charts.Programs.Stacked, "both charts are stacked");
-        Assert.AreSequenceEqual(["ESTABLISHED", "UDP"], charts.States.Lines.Select(line => line.Label).ToArray(), "a band per state");
-        Assert.AreSequenceEqual(["nginx", "Other programs"], charts.Programs.Lines.Select(line => line.Label).ToArray(), "the programs and the other programs");
+        Assert.AreSequenceEqual(["ESTABLISHED", "UDP"], [.. charts.States.Lines.Select(line => line.Label)], "a band per state");
+        Assert.AreSequenceEqual(["nginx", "Other programs"], [.. charts.Programs.Lines.Select(line => line.Label)], "the programs and the other programs");
         Assert.AreEqual(queries[0].Step, charts.Step, "the step of the read");
-        Assert.AreSequenceEqual([StepNote], charts.Notes.ToArray(), "the step note");
+        Assert.AreSequenceEqual([StepNote], [.. charts.Notes], "the step note");
     }
 
     /// <summary>
@@ -111,9 +111,9 @@ public class NetworkChartReaderTests
         var charts = await ChartReader(rollups).ReadAsync(null, range, width, TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual([TimeSpan.FromMinutes(minutes)], rollups.Queries.Select(query => query.Step).ToArray(), "the read uses the step of the width");
+        Assert.AreSequenceEqual([TimeSpan.FromMinutes(minutes)], [.. rollups.Queries.Select(query => query.Step)], "the read uses the step of the width");
         Assert.AreEqual(TimeSpan.FromMinutes(minutes), charts.Step, "the step of the charts");
-        Assert.Contains($"Each point is the average of {stepText}; the legend shows the minimum and maximum.", charts.Notes.ToArray(), "the step note says the step");
+        Assert.Contains($"Each point is the average of {stepText}; the legend shows the minimum and maximum.", [.. charts.Notes], "the step note says the step");
     }
 
     /// <summary>
@@ -166,7 +166,7 @@ public class NetworkChartReaderTests
 
         // Assert
         Assert.AreEqual("import", charts.Source, "the source with the latest data");
-        Assert.AreSequenceEqual(["agent", "import", "zeta"], charts.Sources.ToArray(), "the order of the store");
+        Assert.AreSequenceEqual(["agent", "import", "zeta"], [.. charts.Sources], "the order of the store");
         Assert.IsTrue(latest.Queries.All(query => query.Source == "import"), "the read is of that source");
         Assert.AreEqual("agent", tied.Source, "the first listed of the latest data");
     }
@@ -193,8 +193,8 @@ public class NetworkChartReaderTests
         // Assert
         Assert.AreEqual("import", listed.Source, "a listed source is kept although another has later data");
         Assert.AreEqual("gone-source", unlisted.Source, "a source the list does not name is kept");
-        Assert.AreSequenceEqual(["agent", "import"], unlisted.Sources.ToArray(), "the list is the store's");
-        Assert.AreSequenceEqual(["import", "gone-source"], rollups.Queries.Select(query => query.Source).ToArray(), "the reads are of the sources of the address");
+        Assert.AreSequenceEqual(["agent", "import"], [.. unlisted.Sources], "the list is the store's");
+        Assert.AreSequenceEqual(["import", "gone-source"], [.. rollups.Queries.Select(query => query.Source)], "the reads are of the sources of the address");
     }
 
     /// <summary>
@@ -216,7 +216,7 @@ public class NetworkChartReaderTests
         var charts = await ChartReader(rollups).ReadAsync(null, range, 200, TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual([CutListNote, StepNote], charts.Notes.ToArray(), "the note of the cut list, then the step note");
+        Assert.AreSequenceEqual([CutListNote, StepNote], [.. charts.Notes], "the note of the cut list, then the step note");
     }
 
     /// <summary>
@@ -239,7 +239,7 @@ public class NetworkChartReaderTests
         Assert.IsNull(charts.States, "no states chart");
         Assert.IsNull(charts.Programs, "no programs chart");
         Assert.AreEqual("agent", charts.Source, "the source stays the address's");
-        Assert.AreSequenceEqual([NoDataNote], charts.Notes.ToArray(), "the note of E1 alone");
+        Assert.AreSequenceEqual([NoDataNote], [.. charts.Notes], "the note of E1 alone");
     }
 
     /// <summary>
@@ -263,8 +263,8 @@ public class NetworkChartReaderTests
         Assert.IsEmpty(charts.Sources, "no listed source");
         Assert.IsNull(charts.States, "no states chart");
         Assert.IsNull(charts.Programs, "no programs chart");
-        Assert.AreSequenceEqual(["Sources"], rollups.Sequence.ToArray(), "only the list was read");
-        Assert.AreSequenceEqual([NoDataNote], charts.Notes.ToArray(), "the note of E1");
+        Assert.AreSequenceEqual(["Sources"], [.. rollups.Sequence], "only the list was read");
+        Assert.AreSequenceEqual([NoDataNote], [.. charts.Notes], "the note of E1");
     }
 
     /// <summary>
@@ -300,7 +300,7 @@ public class NetworkChartReaderTests
                                     "Values after 2026-10-01 09:55:00 UTC are not complete yet and may still change.",
                                     StepNote
                                 ],
-                                charts.Notes.ToArray(),
+                                [.. charts.Notes],
                                 "the notes of the read in order");
     }
 

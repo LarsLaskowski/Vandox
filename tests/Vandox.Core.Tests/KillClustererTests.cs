@@ -177,7 +177,7 @@ public class KillClustererTests
                            ["oom_score_adj"] = -1000
                        };
         full.Host = "web-9";
-        full.RecordIds = Enumerable.Range(1, 20).Select(id => (long)id).ToList();
+        full.RecordIds = [.. Enumerable.Range(1, 20).Select(id => (long)id)];
         full.LineCount = 20;
 
         var bare = IncidentSamples.Event(IncidentSignatures.OomKill, IncidentSamples.Base.AddMinutes(1));

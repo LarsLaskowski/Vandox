@@ -482,9 +482,9 @@ public class SqliteStoreIncidentTests
         // Assert
         Assert.AreEqual(2L, merged.Merged, "two incidents merged away");
         Assert.AreEqual(first.Id, merged.Id, "the oldest number is kept");
-        Assert.AreSequenceEqual(new[] { first.Id, second.Id, third.Id }, kept.Notes.Select(note => note.WrittenFor).ToArray(), "the kept incident holds the notes written for the three incidents");
+        Assert.AreSequenceEqual([first.Id, second.Id, third.Id], [.. kept.Notes.Select(note => note.WrittenFor)], "the kept incident holds the notes written for the three incidents");
         Assert.IsTrue(kept.Notes.All(note => note.IncidentId == first.Id), "every note belongs to the kept incident");
-        Assert.AreSequenceEqual(new[] { $"note of {first.Id}", $"note of {second.Id}", $"note of {third.Id}" }, kept.Notes.Select(note => note.Text).ToArray(), "no text is lost or joined");
+        Assert.AreSequenceEqual([$"note of {first.Id}", $"note of {second.Id}", $"note of {third.Id}"], [.. kept.Notes.Select(note => note.Text)], "no text is lost or joined");
         Assert.IsTrue(kept.Notes.All(note => note.UpdatedAt == noteTime), "the move does not touch the time of a note");
         Assert.IsEmpty(gone.Notes, "the deleted incident holds no note");
         Assert.AreEqual($"note of {untouched.Id}", other.Notes.Single().Text, "the note of an incident that is not merged stays");

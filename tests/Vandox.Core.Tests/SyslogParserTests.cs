@@ -712,7 +712,7 @@ public class SyslogParserTests
 
         // Assert
         Assert.IsNotEmpty(first.Records, "records were emitted");
-        Assert.AreSequenceEqual(first.Records.Select(RecordingEmitter.Describe).ToList(), second.Records.Select(RecordingEmitter.Describe).ToList(), "same records in the same order");
+        Assert.AreSequenceEqual(first.Records.Select(RecordingEmitter.Describe).ToList(), [.. second.Records.Select(RecordingEmitter.Describe)], "same records in the same order");
         Assert.AreSequenceEqual(first.Skips, second.Skips, "same skips");
     }
 
@@ -1002,7 +1002,7 @@ public class SyslogParserTests
 
         // Assert
         Assert.AreEqual(1, emitter.Calls, "the emitter is not called again");
-        Assert.AreSequenceEqual(complete.Records.Take(1).Select(RecordingEmitter.Describe).ToList(), emitter.Records.Select(RecordingEmitter.Describe).ToList(), "a prefix of the complete parse");
+        Assert.AreSequenceEqual(complete.Records.Take(1).Select(RecordingEmitter.Describe).ToList(), [.. emitter.Records.Select(RecordingEmitter.Describe)], "a prefix of the complete parse");
         Assert.HasCount(2, complete.Records, "the complete parse has the line of sshd and the entry");
     }
 
@@ -1046,7 +1046,7 @@ public class SyslogParserTests
 
         // Assert
         Assert.IsNotEmpty(first.Records, "records were emitted");
-        Assert.AreSequenceEqual(first.Records.Select(RecordingEmitter.Describe).ToList(), second.Records.Select(RecordingEmitter.Describe).ToList(), "same records in the same order");
+        Assert.AreSequenceEqual(first.Records.Select(RecordingEmitter.Describe).ToList(), [.. second.Records.Select(RecordingEmitter.Describe)], "same records in the same order");
     }
 
     /// <summary>

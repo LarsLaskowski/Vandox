@@ -101,7 +101,7 @@ internal static class GzipFixture
 
         if (headerCrc is not null)
         {
-            var sum = (ushort)Reference(header.ToArray());
+            var sum = (ushort)Reference([.. header]);
 
             if (headerCrc == "wrong")
             {

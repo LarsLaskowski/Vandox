@@ -94,7 +94,7 @@ public class KernelReportGrouperTests
         grouper.Finish(ready);
 
         // Assert
-        Assert.AreSequenceEqual(new[] { kernel, other, oomLike }.Select(RecordingEmitter.Describe).ToList(), ready.Select(RecordingEmitter.Describe).ToList(), "the records, unchanged and in order");
+        Assert.AreSequenceEqual(new[] { kernel, other, oomLike }.Select(RecordingEmitter.Describe).ToList(), [.. ready.Select(RecordingEmitter.Describe)], "the records, unchanged and in order");
     }
 
     /// <summary>
@@ -124,7 +124,7 @@ public class KernelReportGrouperTests
         grouper.Add(Kernel(OomKill, 5), ready);
 
         // Assert
-        Assert.AreSequenceEqual(new[] { sshd, killLike, otherHost, otherHostKill }.Select(RecordingEmitter.Describe).ToList(), beforeEnd.Select(RecordingEmitter.Describe).ToList(), "the lines of others are emitted at once");
+        Assert.AreSequenceEqual(new[] { sshd, killLike, otherHost, otherHostKill }.Select(RecordingEmitter.Describe).ToList(), [.. beforeEnd.Select(RecordingEmitter.Describe)], "the lines of others are emitted at once");
         Assert.HasCount(5, ready, "then the report");
         Assert.AreEqual($"{OomStart}\n[1.1] CPU: 1 PID: 4242\n{OomKill}", RecordingEmitter.Line(ready[4]).Message, "the report holds only the lines of its host and program");
     }

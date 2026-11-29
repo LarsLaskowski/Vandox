@@ -339,7 +339,7 @@ internal sealed class ServicesPageHarness : IAsyncDisposable
     /// <returns>The buttons in document order</returns>
     internal IReadOnlyList<RenderedElement> Buttons(string text)
     {
-        return Renderer.Elements(RootId).Where(element => element.Tag == "button" && element.Text.Trim() == text).ToArray();
+        return [.. Renderer.Elements(RootId).Where(element => element.Tag == "button" && element.Text.Trim() == text)];
     }
 
     /// <summary>
@@ -360,7 +360,7 @@ internal sealed class ServicesPageHarness : IAsyncDisposable
     /// <returns>The elements in document order</returns>
     internal IReadOnlyList<RenderedElement> WithClass(string className)
     {
-        return Renderer.Elements(RootId).Where(element => element.Classes.Contains(className)).ToArray();
+        return [.. Renderer.Elements(RootId).Where(element => element.Classes.Contains(className))];
     }
 
     /// <summary>

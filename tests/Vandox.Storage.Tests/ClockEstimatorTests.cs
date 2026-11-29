@@ -99,7 +99,7 @@ public class ClockEstimatorTests
                   };
 
         // Act
-        var actual = ClockEstimator.Estimate(Array.Empty<ClockSample>(), run);
+        var actual = ClockEstimator.Estimate([], run);
 
         // Assert
         Assert.AreEqual(7199 * NanosecondsPerSecond, actual, "the largest run-timed bound");
@@ -119,8 +119,8 @@ public class ClockEstimatorTests
                      };
 
         // Act
-        var fromBehind = ClockEstimator.Estimate(Array.Empty<ClockSample>(), behind);
-        var fromNothing = ClockEstimator.Estimate(Array.Empty<ClockSample>(), Array.Empty<ClockSample>());
+        var fromBehind = ClockEstimator.Estimate([], behind);
+        var fromNothing = ClockEstimator.Estimate([], []);
 
         // Assert
         Assert.AreEqual(0L, fromBehind, "only negative bounds");
@@ -146,7 +146,7 @@ public class ClockEstimatorTests
                          .ToArray();
 
         // Act
-        var actual = ClockEstimator.Estimate(Array.Empty<ClockSample>(), run);
+        var actual = ClockEstimator.Estimate([], run);
 
         // Assert
         Assert.HasCount(1, run, "only the metric gives a bound");
@@ -284,7 +284,7 @@ public class ClockEstimatorTests
                       };
 
         // Act
-        var actual = ClockEstimator.Estimate(counted, Array.Empty<ClockSample>());
+        var actual = ClockEstimator.Estimate(counted, []);
 
         // Assert
         Assert.AreEqual(-7201 * NanosecondsPerSecond, actual, "the late samples bound the clock more loosely");
@@ -310,8 +310,8 @@ public class ClockEstimatorTests
                         };
 
         // Act
-        var during = ClockEstimator.Estimate(duringStep, Array.Empty<ClockSample>());
-        var after = ClockEstimator.Estimate(afterStep, Array.Empty<ClockSample>());
+        var during = ClockEstimator.Estimate(duringStep, []);
+        var after = ClockEstimator.Estimate(afterStep, []);
 
         // Assert
         Assert.AreEqual(-2 * NanosecondsPerSecond, during, "samples from before the step are still in the window");
@@ -337,8 +337,8 @@ public class ClockEstimatorTests
                       };
 
         // Act
-        var within = ClockEstimator.Estimate(Array.Empty<ClockSample>(), inWindow);
-        var after = ClockEstimator.Estimate(Array.Empty<ClockSample>(), expired);
+        var within = ClockEstimator.Estimate([], inWindow);
+        var after = ClockEstimator.Estimate([], expired);
 
         // Assert
         Assert.AreEqual(7200 * NanosecondsPerSecond, within, "the bound is 290 s old");
@@ -361,7 +361,7 @@ public class ClockEstimatorTests
                   };
 
         // Act
-        var actual = ClockEstimator.Estimate(Array.Empty<ClockSample>(), run);
+        var actual = ClockEstimator.Estimate([], run);
 
         // Assert
         Assert.AreEqual(7197 * NanosecondsPerSecond, actual, "the maximum of the buckets from 10:00:10 on, backfill bucket included");
@@ -380,10 +380,10 @@ public class ClockEstimatorTests
         // Act
         var maximum = ClockEstimator.BoundOf(StorableTime.Max, StorableTime.Min);
         var minimum = ClockEstimator.BoundOf(StorableTime.Min, StorableTime.Max);
-        var countedHigh = ClockEstimator.Estimate(high, Array.Empty<ClockSample>());
-        var countedLow = ClockEstimator.Estimate(low, Array.Empty<ClockSample>());
-        var runHigh = ClockEstimator.Estimate(Array.Empty<ClockSample>(), high);
-        var runLow = ClockEstimator.Estimate(Array.Empty<ClockSample>(), low);
+        var countedHigh = ClockEstimator.Estimate(high, []);
+        var countedLow = ClockEstimator.Estimate(low, []);
+        var runHigh = ClockEstimator.Estimate([], high);
+        var runLow = ClockEstimator.Estimate([], low);
 
         // Assert
         Assert.AreEqual(long.MaxValue, maximum, "the largest possible difference");

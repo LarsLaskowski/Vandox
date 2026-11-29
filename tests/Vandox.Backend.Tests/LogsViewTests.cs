@@ -57,10 +57,10 @@ public class LogsViewTests
         var invalid = LogsView.SourceOptions(stored, bad);
 
         // Assert
-        Assert.AreSequenceEqual(["syslog", "journal"], none.ToArray(), "a source that an address cannot name is not offered");
-        Assert.AreSequenceEqual(["syslog", "journal"], listed.ToArray(), "the current source is not repeated");
-        Assert.AreSequenceEqual(["syslog", "journal", "gone"], unknown.ToArray(), "the current source that is not stored is appended");
-        Assert.AreSequenceEqual(["syslog", "journal", bad], invalid.ToArray(), "the current source is shown even when invalid, so the form shows what the address names");
+        Assert.AreSequenceEqual(["syslog", "journal"], [.. none], "a source that an address cannot name is not offered");
+        Assert.AreSequenceEqual(["syslog", "journal"], [.. listed], "the current source is not repeated");
+        Assert.AreSequenceEqual(["syslog", "journal", "gone"], [.. unknown], "the current source that is not stored is appended");
+        Assert.AreSequenceEqual(["syslog", "journal", bad], [.. invalid], "the current source is shown even when invalid, so the form shows what the address names");
     }
 
     /// <summary>

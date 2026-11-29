@@ -127,7 +127,7 @@ public sealed class MarkdownReportWriter : IReportWriter
 
             if (row == 0)
             {
-                AppendRow(builder, table.AlignRight.Select(right => right ? "---:" : "---").ToArray());
+                AppendRow(builder, [.. table.AlignRight.Select(right => right ? "---:" : "---")]);
             }
         }
 

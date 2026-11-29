@@ -52,15 +52,16 @@ internal static class ExpectedLineHashes
         var ends = LineEnds(content);
         var hashes = Hashes(content);
 
-        return Enumerable.Range(0, ends.Count)
-                         .Chunk(perRow)
-                         .Select(chunk => new ImportLineHashes
-                                          {
-                                              FirstOffset = chunk[0] == 0 ? 0 : ends[chunk[0] - 1],
-                                              LastOffset = ends[chunk[^1]],
-                                              Hashes = chunk.SelectMany(index => hashes[index]).ToArray()
-                                          })
-                         .ToList();
+        return [
+                   .. Enumerable.Range(0, ends.Count)
+                                .Chunk(perRow)
+                                .Select(chunk => new ImportLineHashes
+                                                 {
+                                                     FirstOffset = chunk[0] == 0 ? 0 : ends[chunk[0] - 1],
+                                                     LastOffset = ends[chunk[^1]],
+                                                     Hashes = [.. chunk.SelectMany(index => hashes[index])]
+                                                 })
+               ];
     }
 
     /// <summary>

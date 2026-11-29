@@ -35,8 +35,8 @@ public class LoginThrottleTests
         }
 
         // Assert
-        Assert.AreSequenceEqual([1, 2, 3, 4, 5], results.Select(result => result.Failures).ToArray(), "failures counted");
-        Assert.AreSequenceEqual([false, false, false, false, true], lockedAfter.ToArray(), "locked after each failure");
+        Assert.AreSequenceEqual([1, 2, 3, 4, 5], [.. results.Select(result => result.Failures)], "failures counted");
+        Assert.AreSequenceEqual([false, false, false, false, true], [.. lockedAfter], "locked after each failure");
         Assert.IsTrue(results.Take(4).All(result => result.ClientLockedUntil is null), "failures 1 to 4 start no lock");
         Assert.AreEqual(clock.GetUtcNow() + LoginThrottle.LockoutDuration, results[4].ClientLockedUntil, "the fifth failure locks for 15 minutes from now");
         Assert.IsFalse(throttle.IsLockedOut("192.0.2.2"), "another client is not locked");

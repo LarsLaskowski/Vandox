@@ -253,7 +253,7 @@ internal sealed class MariaDbLine
         var after = hex[hexEnd..];
         var spaces = after.IndexOfAnyExcept(Space);
 
-        return Create(time, string.Empty, string.Empty, spaces < 0 ? ReadOnlySpan<byte>.Empty : after[spaces..]);
+        return Create(time, string.Empty, string.Empty, spaces < 0 ? [] : after[spaces..]);
     }
 
     /// <summary>

@@ -68,7 +68,7 @@ internal sealed class ComponentTestRenderer : Renderer
 
         ReadComponent(componentId, roots);
 
-        return roots.OfType<RenderedElement>().ToArray();
+        return [.. roots.OfType<RenderedElement>()];
     }
 
     /// <summary>
@@ -78,7 +78,7 @@ internal sealed class ComponentTestRenderer : Renderer
     /// <returns>The elements</returns>
     internal IReadOnlyList<RenderedElement> Elements(int componentId)
     {
-        return Tree(componentId).SelectMany(element => element.Descendants()).ToArray();
+        return [.. Tree(componentId).SelectMany(element => element.Descendants())];
     }
 
     /// <summary>

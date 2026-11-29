@@ -145,14 +145,18 @@ internal sealed class MariaDbStatusFolder
                {
                    Times = times,
                    Up = up,
-                   Memory = _memory.Select(tally => tally?.ToPoint() ?? new SeriesPoint
-                                                                        {
-                                                                            State = PointState.Gap
-                                                                        }).ToList(),
-                   Connections = _connections.Select(tally => tally?.ToPoint() ?? new SeriesPoint
-                                                                                  {
-                                                                                      State = PointState.Gap
-                                                                                  }).ToList(),
+                   Memory = [
+                                .. _memory.Select(tally => tally?.ToPoint() ?? new SeriesPoint
+                                                                               {
+                                                                                   State = PointState.Gap
+                                                                               })
+                            ],
+                   Connections = [
+                                     .. _connections.Select(tally => tally?.ToPoint() ?? new SeriesPoint
+                                                                                         {
+                                                                                             State = PointState.Gap
+                                                                                         })
+                                 ],
                    UpTime = TimeSpan.FromTicks(_upTotal),
                    DownTime = TimeSpan.FromTicks(_downTotal),
                    NotAnsweringTime = TimeSpan.FromTicks(_notAnsweringTotal),

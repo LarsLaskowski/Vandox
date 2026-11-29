@@ -278,7 +278,7 @@ internal static class MariaDbHistoryQueries
                    Threads = header.Threads,
                    Running = header.Running,
                    Sleeping = header.Threads - header.Running,
-                   Rows = texts.Select(ParseThread).ToList()
+                   Rows = [.. texts.Select(ParseThread)]
                };
     }
 
@@ -340,16 +340,17 @@ internal static class MariaDbHistoryQueries
                                                  cancellationToken).ConfigureAwait(false);
         var byId = counts.ToDictionary(item => item.Id);
 
-        return found.Where(item => byId.ContainsKey(item.Id))
-                    .Select(item => new ThreadSnapshotStamp
-                                    {
-                                        RecordId = item.Id,
-                                        CapturedAt = item.CapturedAt,
-                                        Threads = item.Threads,
-                                        Running = byId[item.Id].Running,
-                                        LongestSeconds = byId[item.Id].Longest
-                                    })
-                    .ToList();
+        return [
+                   .. found.Where(item => byId.ContainsKey(item.Id))
+                           .Select(item => new ThreadSnapshotStamp
+                                           {
+                                               RecordId = item.Id,
+                                               CapturedAt = item.CapturedAt,
+                                               Threads = item.Threads,
+                                               Running = byId[item.Id].Running,
+                                               LongestSeconds = byId[item.Id].Longest
+                                           })
+               ];
     }
 
     /// <summary>

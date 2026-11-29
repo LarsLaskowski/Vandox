@@ -173,7 +173,7 @@ internal static class IngestMemoryBodies
             }
         }
 
-        return Enumerate(alphabet).Take(count).ToList();
+        return [.. Enumerate(alphabet).Take(count)];
     }
 
     /// <summary>

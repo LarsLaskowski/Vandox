@@ -292,7 +292,7 @@ internal sealed class HistoryPageHarness : IAsyncDisposable
     /// <returns>The buttons in document order</returns>
     internal IReadOnlyList<RenderedElement> Buttons(string text)
     {
-        return Renderer.Elements(RootId).Where(element => element.Tag == "button" && element.Text.Trim() == text).ToArray();
+        return [.. Renderer.Elements(RootId).Where(element => element.Tag == "button" && element.Text.Trim() == text)];
     }
 
     /// <summary>
@@ -302,7 +302,7 @@ internal sealed class HistoryPageHarness : IAsyncDisposable
     /// <returns>The buttons in document order</returns>
     internal IReadOnlyList<RenderedElement> ButtonsStartingWith(string prefix)
     {
-        return Renderer.Elements(RootId).Where(element => element.Tag == "button" && element.Text.Trim().StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+        return [.. Renderer.Elements(RootId).Where(element => element.Tag == "button" && element.Text.Trim().StartsWith(prefix, StringComparison.Ordinal))];
     }
 
     /// <summary>
@@ -312,7 +312,7 @@ internal sealed class HistoryPageHarness : IAsyncDisposable
     /// <returns>The links in document order</returns>
     internal IReadOnlyList<RenderedElement> Links(string text)
     {
-        return Renderer.Elements(RootId).Where(element => element.Tag == "a" && element.Text.Trim() == text).ToArray();
+        return [.. Renderer.Elements(RootId).Where(element => element.Tag == "a" && element.Text.Trim() == text)];
     }
 
     /// <summary>
@@ -333,7 +333,7 @@ internal sealed class HistoryPageHarness : IAsyncDisposable
     /// <returns>The elements in document order</returns>
     internal IReadOnlyList<RenderedElement> WithClass(string className)
     {
-        return Renderer.Elements(RootId).Where(element => element.Classes.Contains(className)).ToArray();
+        return [.. Renderer.Elements(RootId).Where(element => element.Classes.Contains(className))];
     }
 
     /// <summary>

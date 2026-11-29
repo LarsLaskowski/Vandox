@@ -81,7 +81,7 @@ public sealed partial class IncidentsPage : ComponentBase, IDisposable
 
                                     token.ThrowIfCancellationRequested();
 
-                                    _rows = summaries.Select(IncidentRowView.From).ToList();
+                                    _rows = [.. summaries.Select(IncidentRowView.From)];
                                     _last = summaries.Count > 0 ? summaries[^1] : null;
                                     _before = before;
                                     _empty = summaries.Count == 0 && before is null;

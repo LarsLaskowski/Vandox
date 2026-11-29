@@ -450,7 +450,7 @@ public class ImportTrackingTests
                 break;
 
             case "prefixes 65":
-                start.Prefixes = Enumerable.Range(1, 65).Select(number => Prefix(number, 50, 40)).ToList();
+                start.Prefixes = [.. Enumerable.Range(1, 65).Select(number => Prefix(number, 50, 40))];
                 break;
 
             case "prefix sha short":
@@ -500,7 +500,7 @@ public class ImportTrackingTests
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
         var start = Start(1, 100, "grown/syslog");
 
-        start.Prefixes = Enumerable.Range(1, StorageLimits.MaxImportBases).Select(number => Prefix(number, 99, 99)).ToList();
+        start.Prefixes = [.. Enumerable.Range(1, StorageLimits.MaxImportBases).Select(number => Prefix(number, 99, 99))];
 
         // Act
         var file = await store.BeginImportAsync(start, TestContext.CancellationToken);
@@ -1356,7 +1356,7 @@ public class ImportTrackingTests
     /// <returns>The head key</returns>
     private static byte[] Head(byte seed)
     {
-        return Enumerable.Repeat(seed, 32).ToArray();
+        return [.. Enumerable.Repeat(seed, 32)];
     }
 
     /// <summary>
@@ -1473,10 +1473,11 @@ public class ImportTrackingTests
             }
         }
 
-        return Enumerable.Range(0, ends.Count)
-                         .Chunk(perRow)
-                         .Select(chunk => Row(0, 0, ends[chunk[^1]], chunk.SelectMany(index => hashes[index]).ToArray(), chunk[0] == 0 ? 0 : ends[chunk[0] - 1]))
-                         .ToList();
+        return [
+                   .. Enumerable.Range(0, ends.Count)
+                                .Chunk(perRow)
+                                .Select(chunk => Row(0, 0, ends[chunk[^1]], [.. chunk.SelectMany(index => hashes[index])], chunk[0] == 0 ? 0 : ends[chunk[0] - 1]))
+               ];
     }
 
     /// <summary>

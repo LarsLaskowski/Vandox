@@ -137,7 +137,7 @@ public class IngestEndpointTimelineTests
         Assert.AreEqual("0", afterJump[0].Value("Closed"), "nothing closed");
         Assert.AreEqual("0", afterJump[0].Value("Final"), "nothing final: an open sequence gap lies between the neighbours of the time gap");
         Assert.AreEqual("1", afterJump[0].Value("Open"), "one open sequence gap");
-        Assert.AreSequenceEqual(["AgentId", "Closed", "Final", "Open", "Opened"], afterJump[0].Values.Keys.Order(StringComparer.Ordinal).ToArray(), "the line carries the agent ID and counts only");
+        Assert.AreSequenceEqual(["AgentId", "Closed", "Final", "Open", "Opened"], [.. afterJump[0].Values.Keys.Order(StringComparer.Ordinal)], "the line carries the agent ID and counts only");
         Assert.HasCount(2, afterFill, "the fill is logged once more");
         Assert.AreEqual("0", afterFill[1].Value("Opened"), "the fill detects no new gap");
         Assert.AreEqual("1", afterFill[1].Value("Closed"), "the sequence gap is closed");
@@ -215,13 +215,13 @@ public class IngestEndpointTimelineTests
         Assert.AreEqual(LogLevel.Warning, off[0].Level, "level of the warning");
         Assert.AreEqual(IngestSamples.AgentId, off[0].Value("AgentId"), "agent of the warning");
         Assert.AreEqual(7199d, double.Parse(off[0].Value("OffsetSeconds")!, CultureInfo.InvariantCulture), "the measured offset in seconds");
-        Assert.AreSequenceEqual(["AgentId", "OffsetSeconds"], off[0].Values.Keys.Order(StringComparer.Ordinal).ToArray(), "the warning carries the agent ID and the offset only");
+        Assert.AreSequenceEqual(["AgentId", "OffsetSeconds"], [.. off[0].Values.Keys.Order(StringComparer.Ordinal)], "the warning carries the agent ID and the offset only");
         Assert.AreEqual(1, stillOff, "an offset that stays off is logged once");
         Assert.AreEqual(0, inStepBefore, "the first sample in step is far below the offset in effect and measures nothing alone");
         Assert.HasCount(1, inStep, "the second sample in step, one minute later, confirms the first and the return is logged once");
         Assert.AreEqual(LogLevel.Information, inStep[0].Level, "level of the info");
         Assert.AreEqual(IngestSamples.AgentId, inStep[0].Value("AgentId"), "agent of the info");
-        Assert.AreSequenceEqual(["AgentId"], inStep[0].Values.Keys.ToArray(), "the info carries the agent ID only");
+        Assert.AreSequenceEqual(["AgentId"], [.. inStep[0].Values.Keys], "the info carries the agent ID only");
         Assert.HasCount(1, rig.Log.Named(ClockOff), "no further warning");
         Assert.HasCount(1, rig.Log.Named(ClockInStep), "no further info");
     }

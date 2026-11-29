@@ -149,7 +149,7 @@ public class IngestEndpointTests
         Assert.IsTrue(rows.All(row => row.BootId == IngestSamples.BootId), "boot ID of every record");
         Assert.IsTrue(rows.All(row => row.ClockOffsetNs == -1500), "clock offset of every record");
         Assert.IsTrue(rows.All(row => row.ReceivedAt == arrival), "one receive time, the time of the arrival");
-        Assert.AreSequenceEqual(Enumerable.Range(1, lines.Length - 1).Select(seq => (long)seq).ToArray(), rows.Select(row => row.Seq).ToArray(), "sequence numbers");
+        Assert.AreSequenceEqual([.. Enumerable.Range(1, lines.Length - 1).Select(seq => (long)seq)], [.. rows.Select(row => row.Seq)], "sequence numbers");
     }
 
     /// <summary>
@@ -206,7 +206,7 @@ public class IngestEndpointTests
 
         // Assert
         Assert.AreEqual(204, overlapping.Status, "status");
-        Assert.AreSequenceEqual(Enumerable.Range(1, 12).Select(seq => (long)seq).ToArray(), rows.Select(row => row.Seq).ToArray(), "each sequence number once");
+        Assert.AreSequenceEqual([.. Enumerable.Range(1, 12).Select(seq => (long)seq)], [.. rows.Select(row => row.Seq)], "each sequence number once");
         Assert.IsTrue(rows.Where(row => row.Seq <= 10).All(row => row.ReceivedAt == first), "the stored rows keep their receive time");
         Assert.IsTrue(rows.Where(row => row.Seq > 10).All(row => row.ReceivedAt == second), "the new rows carry the new receive time");
     }
@@ -232,7 +232,7 @@ public class IngestEndpointTests
         // Assert
         Assert.AreEqual(204, live.Status, "status of the first request");
         Assert.AreEqual(204, backfill.Status, "status of the second request");
-        Assert.AreSequenceEqual(Enumerable.Range(1, 9).Select(seq => (long)seq).ToArray(), rows.Select(row => row.Seq).ToArray(), "each sequence number once");
+        Assert.AreSequenceEqual([.. Enumerable.Range(1, 9).Select(seq => (long)seq)], [.. rows.Select(row => row.Seq)], "each sequence number once");
     }
 
     /// <summary>

@@ -150,7 +150,7 @@ internal sealed class TemplateTally : IDisposable
     /// <returns>The parameters in the order they were created</returns>
     private static SqliteParameter[] Values(SqliteCommand command)
     {
-        return command.Parameters.Cast<SqliteParameter>().ToArray();
+        return [.. command.Parameters.Cast<SqliteParameter>()];
     }
 
     /// <summary>

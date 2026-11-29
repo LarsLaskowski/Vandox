@@ -65,24 +65,25 @@ public static class MemoryAnalysis
     /// <returns>The candidates</returns>
     public static IReadOnlyList<ProgramGrowth> Growth(IReadOnlyDictionary<string, ProgramUsage> first, IReadOnlyDictionary<string, ProgramUsage> last, int count)
     {
-        return last.Values
-                   .Select(usage => new ProgramGrowth
-                                    {
-                                        Program = usage.Program,
-                                        StartRssBytes = first.TryGetValue(usage.Program, out var start) ? start.RssBytes : 0,
-                                        EndRssBytes = usage.RssBytes
-                                    })
-                   .Where(growth => growth.EndRssBytes > growth.StartRssBytes)
-                   .Select(growth =>
-                           {
-                               growth.GrowthBytes = growth.EndRssBytes - growth.StartRssBytes;
+        return [
+                   .. last.Values
+                          .Select(usage => new ProgramGrowth
+                                           {
+                                               Program = usage.Program,
+                                               StartRssBytes = first.TryGetValue(usage.Program, out var start) ? start.RssBytes : 0,
+                                               EndRssBytes = usage.RssBytes
+                                           })
+                          .Where(growth => growth.EndRssBytes > growth.StartRssBytes)
+                          .Select(growth =>
+                                  {
+                                      growth.GrowthBytes = growth.EndRssBytes - growth.StartRssBytes;
 
-                               return growth;
-                           })
-                   .OrderByDescending(growth => growth.GrowthBytes)
-                   .ThenBy(growth => growth.Program, StringComparer.Ordinal)
-                   .Take(count)
-                   .ToList();
+                                      return growth;
+                                  })
+                          .OrderByDescending(growth => growth.GrowthBytes)
+                          .ThenBy(growth => growth.Program, StringComparer.Ordinal)
+                          .Take(count)
+               ];
     }
 
     /// <summary>
@@ -93,11 +94,12 @@ public static class MemoryAnalysis
     /// <returns>The programs</returns>
     public static IReadOnlyList<ProgramUsage> Largest(IReadOnlyDictionary<string, ProgramUsage> programs, int count)
     {
-        return programs.Values
-                       .OrderByDescending(usage => usage.RssBytes)
-                       .ThenBy(usage => usage.Program, StringComparer.Ordinal)
-                       .Take(count)
-                       .ToList();
+        return [
+                   .. programs.Values
+                              .OrderByDescending(usage => usage.RssBytes)
+                              .ThenBy(usage => usage.Program, StringComparer.Ordinal)
+                              .Take(count)
+               ];
     }
 
     /// <summary>

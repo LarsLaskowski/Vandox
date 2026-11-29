@@ -31,7 +31,7 @@ public class TemplateHourSeriesTests
         var data = TemplateHourSeries.Build(hours, covered, At(0), At(3));
 
         // Assert
-        Assert.AreSequenceEqual([At(0), At(1), At(2)], data.Times.ToArray(), "one point per hour");
+        Assert.AreSequenceEqual([At(0), At(1), At(2)], [.. data.Times], "one point per hour");
         Assert.HasCount(1, data.Series, "one series");
         Assert.AreEqual(LogsView.ChartSeries, data.Series[0].Label, "the fixed series label");
         Assert.AreSequenceEqual([5.0, 7.0, 1.0], data.Series[0].Values.ToArray(), "the counts of the template");
@@ -51,7 +51,7 @@ public class TemplateHourSeriesTests
         var data = TemplateHourSeries.Build(hours, covered, At(0), At(3));
 
         // Assert
-        Assert.AreSequenceEqual([At(0), At(1), At(2)], data.Times.ToArray(), "one point per covered hour");
+        Assert.AreSequenceEqual([At(0), At(1), At(2)], [.. data.Times], "one point per covered hour");
         Assert.AreSequenceEqual([0.0, 4.0, 0.0], data.Series[0].Values.ToArray(), "zero where the source logged without the template");
     }
 
@@ -69,7 +69,7 @@ public class TemplateHourSeriesTests
         var data = TemplateHourSeries.Build(hours, covered, At(0), At(3));
 
         // Assert
-        Assert.AreSequenceEqual([At(0), At(1), At(2)], data.Times.ToArray(), "every hour from the first to the last");
+        Assert.AreSequenceEqual([At(0), At(1), At(2)], [.. data.Times], "every hour from the first to the last");
         Assert.AreSequenceEqual([3.0, null, 0.0], data.Series[0].Values.ToArray(), "a gap for the hour without lines of the source");
     }
 

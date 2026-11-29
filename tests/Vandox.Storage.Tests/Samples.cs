@@ -198,7 +198,7 @@ internal static class Samples
     {
         return new ImportFileStart
                {
-                   Sha256 = Enumerable.Repeat(seed, 32).ToArray(),
+                   Sha256 = [.. Enumerable.Repeat(seed, 32)],
                    Size = 100,
                    Name = "logs/syslog.gz",
                    FileName = "syslog",
@@ -223,19 +223,20 @@ internal static class Samples
                           FirstKillAt = kill,
                           LastKillAt = kill.AddMinutes(15),
                           KillCount = 20,
-                          Kills = Enumerable.Range(0, 16)
-                                            .Select(index => new IncidentKill
-                                                             {
-                                                                 At = kill.AddSeconds(index),
-                                                                 Host = text,
-                                                                 VictimPid = long.MaxValue,
-                                                                 VictimCommand = text,
-                                                                 AnonRssBytes = long.MaxValue,
-                                                                 OomScoreAdj = long.MinValue,
-                                                                 RecordIds = Enumerable.Repeat(long.MaxValue, 16).ToList(),
-                                                                 LineCount = long.MaxValue
-                                                             })
-                                            .ToList()
+                          Kills = [
+                                      .. Enumerable.Range(0, 16)
+                                                   .Select(index => new IncidentKill
+                                                                    {
+                                                                        At = kill.AddSeconds(index),
+                                                                        Host = text,
+                                                                        VictimPid = long.MaxValue,
+                                                                        VictimCommand = text,
+                                                                        AnonRssBytes = long.MaxValue,
+                                                                        OomScoreAdj = long.MinValue,
+                                                                        RecordIds = [.. Enumerable.Repeat(long.MaxValue, 16)],
+                                                                        LineCount = long.MaxValue
+                                                                    })
+                                  ]
                       };
         var builder = new IncidentBuilder(cluster, TimeSpan.FromHours(1), TimeSpan.FromMinutes(30));
 
@@ -272,7 +273,7 @@ internal static class Samples
                                ["unit"] = text,
                                ["description"] = text
                            },
-                   RecordIds = Enumerable.Repeat(long.MaxValue, 256).ToList(),
+                   RecordIds = [.. Enumerable.Repeat(long.MaxValue, 256)],
                    LineCount = long.MaxValue
                };
     }

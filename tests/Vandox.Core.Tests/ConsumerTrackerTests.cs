@@ -43,7 +43,7 @@ public class ConsumerTrackerTests
                 programs.Add(("eight", 30));
             }
 
-            tracker.Add(_start.AddMinutes(index), Usage(programs.ToArray()));
+            tracker.Add(_start.AddMinutes(index), Usage([.. programs]));
         }
 
         // Act
@@ -106,7 +106,7 @@ public class ConsumerTrackerTests
                     break;
             }
 
-            tracker.Add(_start.AddMinutes(index), Usage(programs.ToArray()));
+            tracker.Add(_start.AddMinutes(index), Usage([.. programs]));
         }
 
         // Act

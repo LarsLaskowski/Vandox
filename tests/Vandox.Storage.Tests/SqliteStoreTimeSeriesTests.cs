@@ -130,7 +130,7 @@ public class SqliteStoreTimeSeriesTests
                                            string.Empty,
                                            string.Empty,
                                            TestContext.CancellationToken,
-                                           Enumerable.Range(0, 5).Select(index => TimeSeriesSamples.Metric(Source, "cpu", Samples.Base.AddSeconds(index), index, TimeSeriesSamples.Mode($"mode{4 - index}"))).ToArray());
+                                           [.. Enumerable.Range(0, 5).Select(index => TimeSeriesSamples.Metric(Source, "cpu", Samples.Base.AddSeconds(index), index, TimeSeriesSamples.Mode($"mode{4 - index}")))]);
 
         // Act
         var page = await store.RawValuesAsync(RawQuery("cpu", 100, 2), TestContext.CancellationToken);
@@ -224,7 +224,7 @@ public class SqliteStoreTimeSeriesTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, Enumerable.Range(0, 10).Select(index => TimeSeriesSamples.Metric(Source, "cpu", Samples.Base.AddSeconds(index * 30), index)).ToArray());
+        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, [.. Enumerable.Range(0, 10).Select(index => TimeSeriesSamples.Metric(Source, "cpu", Samples.Base.AddSeconds(index * 30), index))]);
 
         // Act
         var page = await store.RawValuesAsync(RawQuery("cpu", 3, 64, 3600), TestContext.CancellationToken);
@@ -258,7 +258,7 @@ public class SqliteStoreTimeSeriesTests
             records.Add(TimeSeriesSamples.Metric(Source, "cpu", Samples.Base.AddSeconds(index * 30), index, TimeSeriesSamples.Mode("system")));
         }
 
-        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, records.ToArray());
+        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, [.. records]);
 
         // Act
         var page = await store.RawValuesAsync(RawQuery("cpu", 3, 64), TestContext.CancellationToken);
@@ -289,7 +289,7 @@ public class SqliteStoreTimeSeriesTests
                                            string.Empty,
                                            string.Empty,
                                            TestContext.CancellationToken,
-                                           Enumerable.Range(0, 4).Select(index => TimeSeriesSamples.Metric(Source, "cpu", Samples.Base.AddSeconds(index), index, TimeSeriesSamples.Mode($"mode{index}"))).ToArray());
+                                           [.. Enumerable.Range(0, 4).Select(index => TimeSeriesSamples.Metric(Source, "cpu", Samples.Base.AddSeconds(index), index, TimeSeriesSamples.Mode($"mode{index}")))]);
 
         // Act
         var page = await store.RawValuesAsync(RawQuery("cpu", 100, maxLines), TestContext.CancellationToken);
@@ -1057,9 +1057,9 @@ public class SqliteStoreTimeSeriesTests
         Assert.AreEqual(at, first[0].CapturedAt, "the first page starts with the newest capture time");
         Assert.AreEqual(Samples.Base.AddHours(1), second[^1].CapturedAt, "the earlier boot comes last");
         Assert.HasCount(1003, all.Select(boot => boot.Id).Distinct().ToList(), "every boot is read once");
-        Assert.AreSequenceEqual(all.OrderByDescending(boot => boot.CapturedAt).ThenByDescending(boot => boot.Id).Select(boot => boot.Id).ToList(), all.Select(boot => boot.Id).ToList(), "newest first by capture time and ID");
+        Assert.AreSequenceEqual(all.OrderByDescending(boot => boot.CapturedAt).ThenByDescending(boot => boot.Id).Select(boot => boot.Id).ToList(), [.. all.Select(boot => boot.Id)], "newest first by capture time and ID");
         Assert.HasCount(1003, stored, "the boot events are read in two pages");
-        Assert.AreSequenceEqual(stored.Select(row => row.Id).Order().ToList(), all.Select(boot => boot.Id).Order().ToList(), "the IDs are those of the boot events");
+        Assert.AreSequenceEqual(stored.Select(row => row.Id).Order().ToList(), [.. all.Select(boot => boot.Id).Order()], "the IDs are those of the boot events");
     }
 
     /// <summary>
@@ -1610,9 +1610,9 @@ public class SqliteStoreTimeSeriesTests
     {
         return read switch
                {
-                   "GapRecords" => (await store.GapRecordsAsync(query, TestContext.CancellationToken)).Select(row => row.Id).ToList(),
-                   "KernelEvents" => (await store.KernelEventsAsync(query, TestContext.CancellationToken)).Select(row => row.Id).ToList(),
-                   _ => (await store.BackupRunsAsync(query, TestContext.CancellationToken)).Select(row => row.Id).ToList()
+                   "GapRecords" => [.. (await store.GapRecordsAsync(query, TestContext.CancellationToken)).Select(row => row.Id)],
+                   "KernelEvents" => [.. (await store.KernelEventsAsync(query, TestContext.CancellationToken)).Select(row => row.Id)],
+                   _ => [.. (await store.BackupRunsAsync(query, TestContext.CancellationToken)).Select(row => row.Id)]
                };
     }
 

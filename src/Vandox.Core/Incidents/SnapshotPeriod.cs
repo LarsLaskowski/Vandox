@@ -74,13 +74,13 @@ internal sealed class SnapshotPeriod
         hypothesis.FirstSnapshotAt = _firstAt;
         hypothesis.LastSnapshotAt = _lastAt;
         hypothesis.GrowthKnown = Count >= 2;
-        hypothesis.Consumers = MemoryAnalysis.Largest(_last, IncidentLimits.MaxCandidates).ToList();
+        hypothesis.Consumers = [.. MemoryAnalysis.Largest(_last, IncidentLimits.MaxCandidates)];
         hypothesis.BackupRunning = _backups.Count > 0;
-        hypothesis.BackupPrograms = BackupPrograms.Names.Where(_backups.Contains).ToList();
+        hypothesis.BackupPrograms = [.. BackupPrograms.Names.Where(_backups.Contains)];
 
         if (hypothesis.GrowthKnown)
         {
-            hypothesis.Growth = MemoryAnalysis.Growth(_first, _last, IncidentLimits.MaxCandidates).ToList();
+            hypothesis.Growth = [.. MemoryAnalysis.Growth(_first, _last, IncidentLimits.MaxCandidates)];
         }
     }
 

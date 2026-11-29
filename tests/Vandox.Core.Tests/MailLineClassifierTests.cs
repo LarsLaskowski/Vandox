@@ -753,14 +753,13 @@ public class MailLineClassifierTests
     /// <returns>The lines</returns>
     private static LogLine[] HostileLines(int length)
     {
-        return
-        [
-            Line(Proxymap, "warning: mysql:" + new string('a', length), null, string.Empty),
-            Line(Proxymap, "warning: connect to mysql server " + string.Concat(Enumerable.Repeat("a:", length / 2)), null, string.Empty),
-            Line(Dovecot, "auth-worker(1): Error: " + string.Concat(Enumerable.Repeat("mysql(a): ", length / 10)), null, string.Empty),
-            Line(Dovecot, "Warning: " + string.Concat(Enumerable.Repeat("x: ", length / 3)), null, string.Empty),
-            Line(Dovecot, string.Concat(Enumerable.Repeat("x:", length / 2)) + " Panic: x", null, string.Empty)
-        ];
+        return [
+                   Line(Proxymap, "warning: mysql:" + new string('a', length), null, string.Empty),
+                   Line(Proxymap, "warning: connect to mysql server " + string.Concat(Enumerable.Repeat("a:", length / 2)), null, string.Empty),
+                   Line(Dovecot, "auth-worker(1): Error: " + string.Concat(Enumerable.Repeat("mysql(a): ", length / 10)), null, string.Empty),
+                   Line(Dovecot, "Warning: " + string.Concat(Enumerable.Repeat("x: ", length / 3)), null, string.Empty),
+                   Line(Dovecot, string.Concat(Enumerable.Repeat("x:", length / 2)) + " Panic: x", null, string.Empty)
+               ];
     }
 
     /// <summary>

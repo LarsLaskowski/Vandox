@@ -515,7 +515,7 @@ public partial class LogsPageTests
         await Task.WhenAll(firstAdd, update).WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual([FakeLogExplorer.LogSources, FakeLogExplorer.Template, FakeLogExplorer.FindLogs], sequential.Explorer.Calls.Select(call => call.Method).ToArray(), "sources, template and lines one after another");
+        Assert.AreSequenceEqual([FakeLogExplorer.LogSources, FakeLogExplorer.Template, FakeLogExplorer.FindLogs], [.. sequential.Explorer.Calls.Select(call => call.Method)], "sources, template and lines one after another");
         Assert.AreEqual(1, sequential.Explorer.MaxInFlight, "never more than one call in flight");
         Assert.IsTrue(cancelled, "the new action cancelled the running call");
         Assert.AreEqual(1, startedWhileRunning, "the next call waits for the end of the cancelled one");
@@ -643,7 +643,7 @@ public partial class LogsPageTests
         // Assert
         var filters = harness.Explorer.Queries<LogFilter>(FakeLogExplorer.FindLogs);
 
-        Assert.AreSequenceEqual([$"logs{expected.ToQuery()}"], harness.Navigation.Targets.ToArray(), "one navigation to the same address");
+        Assert.AreSequenceEqual([$"logs{expected.ToQuery()}"], [.. harness.Navigation.Targets], "one navigation to the same address");
         Assert.HasCount(2, filters, "the first search and exactly one more");
         Assert.AreEqual(filters[0].Text, filters[1].Text, "same text");
         Assert.AreEqual(filters[0].Source, filters[1].Source, "same source");

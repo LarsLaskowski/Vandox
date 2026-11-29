@@ -22,7 +22,7 @@ internal static class ErrorLogGolden
     {
         var lines = await File.ReadAllLinesAsync(RepositoryFiles.Path(path), cancellationToken);
 
-        return lines.Where(line => line.Length > 0).ToList();
+        return [.. lines.Where(line => line.Length > 0)];
     }
 
     /// <summary>
@@ -86,10 +86,11 @@ internal static class ErrorLogGolden
     /// <returns>The sorted records</returns>
     internal static List<DataRecord> SortedByCaptureTime(IEnumerable<DataRecord> records)
     {
-        return records.OrderBy(record => record.CapturedAt)
-                      .ThenBy(record => RecordingEmitter.Line(record).Program, StringComparer.Ordinal)
-                      .ThenBy(record => RecordingEmitter.Line(record).Message, StringComparer.Ordinal)
-                      .ToList();
+        return [
+                   .. records.OrderBy(record => record.CapturedAt)
+                             .ThenBy(record => RecordingEmitter.Line(record).Program, StringComparer.Ordinal)
+                             .ThenBy(record => RecordingEmitter.Line(record).Message, StringComparer.Ordinal)
+               ];
     }
 
     /// <summary>

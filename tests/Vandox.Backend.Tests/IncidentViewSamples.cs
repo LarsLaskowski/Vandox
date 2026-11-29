@@ -45,22 +45,21 @@ internal static class IncidentViewSamples
     /// <returns>The times, without repeats</returns>
     internal static IReadOnlyList<DateTimeOffset> LinkedTimes()
     {
-        return
-        [
-            FirstKill,
-            LastKill,
-            Start.AddMinutes(2).AddSeconds(12),
-            Start.AddMinutes(5).AddSeconds(11),
-            Start.AddMinutes(10).AddSeconds(21),
-            Start.AddMinutes(15).AddSeconds(41),
-            Start.AddMinutes(20).AddSeconds(31),
-            FirstKill.AddSeconds(1),
-            Start.AddMinutes(25).AddSeconds(13),
-            Start.AddMinutes(26).AddSeconds(14),
-            Start.AddMinutes(27).AddSeconds(15),
-            Start.AddMinutes(28).AddSeconds(16),
-            Start.AddHours(-1)
-        ];
+        return [
+                   FirstKill,
+                   LastKill,
+                   Start.AddMinutes(2).AddSeconds(12),
+                   Start.AddMinutes(5).AddSeconds(11),
+                   Start.AddMinutes(10).AddSeconds(21),
+                   Start.AddMinutes(15).AddSeconds(41),
+                   Start.AddMinutes(20).AddSeconds(31),
+                   FirstKill.AddSeconds(1),
+                   Start.AddMinutes(25).AddSeconds(13),
+                   Start.AddMinutes(26).AddSeconds(14),
+                   Start.AddMinutes(27).AddSeconds(15),
+                   Start.AddMinutes(28).AddSeconds(16),
+                   Start.AddHours(-1)
+               ];
     }
 
     /// <summary>

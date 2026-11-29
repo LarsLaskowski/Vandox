@@ -103,7 +103,7 @@ public class TimeSeriesChartTests
         Assert.AreSequenceEqual(_afterFirstRender, afterFirst, "the first render creates the chart");
         Assert.AreSequenceEqual(afterFirst, afterSame, "the same data instance calls nothing further");
         Assert.AreSequenceEqual(_afterNewData, afterNew, "a new data instance updates the chart");
-        Assert.AreSequenceEqual(_destroyed, afterDispose.Skip(afterNew.Length).Take(1).ToArray(), "disposing destroys the chart");
+        Assert.AreSequenceEqual(_destroyed, [.. afterDispose.Skip(afterNew.Length).Take(1)], "disposing destroys the chart");
     }
 
     /// <summary>

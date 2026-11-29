@@ -65,10 +65,10 @@ public class IncidentWindowReaderTests
         Assert.IsNotNull(data.Memory, "the memory chart");
         Assert.AreEqual(Legacy, data.MemorySource, "the source of the earliest snapshot in the window");
         Assert.IsTrue(data.Memory.Stacked, "the chart is stacked");
-        Assert.AreSequenceEqual(new[] { _start, _start.AddMinutes(10), _start.AddMinutes(20) }, data.Memory.Times.ToArray(), "the snapshots of the window, the one at its start and not the one at its end");
-        Assert.AreSequenceEqual(new[] { "p7", "p6", "p5", "p4", "p3", IncidentsView.OtherPrograms }, data.Memory.Series.Select(series => series.Label).ToArray(), "the five largest programs and the others");
-        Assert.AreSequenceEqual(new double?[] { 70, 140, 210 }, data.Memory.Series[0].Values.ToArray(), "the largest program in MiB, per snapshot");
-        Assert.AreSequenceEqual(new double?[] { 30, 60, 90 }, data.Memory.Series[5].Values.ToArray(), "the two smallest programs together in MiB");
+        Assert.AreSequenceEqual([_start, _start.AddMinutes(10), _start.AddMinutes(20)], [.. data.Memory.Times], "the snapshots of the window, the one at its start and not the one at its end");
+        Assert.AreSequenceEqual(["p7", "p6", "p5", "p4", "p3", IncidentsView.OtherPrograms], [.. data.Memory.Series.Select(series => series.Label)], "the five largest programs and the others");
+        Assert.AreSequenceEqual([70, 140, 210], [.. data.Memory.Series[0].Values], "the largest program in MiB, per snapshot");
+        Assert.AreSequenceEqual([30, 60, 90], [.. data.Memory.Series[5].Values], "the two smallest programs together in MiB");
         Assert.IsNull(data.MemoryCutAt, "nothing was cut");
     }
 
@@ -170,15 +170,15 @@ public class IncidentWindowReaderTests
         Assert.IsNull(data.Memory, "no process snapshot, no memory chart");
         Assert.IsNotNull(data.MemoryAndSwap, "the memory and swap chart");
         Assert.IsFalse(data.MemoryAndSwap.Stacked, "the chart draws lines");
-        Assert.AreSequenceEqual(new[] { IncidentsView.AvailableMemory, IncidentsView.SwapUsed }, data.MemoryAndSwap.Series.Select(series => series.Label).ToArray(), "the two series");
-        Assert.AreSequenceEqual(Enumerable.Range(0, 5).Select(minute => _start.AddMinutes(minute)).ToArray(), data.MemoryAndSwap.Times.ToArray(), "the union of the times of the two series, inside the window");
-        Assert.AreSequenceEqual(new double?[] { 500, 400, null, null, 200 }, data.MemoryAndSwap.Series[0].Values.ToArray(), "available memory in MiB with gaps");
-        Assert.AreSequenceEqual(new double?[] { null, 10, null, 20, 30 }, data.MemoryAndSwap.Series[1].Values.ToArray(), "swap in MiB with gaps");
+        Assert.AreSequenceEqual([IncidentsView.AvailableMemory, IncidentsView.SwapUsed], [.. data.MemoryAndSwap.Series.Select(series => series.Label)], "the two series");
+        Assert.AreSequenceEqual([.. Enumerable.Range(0, 5).Select(minute => _start.AddMinutes(minute))], [.. data.MemoryAndSwap.Times], "the union of the times of the two series, inside the window");
+        Assert.AreSequenceEqual([500, 400, null, null, 200], [.. data.MemoryAndSwap.Series[0].Values], "available memory in MiB with gaps");
+        Assert.AreSequenceEqual([null, 10, null, 20, 30], [.. data.MemoryAndSwap.Series[1].Values], "swap in MiB with gaps");
         Assert.IsNotNull(data.Connections, "the connections chart");
         Assert.AreEqual(Net, data.ConnectionsSource, "the source of the connection snapshots");
-        Assert.AreSequenceEqual(new[] { IncidentsView.Sockets }, data.Connections.Series.Select(series => series.Label).ToArray(), "one series");
-        Assert.AreSequenceEqual(new[] { _start, _start.AddMinutes(1) }, data.Connections.Times.ToArray(), "one point per connection snapshot");
-        Assert.AreSequenceEqual(new double?[] { 7, 10 }, data.Connections.Series[0].Values.ToArray(), "the sum of the states");
+        Assert.AreSequenceEqual([IncidentsView.Sockets], [.. data.Connections.Series.Select(series => series.Label)], "one series");
+        Assert.AreSequenceEqual([_start, _start.AddMinutes(1)], [.. data.Connections.Times], "one point per connection snapshot");
+        Assert.AreSequenceEqual([7, 10], [.. data.Connections.Series[0].Values], "the sum of the states");
     }
 
     /// <summary>
@@ -284,8 +284,8 @@ public class IncidentWindowReaderTests
         Assert.IsTrue(metricQueries.All(query => query.Name is "mem_available_bytes" or "swap_used_bytes"), "only the two metrics are read");
         Assert.IsTrue(queries.All(query => query.From >= incident.Start && query.To == incident.End), "every query stays in the window");
         Assert.IsNotNull(data.MemoryAndSwap, "the memory and swap chart");
-        Assert.AreSequenceEqual(new double?[] { 100, 101, 102 }, data.MemoryAndSwap.Series[0].Values.ToArray(), "available memory");
-        Assert.AreSequenceEqual(new double?[] { 10, 11, 12 }, data.MemoryAndSwap.Series[1].Values.ToArray(), "swap");
+        Assert.AreSequenceEqual([100, 101, 102], [.. data.MemoryAndSwap.Series[0].Values], "available memory");
+        Assert.AreSequenceEqual([10, 11, 12], [.. data.MemoryAndSwap.Series[1].Values], "swap");
     }
 
     /// <summary>
@@ -334,7 +334,7 @@ public class IncidentWindowReaderTests
     /// <param name="prefix">The prefix of the program names</param>
     private static void AddSeven(ScriptedRecordReader records, string source, DateTimeOffset at, ulong factor, string prefix = "p")
     {
-        records.AddProcesses(source, at, Enumerable.Range(1, 7).Select(number => ($"{prefix}{number}", (ulong)number * 10 * factor * Mib)).ToArray());
+        records.AddProcesses(source, at, [.. Enumerable.Range(1, 7).Select(number => ($"{prefix}{number}", (ulong)number * 10 * factor * Mib))]);
     }
 
     #endregion // Methods

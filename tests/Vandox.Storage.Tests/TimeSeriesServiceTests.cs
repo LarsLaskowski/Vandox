@@ -142,7 +142,7 @@ public class TimeSeriesServiceTests
                                            string.Empty,
                                            string.Empty,
                                            TestContext.CancellationToken,
-                                           Enumerable.Range(0, 365).Select(day => TimeSeriesSamples.Metric(_mem.Source, _mem.Name, from.AddDays(day).AddMinutes(30), day)).ToArray());
+                                           [.. Enumerable.Range(0, 365).Select(day => TimeSeriesSamples.Metric(_mem.Source, _mem.Name, from.AddDays(day).AddMinutes(30), day))]);
         await FoldAsync(store, now, null);
 
         // Act
@@ -1358,7 +1358,7 @@ public class TimeSeriesServiceTests
         // Assert
         var expected = Enumerable.Range(0, 40).Select(index => $"load|{Labelled($"a{index:00}")}").Concat(Enumerable.Range(0, 23).Select(index => $"load2|{Labelled($"b{index:00}")}")).Concat([$"load2|{Labelled("～")}"]).ToList();
 
-        Assert.AreSequenceEqual(expected, result.Lines.Select(line => $"{line.Name}|{line.Labels}").ToList(), "40 lines of the first series, 24 of the second in byte order: U+FF5E (three bytes) stays, U+1F600 (four bytes) is cut");
+        Assert.AreSequenceEqual(expected, [.. result.Lines.Select(line => $"{line.Name}|{line.Labels}")], "40 lines of the first series, 24 of the second in byte order: U+FF5E (three bytes) stays, U+1F600 (four bytes) is cut");
         Assert.AreSequenceEqual(["load2"], result.CutSeries.Select(key => key.Name).ToList(), "the series that lost a line");
     }
 
@@ -1375,7 +1375,7 @@ public class TimeSeriesServiceTests
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
         await WriteSamplesAsync(store, _mem, At(0), TimeSpan.FromSeconds(30), 1);
-        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, Enumerable.Range(0, 1100).Select(index => TimeSeriesSamples.Boot(At(0).AddSeconds(index), $"{index:x8}-0000-0000-0000-000000000000")).ToArray());
+        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, [.. Enumerable.Range(0, 1100).Select(index => TimeSeriesSamples.Boot(At(0).AddSeconds(index), $"{index:x8}-0000-0000-0000-000000000000"))]);
 
         // Act
         var result = await RunAsync(store, At(2), At(0), At(1), 1000, null, _mem);
@@ -1974,7 +1974,7 @@ public class TimeSeriesServiceTests
         Assert.IsGreaterThan(0, bootReads, "the checks need the boot read");
         Assert.IsLessThanOrEqualTo(10, bootReads, "at most ten boot pages are read for all checks of the query");
         Assert.IsTrue(reader.LimitsOf(nameof(ITimeSeriesReader.BootTimesAsync)).All(limit => limit == 1001), "every boot page asks for 1,001 boots");
-        Assert.AreSequenceEqual(expected.Restarts, result.Markers.Where(marker => marker.Kind == MarkerKind.ServiceRestart).Select(marker => marker.Text).ToList(), "the restarts are those without a boot between the two records, as the per-row check finds them");
+        Assert.AreSequenceEqual(expected.Restarts, [.. result.Markers.Where(marker => marker.Kind == MarkerKind.ServiceRestart).Select(marker => marker.Text)], "the restarts are those without a boot between the two records, as the per-row check finds them");
         Assert.IsGreaterThanOrEqualTo(expected.MinimumRuns, runs.Count, "the backup runs are kept");
         Assert.AreEqual(0, runs.Count(marker => marker.End != (marker.At < expected.LastBoot ? BackupRunEnd.Unknown : BackupRunEnd.Running)), "a run without an end is unknown when a boot follows its start, else running");
         Assert.IsTrue(expected.CheckComplete == false || result.MarkersCompleteUntil == expected.CompleteUntil, $"the list is complete up to {expected.CompleteUntil}, found {result.MarkersCompleteUntil}");
@@ -2023,7 +2023,7 @@ public class TimeSeriesServiceTests
             }
         }
 
-        return restarts.Take(TimeSeriesService.MaxMarkers).ToList();
+        return [.. restarts.Take(TimeSeriesService.MaxMarkers)];
     }
 
     /// <summary>
@@ -2400,7 +2400,7 @@ public class TimeSeriesServiceTests
     /// <returns>A task that completes when the samples are stored</returns>
     private async Task WriteSamplesAsync(SqliteStore store, SeriesKey key, DateTimeOffset first, TimeSpan step, int count, Dictionary<string, string>? labels = null)
     {
-        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, Enumerable.Range(0, count).Select(index => TimeSeriesSamples.Metric(key.Source, key.Name, first + (step * index), index, labels)).ToArray());
+        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, [.. Enumerable.Range(0, count).Select(index => TimeSeriesSamples.Metric(key.Source, key.Name, first + (step * index), index, labels))]);
     }
 
     /// <summary>

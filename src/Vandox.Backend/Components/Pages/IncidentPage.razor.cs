@@ -194,7 +194,7 @@ public sealed partial class IncidentPage : ComponentBase, IDisposable
         _detail = IncidentDetailView.From(stored);
         _ownText = own?.Text ?? string.Empty;
         _ownUpdatedAt = own?.UpdatedAt;
-        _moved = notes.Notes.Where(note => note.WrittenFor != stored.Id).ToList();
+        _moved = [.. notes.Notes.Where(note => note.WrittenFor != stored.Id)];
         _moreNotes = notes.More;
         _loading = false;
     }

@@ -95,13 +95,14 @@ public sealed class ConsumerTracker
     /// <returns>The permanent consumers</returns>
     public IReadOnlyList<ConsumerSummary> Permanent(int count)
     {
-        return _programs.Values
-                        .Where(IsPermanent)
-                        .Select(statistics => statistics.ToSummary(Snapshots))
-                        .OrderByDescending(summary => summary.MeanRssBytes)
-                        .ThenBy(summary => summary.Program, StringComparer.Ordinal)
-                        .Take(count)
-                        .ToList();
+        return [
+                   .. _programs.Values
+                               .Where(IsPermanent)
+                               .Select(statistics => statistics.ToSummary(Snapshots))
+                               .OrderByDescending(summary => summary.MeanRssBytes)
+                               .ThenBy(summary => summary.Program, StringComparer.Ordinal)
+                               .Take(count)
+               ];
     }
 
     /// <summary>
@@ -111,13 +112,14 @@ public sealed class ConsumerTracker
     /// <returns>The transient consumers</returns>
     public IReadOnlyList<ConsumerSummary> Transient(int count)
     {
-        return _programs.Values
-                        .Where(IsTransient)
-                        .Select(statistics => statistics.ToSummary(Snapshots))
-                        .OrderByDescending(summary => summary.PeakRssBytes)
-                        .ThenBy(summary => summary.Program, StringComparer.Ordinal)
-                        .Take(count)
-                        .ToList();
+        return [
+                   .. _programs.Values
+                               .Where(IsTransient)
+                               .Select(statistics => statistics.ToSummary(Snapshots))
+                               .OrderByDescending(summary => summary.PeakRssBytes)
+                               .ThenBy(summary => summary.Program, StringComparer.Ordinal)
+                               .Take(count)
+               ];
     }
 
     /// <summary>

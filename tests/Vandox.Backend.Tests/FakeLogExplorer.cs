@@ -154,7 +154,7 @@ internal sealed class FakeLogExplorer : ILogExplorer
     /// <returns>The queries in call order</returns>
     internal IReadOnlyList<TQuery> Queries<TQuery>(string method)
     {
-        return Calls.Where(call => call.Method == method).Select(call => (TQuery)call.Argument!).ToArray();
+        return [.. Calls.Where(call => call.Method == method).Select(call => (TQuery)call.Argument!)];
     }
 
     /// <summary>

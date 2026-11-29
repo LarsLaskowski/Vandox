@@ -47,14 +47,14 @@ public class ProgramMemorySeriesTests
         Assert.AreEqual(2, series.Count, "two snapshots");
         Assert.IsNotNull(chart, "a chart for two snapshots");
         Assert.IsTrue(chart.Stacked, "the chart is stacked");
-        Assert.AreSequenceEqual(new[] { _start, _start.AddMinutes(1) }, chart.Times.ToArray(), "one point per snapshot");
-        Assert.AreSequenceEqual(new[] { "g", "f", "e", "d", "c", IncidentsView.OtherPrograms }, chart.Series.Select(item => item.Label).ToArray(), "the five highest peaks, then the others");
-        Assert.AreSequenceEqual(new double?[] { 70, 100 }, chart.Series[0].Values.ToArray(), "g in MiB");
-        Assert.AreSequenceEqual(new double?[] { 60, 1 }, chart.Series[1].Values.ToArray(), "f in MiB");
-        Assert.AreSequenceEqual(new double?[] { 50, 1 }, chart.Series[2].Values.ToArray(), "e in MiB");
-        Assert.AreSequenceEqual(new double?[] { 40, 1 }, chart.Series[3].Values.ToArray(), "d in MiB");
-        Assert.AreSequenceEqual(new double?[] { 30, 30 }, chart.Series[4].Values.ToArray(), "c in MiB");
-        Assert.AreSequenceEqual(new double?[] { 30, 30 }, chart.Series[5].Values.ToArray(), "a and b together in MiB");
+        Assert.AreSequenceEqual([_start, _start.AddMinutes(1)], [.. chart.Times], "one point per snapshot");
+        Assert.AreSequenceEqual(["g", "f", "e", "d", "c", IncidentsView.OtherPrograms], [.. chart.Series.Select(item => item.Label)], "the five highest peaks, then the others");
+        Assert.AreSequenceEqual([70, 100], [.. chart.Series[0].Values], "g in MiB");
+        Assert.AreSequenceEqual([60, 1], [.. chart.Series[1].Values], "f in MiB");
+        Assert.AreSequenceEqual([50, 1], [.. chart.Series[2].Values], "e in MiB");
+        Assert.AreSequenceEqual([40, 1], [.. chart.Series[3].Values], "d in MiB");
+        Assert.AreSequenceEqual([30, 30], [.. chart.Series[4].Values], "c in MiB");
+        Assert.AreSequenceEqual([30, 30], [.. chart.Series[5].Values], "a and b together in MiB");
     }
 
     /// <summary>
@@ -74,10 +74,10 @@ public class ProgramMemorySeriesTests
 
         // Assert
         Assert.IsNotNull(chart, "a chart");
-        Assert.AreSequenceEqual(new[] { "p1", "p2", "p3", "p4", "p5", IncidentsView.OtherPrograms }, chart.Series.Select(item => item.Label).ToArray(), "seven equal peaks: the first five by ordinal name, whatever the order they came in");
-        Assert.AreSequenceEqual(new double?[] { 7, 0 }, chart.Series[0].Values.ToArray(), "p1 is absent from the second snapshot");
-        Assert.AreSequenceEqual(new double?[] { 7, 0 }, chart.Series[4].Values.ToArray(), "p5 is absent from the second snapshot");
-        Assert.AreSequenceEqual(new double?[] { 7, 7 }, chart.Series[5].Values.ToArray(), "p6 in the first snapshot, p7 in the second one");
+        Assert.AreSequenceEqual(["p1", "p2", "p3", "p4", "p5", IncidentsView.OtherPrograms], [.. chart.Series.Select(item => item.Label)], "seven equal peaks: the first five by ordinal name, whatever the order they came in");
+        Assert.AreSequenceEqual([7, 0], [.. chart.Series[0].Values], "p1 is absent from the second snapshot");
+        Assert.AreSequenceEqual([7, 0], [.. chart.Series[4].Values], "p5 is absent from the second snapshot");
+        Assert.AreSequenceEqual([7, 7], [.. chart.Series[5].Values], "p6 in the first snapshot, p7 in the second one");
     }
 
     /// <summary>
@@ -136,8 +136,8 @@ public class ProgramMemorySeriesTests
         Assert.IsTrue(later, "a later snapshot is used");
         Assert.AreEqual(2, series.Count, "two snapshots are used");
         Assert.IsNotNull(chart, "a chart");
-        Assert.AreSequenceEqual(new[] { _start.AddMinutes(1), _start.AddMinutes(2) }, chart.Times.ToArray(), "the times ascend strictly");
-        Assert.AreSequenceEqual(new double?[] { 1, 4 }, chart.Series[0].Values.ToArray(), "the skipped snapshots add no value");
+        Assert.AreSequenceEqual([_start.AddMinutes(1), _start.AddMinutes(2)], [.. chart.Times], "the times ascend strictly");
+        Assert.AreSequenceEqual([1, 4], [.. chart.Series[0].Values], "the skipped snapshots add no value");
     }
 
     /// <summary>
@@ -175,9 +175,9 @@ public class ProgramMemorySeriesTests
 
         // Assert
         Assert.IsNotNull(chart, "a chart");
-        Assert.AreSequenceEqual(new[] { "p0004", "p0003", "p0002", "p0001", "p0000", IncidentsView.OtherPrograms }, chart.Series.Select(item => item.Label).ToArray(), "the largest program beyond the cap is not charted on its own");
-        Assert.AreSequenceEqual(new double?[] { 500 }, chart.Series[0].Values.ToArray(), "the largest charted program");
-        Assert.AreSequenceEqual(new double?[] { 14093 }, chart.Series[5].Values.ToArray(), "4,094 programs of 1 MiB and the one of 9,999 MiB beyond the cap");
+        Assert.AreSequenceEqual(["p0004", "p0003", "p0002", "p0001", "p0000", IncidentsView.OtherPrograms], [.. chart.Series.Select(item => item.Label)], "the largest program beyond the cap is not charted on its own");
+        Assert.AreSequenceEqual([500], [.. chart.Series[0].Values], "the largest charted program");
+        Assert.AreSequenceEqual([14093], [.. chart.Series[5].Values], "4,094 programs of 1 MiB and the one of 9,999 MiB beyond the cap");
     }
 
     /// <summary>

@@ -23,7 +23,7 @@ public static class BackupPrograms
     /// <returns>The names found, in list order</returns>
     public static IReadOnlyList<string> Find(IReadOnlyDictionary<string, ProgramUsage> programs)
     {
-        return Names.Where(programs.ContainsKey).ToList();
+        return [.. Names.Where(programs.ContainsKey)];
     }
 
     #endregion // Methods

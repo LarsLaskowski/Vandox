@@ -67,7 +67,7 @@ public class ProcessesChartReaderTests
         // Assert
         var queries = rollups.Queries;
 
-        Assert.AreSequenceEqual(["Sources", "Rollups Memory", "Rollups Cpu"], rollups.Sequence.ToArray(), "one source list, then the memory read, then the CPU read");
+        Assert.AreSequenceEqual(["Sources", "Rollups Memory", "Rollups Cpu"], [.. rollups.Sequence], "one source list, then the memory read, then the CPU read");
         Assert.HasCount(2, queries, "two rollup reads");
         Assert.AreEqual(ProgramMeasure.Memory, queries[0].Measure, "the first read is by memory");
         Assert.AreEqual(ProgramMeasure.Cpu, queries[1].Measure, "the second read is by CPU");
@@ -75,7 +75,7 @@ public class ProcessesChartReaderTests
         Assert.IsTrue(queries.All(query => query.Source == "agent" && query.From == range.Start && query.To == range.End), "the source and the range of the address");
         Assert.IsTrue(rollups.Calls.All(call => call.Token == TestContext.CancellationToken), "every read carries the token");
         Assert.AreEqual("agent", charts.Source, "the source of the charts");
-        Assert.AreSequenceEqual(["agent"], charts.Sources.ToArray(), "the sources of the choice");
+        Assert.AreSequenceEqual(["agent"], [.. charts.Sources], "the sources of the choice");
         Assert.IsNotNull(charts.Memory, "the memory chart");
         Assert.IsNotNull(charts.Cpu, "the CPU chart");
         Assert.IsTrue(charts.Memory.Stacked && charts.Cpu.Stacked, "both charts are stacked");
@@ -83,8 +83,8 @@ public class ProcessesChartReaderTests
         Assert.HasCount(11, charts.Cpu.Lines, "ten programs and the other programs");
         Assert.AreEqual("mem1", charts.Memory.Lines[0].Label, "the first memory program");
         Assert.AreEqual("cpu1", charts.Cpu.Lines[0].Label, "the first CPU program");
-        Assert.AreSequenceEqual(["Memory (RSS), MiB"], charts.Memory.Axes.ToArray(), "the memory axis");
-        Assert.AreSequenceEqual(["CPU %"], charts.Cpu.Axes.ToArray(), "the CPU axis");
+        Assert.AreSequenceEqual(["Memory (RSS), MiB"], [.. charts.Memory.Axes], "the memory axis");
+        Assert.AreSequenceEqual(["CPU %"], [.. charts.Cpu.Axes], "the CPU axis");
         Assert.AreEqual(RssNote, charts.MemoryNote, "the note of an RSS range");
     }
 
@@ -142,8 +142,8 @@ public class ProcessesChartReaderTests
         var charts = await ChartReader(rollups).ReadAsync(null, range, width, TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual([TimeSpan.FromMinutes(minutes), TimeSpan.FromMinutes(minutes)], rollups.Queries.Select(query => query.Step).ToArray(), "both reads use the step of the width");
-        Assert.Contains($"Each point is the average of {stepText}; the legend shows the minimum and maximum.", charts.Notes.ToArray(), "the step note says the step");
+        Assert.AreSequenceEqual([TimeSpan.FromMinutes(minutes), TimeSpan.FromMinutes(minutes)], [.. rollups.Queries.Select(query => query.Step)], "both reads use the step of the width");
+        Assert.Contains($"Each point is the average of {stepText}; the legend shows the minimum and maximum.", [.. charts.Notes], "the step note says the step");
     }
 
     /// <summary>
@@ -194,7 +194,7 @@ public class ProcessesChartReaderTests
 
         // Assert
         Assert.AreEqual("import", charts.Source, "the source with the latest bucket");
-        Assert.AreSequenceEqual(["agent", "import", "zeta"], charts.Sources.ToArray(), "the order of the store");
+        Assert.AreSequenceEqual(["agent", "import", "zeta"], [.. charts.Sources], "the order of the store");
         Assert.IsTrue(rollups.Queries.All(query => query.Source == "import"), "both reads are of that source");
     }
 
@@ -241,8 +241,8 @@ public class ProcessesChartReaderTests
         // Assert
         Assert.AreEqual("import", listed.Source, "a listed source is kept although another has a later bucket");
         Assert.AreEqual("gone-source", unlisted.Source, "a source the list does not name is kept");
-        Assert.AreSequenceEqual(["agent", "import"], unlisted.Sources.ToArray(), "the list is the store's");
-        Assert.AreSequenceEqual(["import", "import", "gone-source", "gone-source"], rollups.Queries.Select(query => query.Source).ToArray(), "the reads are of the sources of the address");
+        Assert.AreSequenceEqual(["agent", "import"], [.. unlisted.Sources], "the list is the store's");
+        Assert.AreSequenceEqual(["import", "import", "gone-source", "gone-source"], [.. rollups.Queries.Select(query => query.Source)], "the reads are of the sources of the address");
         Assert.AreEqual(2, rollups.Sequence.Count(entry => entry == "Sources"), "the source list is read for each call");
     }
 
@@ -266,7 +266,7 @@ public class ProcessesChartReaderTests
         var charts = await ChartReader(rollups).ReadAsync(null, range, 200, TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual([CutListNote, "Each point is the average of 10 minutes; the legend shows the minimum and maximum."], charts.Notes.ToArray(), "the note of the cut list, then the step note");
+        Assert.AreSequenceEqual([CutListNote, "Each point is the average of 10 minutes; the legend shows the minimum and maximum."], [.. charts.Notes], "the note of the cut list, then the step note");
     }
 
     /// <summary>
@@ -289,7 +289,7 @@ public class ProcessesChartReaderTests
         Assert.IsNull(charts.Memory, "no memory chart");
         Assert.IsNull(charts.Cpu, "no CPU chart");
         Assert.AreEqual("agent", charts.Source, "the source stays the address's");
-        Assert.AreSequenceEqual([NoDataNote], charts.Notes.ToArray(), "the note of E1 alone");
+        Assert.AreSequenceEqual([NoDataNote], [.. charts.Notes], "the note of E1 alone");
     }
 
     /// <summary>
@@ -313,8 +313,8 @@ public class ProcessesChartReaderTests
         Assert.IsEmpty(charts.Sources, "no listed source");
         Assert.IsNull(charts.Memory, "no memory chart");
         Assert.IsNull(charts.Cpu, "no CPU chart");
-        Assert.AreSequenceEqual(["Sources"], rollups.Sequence.ToArray(), "only the list was read");
-        Assert.AreSequenceEqual([NoDataNote], charts.Notes.ToArray(), "the note of E1");
+        Assert.AreSequenceEqual(["Sources"], [.. rollups.Sequence], "only the list was read");
+        Assert.AreSequenceEqual([NoDataNote], [.. charts.Notes], "the note of E1");
     }
 
     /// <summary>
@@ -353,7 +353,7 @@ public class ProcessesChartReaderTests
                                     "Values after 2026-10-01 09:55:00 UTC are not complete yet and may still change.",
                                     "Each point is the average of 10 minutes; the legend shows the minimum and maximum."
                                 ],
-                                charts.Notes.ToArray(),
+                                [.. charts.Notes],
                                 "the notes of the memory read in order");
     }
 

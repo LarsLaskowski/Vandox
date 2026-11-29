@@ -201,7 +201,7 @@ public class WebAuthenticationTests
         var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().Where(endpoint => endpoint.RoutePattern.RawText == "/logout").ToArray();
 
         Assert.HasCount(1, endpoints, "one endpoint for /logout");
-        Assert.AreSequenceEqual(["POST"], endpoints[0].Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.ToArray(), "only POST");
+        Assert.AreSequenceEqual(["POST"], [.. endpoints[0].Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods], "only POST");
         Assert.IsNotNull(endpoints[0].Metadata.GetMetadata<IAntiforgeryMetadata>(), "antiforgery metadata");
         Assert.IsTrue(endpoints[0].Metadata.GetMetadata<IAntiforgeryMetadata>()!.RequiresValidation, "the token is required");
         Assert.IsNotNull(endpoints[0].Metadata.GetMetadata<IAllowAnonymous>(), "reachable without a session");

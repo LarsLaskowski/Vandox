@@ -123,7 +123,7 @@ internal sealed class FakeIncidentBrowser : IIncidentBrowser
     /// <returns>The arguments in the order of the calls</returns>
     internal IReadOnlyList<TArgument> Queries<TArgument>(string method)
     {
-        return Calls.Where(call => call.Method == method).Select(call => (TArgument)call.Argument!).ToArray();
+        return [.. Calls.Where(call => call.Method == method).Select(call => (TArgument)call.Argument!)];
     }
 
     /// <summary>

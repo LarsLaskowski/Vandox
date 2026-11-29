@@ -1764,7 +1764,7 @@ public class SqliteStoreTimelineTests
     private static RecordBatch SampleBatch(ulong firstSeq, DateTimeOffset trueTime, TimeSpan skew, double lagSeconds, bool withSample)
     {
         var stamp = trueTime + skew;
-        var records = withSample ? new[] { TimelineSamples.Metric(firstSeq, stamp), TimelineSamples.SelfSample(firstSeq + 1, stamp, lagSeconds) } : new[] { TimelineSamples.Metric(firstSeq, stamp) };
+        var records = withSample ? new[] { TimelineSamples.Metric(firstSeq, stamp), TimelineSamples.SelfSample(firstSeq + 1, stamp, lagSeconds) } : [TimelineSamples.Metric(firstSeq, stamp)];
 
         return TimelineSamples.Batch(trueTime.AddSeconds(3), records);
     }

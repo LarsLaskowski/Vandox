@@ -341,7 +341,7 @@ internal sealed class AgentReplay
                    AgentId = AgentId,
                    BootId = BootId,
                    ReceivedAt = Now + _delay,
-                   Records = records.Select(pair => pair.Value).ToArray()
+                   Records = [.. records.Select(pair => pair.Value)]
                };
     }
 

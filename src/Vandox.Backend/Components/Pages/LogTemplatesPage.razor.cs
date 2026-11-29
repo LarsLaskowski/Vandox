@@ -215,7 +215,7 @@ public sealed partial class LogTemplatesPage : ComponentBase, IDisposable
 
                                     token.ThrowIfCancellationRequested();
 
-                                    _rows = rows.Select(row => TemplateRowView.From(row.Template, row.CountInRange)).ToList();
+                                    _rows = [.. rows.Select(row => TemplateRowView.From(row.Template, row.CountInRange))];
 
                                     if (address.TemplateId > 0)
                                     {

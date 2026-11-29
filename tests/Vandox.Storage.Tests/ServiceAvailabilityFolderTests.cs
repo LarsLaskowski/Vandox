@@ -214,7 +214,7 @@ public class ServiceAvailabilityFolderTests
         // Assert
         Assert.AreEqual(256, ServiceAvailabilityFolder.MaxUnits, "the cap");
         Assert.HasCount(256, rows, "256 units are kept");
-        Assert.AreSequenceEqual(Enumerable.Range(0, 256).Select(index => $"unit{index:D3}").ToList(), rows.Select(row => row.Row.Unit).Order(StringComparer.Ordinal).ToList(), "the 256 smallest names in ordinal order");
+        Assert.AreSequenceEqual(Enumerable.Range(0, 256).Select(index => $"unit{index:D3}").ToList(), [.. rows.Select(row => row.Row.Unit).Order(StringComparer.Ordinal)], "the 256 smallest names in ordinal order");
     }
 
     /// <summary>

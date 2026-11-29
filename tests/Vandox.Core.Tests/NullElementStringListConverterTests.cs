@@ -26,7 +26,7 @@ public class NullElementStringListConverterTests
 
         // Assert
         Assert.IsNotNull(result, "a list is read");
-        Assert.AreSequenceEqual(new[] { "tcp", string.Empty, "udp" }, result, "the null element is an empty string");
+        Assert.AreSequenceEqual(["tcp", string.Empty, "udp"], result, "the null element is an empty string");
     }
 
     /// <summary>

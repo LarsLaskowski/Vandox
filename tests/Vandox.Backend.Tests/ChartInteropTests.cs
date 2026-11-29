@@ -98,7 +98,7 @@ public class ChartInteropTests
         await lineInterop.RenderAsync(host, "Load", lines, source.Token);
 
         // Assert
-        Assert.AreSequenceEqual(_stackedSequence, runtime.Calls.Select(call => call.Identifier).ToArray(), "a stacked chart is created with createStacked and updated, a line chart with create");
+        Assert.AreSequenceEqual(_stackedSequence, [.. runtime.Calls.Select(call => call.Identifier)], "a stacked chart is created with createStacked and updated, a line chart with create");
         Assert.AreEqual("module", runtime.Calls[1].Target, "createStacked goes to the module");
         Assert.HasCount(5, runtime.Calls[1].Arguments, "the same five arguments as create");
         Assert.AreEqual(host, runtime.Calls[1].Arguments[0], "host element");
@@ -132,7 +132,7 @@ public class ChartInteropTests
         await interop.RenderAsync(host, "Load", second, secondSource.Token);
 
         // Assert
-        Assert.AreSequenceEqual(_createSequence, runtime.Calls.Select(call => call.Identifier).ToArray(), "calls in order");
+        Assert.AreSequenceEqual(_createSequence, [.. runtime.Calls.Select(call => call.Identifier)], "calls in order");
         Assert.AreEqual("chart", runtime.Calls[2].Target, "update goes to the chart object");
         Assert.AreEqual(secondSource.Token, runtime.Calls[2].CancellationToken, "update token");
         Assert.HasCount(2, runtime.Calls[2].Arguments, "update arguments");
@@ -515,7 +515,7 @@ public class ChartInteropTests
         // Assert
         Assert.IsTrue(created, "the render that created the chart reports it drawn");
         Assert.IsTrue(updated, "the render that updated the chart reports it drawn");
-        Assert.AreSequenceEqual(_createSequence, runtime.Calls.Select(call => call.Identifier).ToArray(), "a create, then an update");
+        Assert.AreSequenceEqual(_createSequence, [.. runtime.Calls.Select(call => call.Identifier)], "a create, then an update");
     }
 
     /// <summary>

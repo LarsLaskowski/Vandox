@@ -126,7 +126,7 @@ public sealed class TimeSeriesService
                {
                    Resolution = TimeSeriesResolution.Step,
                    Step = data.Step,
-                   Times = data.Axis.Select(time => new DateTimeOffset(time, TimeSpan.Zero)).ToList(),
+                   Times = [.. data.Axis.Select(time => new DateTimeOffset(time, TimeSpan.Zero))],
                    Lines = SeriesAssembler.Steps(data),
                    CutSeries = data.Cut,
                    StartsBeforeRollups = startsBefore,
@@ -193,7 +193,7 @@ public sealed class TimeSeriesService
         RecordQueries.Require(query.From < query.To, "from must be before to");
         RecordQueries.Require(StorageTime.InStorableRange(query.From) && StorageTime.InStorableRange(query.To), "from and to must be within the storable range");
 
-        return query.Series.DistinctBy(key => (key.Source, key.Name)).ToList();
+        return [.. query.Series.DistinctBy(key => (key.Source, key.Name))];
     }
 
     #endregion // Methods

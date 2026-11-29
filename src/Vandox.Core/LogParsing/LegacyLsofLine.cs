@@ -466,7 +466,7 @@ internal sealed class LegacyLsofLine
 
         bytes.AddRange(Encoding.UTF8.GetBytes(column[start..]));
 
-        return Utf8Text.Cut(Encoding.UTF8.GetString(bytes.ToArray()), MaxCommandBytes, out _);
+        return Utf8Text.Cut(Encoding.UTF8.GetString([.. bytes]), MaxCommandBytes, out _);
     }
 
     /// <summary>

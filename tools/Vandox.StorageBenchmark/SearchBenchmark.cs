@@ -507,7 +507,7 @@ internal static class SearchBenchmark
     /// <returns>The words</returns>
     private static List<string> TogetherList()
     {
-        return Enumerable.Range(1, TogetherWords).Select(number => string.Create(CultureInfo.InvariantCulture, $"{TogetherPrefix}{number:D2}")).ToList();
+        return [.. Enumerable.Range(1, TogetherWords).Select(number => string.Create(CultureInfo.InvariantCulture, $"{TogetherPrefix}{number:D2}"))];
     }
 
     /// <summary>

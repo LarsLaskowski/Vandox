@@ -387,7 +387,7 @@ internal sealed class ReportComposer
     /// <returns>The sorted findings</returns>
     private static List<ListenerFinding> Ordered(IEnumerable<ListenerFinding> findings)
     {
-        return findings.OrderBy(finding => finding.AgentId, StringComparer.Ordinal).ThenBy(finding => finding.Seq).ToList();
+        return [.. findings.OrderBy(finding => finding.AgentId, StringComparer.Ordinal).ThenBy(finding => finding.Seq)];
     }
 
     /// <summary>
@@ -741,7 +741,7 @@ internal sealed class ReportComposer
                                                                       Percent(summary.TimeOfDay[hour].BaseShare),
                                                                       Word(summary.TimeOfDay[hour].Outcome)
                                                                   ]));
-        blocks.Add(Table([false, true, true, true, false], rows.ToArray()));
+        blocks.Add(Table([false, true, true, true, false], [.. rows]));
     }
 
     /// <summary>
@@ -772,15 +772,17 @@ internal sealed class ReportComposer
         }
 
         blocks.AddRange(listeners.Agents.Select(tally => Item(0,
-                                                              WithCode(_text.ListenerAgentHead,
-                                                                       tally.AgentId,
-                                                                       Number(tally.Snapshots),
-                                                                       Time(tally.FirstAt),
-                                                                       Time(tally.LastAt),
-                                                                       Number(tally.Starts),
-                                                                       Number(tally.ComparedAll),
-                                                                       Number(tally.ComparedPrivileged),
-                                                                       Number(tally.NotCompared)).ToArray())));
+                                                              [
+                                                                  .. WithCode(_text.ListenerAgentHead,
+                                                                              tally.AgentId,
+                                                                              Number(tally.Snapshots),
+                                                                              Time(tally.FirstAt),
+                                                                              Time(tally.LastAt),
+                                                                              Number(tally.Starts),
+                                                                              Number(tally.ComparedAll),
+                                                                              Number(tally.ComparedPrivileged),
+                                                                              Number(tally.NotCompared))
+                                                              ])));
 
         var starts = Ordered(listeners.StartFindings);
         var found = Ordered(listeners.AgentFindings.Concat(listeners.AgentChangeFindings));
@@ -850,18 +852,18 @@ internal sealed class ReportComposer
             pieces.Add(ReportPiece.Plain(Format(_text.ListenerChanged, Number(changed))));
         }
 
-        blocks.Add(Item(0, pieces.ToArray()));
+        blocks.Add(Item(0, [.. pieces]));
 
         if (IsCompared(finding.Outcome))
         {
-            blocks.AddRange(finding.Listeners.Select(listener => Item(1, ListenerPieces(listener).ToArray())));
+            blocks.AddRange(finding.Listeners.Select(listener => Item(1, [.. ListenerPieces(listener)])));
 
             if (finding.Omitted > 0)
             {
                 blocks.Add(Item(1, ReportPiece.Plain(Format(_text.ListenerRest, Number(finding.Omitted)))));
             }
 
-            blocks.AddRange(finding.ChangedListeners.Select(listener => Item(1, ChangedPieces(listener).ToArray())));
+            blocks.AddRange(finding.ChangedListeners.Select(listener => Item(1, [.. ChangedPieces(listener)])));
 
             if (finding.ChangedOmitted > 0)
             {

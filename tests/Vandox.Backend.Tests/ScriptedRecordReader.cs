@@ -49,7 +49,7 @@ internal sealed class ScriptedRecordReader : IRecordReader
         {
             lock (_lock)
             {
-                return _queries.Select(entry => entry.Query).ToArray();
+                return [.. _queries.Select(entry => entry.Query)];
             }
         }
     }
@@ -63,7 +63,7 @@ internal sealed class ScriptedRecordReader : IRecordReader
         {
             lock (_lock)
             {
-                return _queries.Select(entry => entry.CancellationToken).ToArray();
+                return [.. _queries.Select(entry => entry.CancellationToken)];
             }
         }
     }
@@ -114,13 +114,14 @@ internal sealed class ScriptedRecordReader : IRecordReader
                    new ProcessSnapshot
                    {
                        Complete = true,
-                       Programs = programs.Select(entry => new ProgramAggregate
-                                                           {
-                                                               Program = entry.Program,
-                                                               Count = 1,
-                                                               RssBytes = entry.Rss
-                                                           })
-                                          .ToList()
+                       Programs = [
+                                      .. programs.Select(entry => new ProgramAggregate
+                                                                  {
+                                                                      Program = entry.Program,
+                                                                      Count = 1,
+                                                                      RssBytes = entry.Rss
+                                                                  })
+                                  ]
                    });
     }
 
@@ -138,13 +139,14 @@ internal sealed class ScriptedRecordReader : IRecordReader
                    new ConnectionSnapshot
                    {
                        Complete = true,
-                       States = counts.Select((count, index) => new StateCount
-                                                                {
-                                                                    Proto = Proto.Tcp,
-                                                                    State = $"STATE{index}",
-                                                                    Count = count
-                                                                })
-                                      .ToList()
+                       States = [
+                                    .. counts.Select((count, index) => new StateCount
+                                                                       {
+                                                                           Proto = Proto.Tcp,
+                                                                           State = $"STATE{index}",
+                                                                           Count = count
+                                                                       })
+                                ]
                    });
     }
 
@@ -227,15 +229,16 @@ internal sealed class ScriptedRecordReader : IRecordReader
     {
         lock (_lock)
         {
-            return _records.Where(stored => stored.Record.Kind == query.Kind)
-                           .Where(stored => query.Source.Length == 0 || stored.Record.Source == query.Source)
-                           .Where(stored => query.Name.Length == 0 || (stored.Record.Data is MetricPoint point && point.Name == query.Name))
-                           .Where(stored => stored.Record.CapturedAt >= query.From && stored.Record.CapturedAt < query.To)
-                           .Where(stored => query.AfterId == 0 || stored.Record.CapturedAt > query.From || stored.Id > query.AfterId)
-                           .OrderBy(stored => stored.Record.CapturedAt)
-                           .ThenBy(stored => stored.Id)
-                           .Take(query.Limit)
-                           .ToArray();
+            return [
+                       .. _records.Where(stored => stored.Record.Kind == query.Kind)
+                                  .Where(stored => query.Source.Length == 0 || stored.Record.Source == query.Source)
+                                  .Where(stored => query.Name.Length == 0 || (stored.Record.Data is MetricPoint point && point.Name == query.Name))
+                                  .Where(stored => stored.Record.CapturedAt >= query.From && stored.Record.CapturedAt < query.To)
+                                  .Where(stored => query.AfterId == 0 || stored.Record.CapturedAt > query.From || stored.Id > query.AfterId)
+                                  .OrderBy(stored => stored.Record.CapturedAt)
+                                  .ThenBy(stored => stored.Id)
+                                  .Take(query.Limit)
+                   ];
         }
     }
 

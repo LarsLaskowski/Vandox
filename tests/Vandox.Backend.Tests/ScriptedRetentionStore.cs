@@ -328,7 +328,7 @@ internal sealed class ScriptedRetentionStore : IRetentionStore
             _scanQueries.Add(query);
             Record(Scan);
 
-            IReadOnlyList<StoredRecord> page = KernelEvents.Where(record => record.Id > query.AboveId).OrderBy(record => record.Id).Take(query.Limit).ToList();
+            IReadOnlyList<StoredRecord> page = [.. KernelEvents.Where(record => record.Id > query.AboveId).OrderBy(record => record.Id).Take(query.Limit)];
 
             return Task.FromResult(page);
         }
@@ -380,7 +380,7 @@ internal sealed class ScriptedRetentionStore : IRetentionStore
     {
         lock (_lock)
         {
-            IReadOnlyList<RetentionHold> holds = _holds.Where(hold => hold.Start <= rangeEnd && hold.End >= rangeStart).OrderBy(hold => hold.Start).ToList();
+            IReadOnlyList<RetentionHold> holds = [.. _holds.Where(hold => hold.Start <= rangeEnd && hold.End >= rangeStart).OrderBy(hold => hold.Start)];
 
             return Task.FromResult(holds);
         }

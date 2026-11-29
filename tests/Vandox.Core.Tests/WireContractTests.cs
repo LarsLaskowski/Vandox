@@ -560,7 +560,7 @@ public class WireContractTests
     {
         using var document = JsonDocument.Parse(File.ReadAllBytes(RepositoryFiles.Path("testdata/wire/decoder-cases.json")));
 
-        return document.RootElement.GetProperty("cases").EnumerateArray().Select(element => element.Clone()).ToList();
+        return [.. document.RootElement.GetProperty("cases").EnumerateArray().Select(element => element.Clone())];
     }
 
     /// <summary>

@@ -95,9 +95,7 @@ public class SqliteStoreOverviewTests
                                            string.Empty,
                                            string.Empty,
                                            TestContext.CancellationToken,
-                                           Enumerable.Range(1, 5)
-                                                     .Select(seconds => TimeSeriesSamples.Metric("system", "cpu_user_percent", Now.AddSeconds(-seconds), seconds))
-                                                     .ToArray());
+                                           [.. Enumerable.Range(1, 5).Select(seconds => TimeSeriesSamples.Metric("system", "cpu_user_percent", Now.AddSeconds(-seconds), seconds))]);
 
         // Act
         var freshness = await store.FreshnessAsync(3, Until, TestContext.CancellationToken);
@@ -365,8 +363,8 @@ public class SqliteStoreOverviewTests
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
         var mounts = new[] { "/e", "/d", "/c", "/b", "/a" };
 
-        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, mounts.Select(mount => Available(mount, Now.AddMinutes(-2), 1)).ToArray());
-        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, mounts.Select(mount => Available(mount, Now.AddSeconds(-60), 2)).ToArray());
+        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, [.. mounts.Select(mount => Available(mount, Now.AddMinutes(-2), 1))]);
+        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, [.. mounts.Select(mount => Available(mount, Now.AddSeconds(-60), 2))]);
 
         // Act
         var result = await store.LatestValuesAsync(ValueQuery(2, new SeriesKey("system", "filesystem_available_bytes")), TestContext.CancellationToken);
@@ -421,7 +419,7 @@ public class SqliteStoreOverviewTests
 
         foreach (var chunk in Enumerable.Range(0, 300).Reverse().Chunk(100))
         {
-            await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, chunk.Select(LargeLabelMetric).ToArray());
+            await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, [.. chunk.Select(LargeLabelMetric)]);
         }
 
         // Act
@@ -792,7 +790,7 @@ public class SqliteStoreOverviewTests
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
         var query = new LatestValueQuery
                     {
-                        Series = Enumerable.Range(0, seriesCount).Select(index => new SeriesKey("system", "series_" + index.ToString(CultureInfo.InvariantCulture))).ToList(),
+                        Series = [.. Enumerable.Range(0, seriesCount).Select(index => new SeriesKey("system", "series_" + index.ToString(CultureInfo.InvariantCulture)))],
                         Window = TimeSpan.FromTicks(windowTicks),
                         MaxLabelSets = maxLabelSets,
                         Until = Until

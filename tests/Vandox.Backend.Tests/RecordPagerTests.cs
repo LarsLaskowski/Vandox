@@ -40,7 +40,7 @@ public class RecordPagerTests
                         To = StorableTime.Max
                     };
 
-        await IncidentSamples.WriteAsync(store, TestContext.CancellationToken, Enumerable.Range(0, 7).Select(index => IncidentSamples.Line(IncidentSamples.Base, "cron", $"job {index} finished")).ToArray());
+        await IncidentSamples.WriteAsync(store, TestContext.CancellationToken, [.. Enumerable.Range(0, 7).Select(index => IncidentSamples.Line(IncidentSamples.Base, "cron", $"job {index} finished"))]);
 
         // Act
         await RecordPager.PageAsync(recording,

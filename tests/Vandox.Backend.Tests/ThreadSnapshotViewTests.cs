@@ -53,8 +53,8 @@ public class ThreadSnapshotViewTests
         Assert.AreEqual(string.Empty, panel.More, "all snapshots are listed");
         Assert.AreEqual("Threads of 2026-10-01 03:12:40 UTC", panel.Heading, "the heading of the panel");
         Assert.IsNotNull(panel.Threads, "the table of the threads");
-        Assert.AreSequenceEqual(["Id", "User", "Host", "Database", "Command", "State", "Time", "Statement"], panel.Threads.Columns.ToArray(), "the columns");
-        Assert.AreSequenceEqual(["99|app|10.0.0.5:51234|shop|Query|Sending data|2 min|SELECT 1", "100|app|10.0.0.5:51234|shop|Query|Sending data|30 s|UPDATE t SET a = 1"], panel.Threads.Rows.Select(ServicesSamples.Cells).ToArray(), "the threads in the order given");
+        Assert.AreSequenceEqual(["Id", "User", "Host", "Database", "Command", "State", "Time", "Statement"], [.. panel.Threads.Columns], "the columns");
+        Assert.AreSequenceEqual(["99|app|10.0.0.5:51234|shop|Query|Sending data|2 min|SELECT 1", "100|app|10.0.0.5:51234|shop|Query|Sending data|30 s|UPDATE t SET a = 1"], [.. panel.Threads.Rows.Select(ServicesSamples.Cells)], "the threads in the order given");
         Assert.IsEmpty(panel.Notes, "no note");
     }
 
@@ -217,11 +217,11 @@ public class ThreadSnapshotViewTests
         var atMoment = ThreadSnapshotView.Build([stamp], null, _at);
 
         // Assert
-        Assert.AreSequenceEqual(["No thread snapshot is stored in this range."], none.Notes.ToArray(), "none in the range");
+        Assert.AreSequenceEqual(["No thread snapshot is stored in this range."], [.. none.Notes], "none in the range");
         Assert.IsEmpty(none.Stamps, "no list");
         Assert.IsNull(none.Threads, "no table");
         Assert.AreEqual(string.Empty, none.Heading, "no heading");
-        Assert.AreSequenceEqual(["No thread snapshot was stored within 10 minutes of this moment."], atMoment.Notes.ToArray(), "none near the moment");
+        Assert.AreSequenceEqual(["No thread snapshot was stored within 10 minutes of this moment."], [.. atMoment.Notes], "none near the moment");
         Assert.HasCount(1, atMoment.Stamps, "the list of the range stays");
         Assert.IsNull(atMoment.Threads, "no table");
         Assert.AreEqual(string.Empty, atMoment.Heading, "no heading without a snapshot near the moment");
@@ -277,7 +277,7 @@ public class ThreadSnapshotViewTests
         // Assert
         Assert.AreEqual("none", panel.Stamps[0].Longest, "no running thread, no longest time");
         Assert.AreEqual(string.Empty, panel.Sleeping, "no sleeping connection, no line");
-        Assert.AreSequenceEqual(["No thread snapshot is stored in this range."], empty.Notes.ToArray(), "an empty range says so also with a moment");
+        Assert.AreSequenceEqual(["No thread snapshot is stored in this range."], [.. empty.Notes], "an empty range says so also with a moment");
         Assert.AreEqual(string.Empty, empty.Heading, "no heading");
     }
 

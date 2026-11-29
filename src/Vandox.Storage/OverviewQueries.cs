@@ -266,7 +266,7 @@ internal static class OverviewQueries
 
         return new ServiceStatePage
                {
-                   States = rows.Select(row => row.State).ToList(),
+                   States = [.. rows.Select(row => row.State)],
                    Total = rows.Count > 0 ? rows[0].Total : 0,
                    Newest = StorageTime.FromNanoseconds(newest.Value)
                };
@@ -401,12 +401,14 @@ internal static class OverviewQueries
         return new LatestSeries
                {
                    Series = series,
-                   Values = tally.Kept.Select(kept => new LatestValue
-                                                      {
-                                                          Labels = ParseLabels(kept.Labels),
-                                                          CapturedAt = kept.CapturedAt,
-                                                          Value = kept.Value
-                                                      }).ToList(),
+                   Values = [
+                                .. tally.Kept.Select(kept => new LatestValue
+                                                             {
+                                                                 Labels = ParseLabels(kept.Labels),
+                                                                 CapturedAt = kept.CapturedAt,
+                                                                 Value = kept.Value
+                                                             })
+                            ],
                    LabelSets = tally.Count
                };
     }

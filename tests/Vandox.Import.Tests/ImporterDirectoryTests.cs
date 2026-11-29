@@ -164,7 +164,7 @@ public class ImporterDirectoryTests
         harness.Write("empty.log", string.Empty);
         harness.Write("note.txt", "just a note\n");
         harness.Write("old.bz2", TestInputs.Bytes("BZh91AY&SY"));
-        harness.Write("data.xz", new byte[] { 0xfd, (byte)'7', (byte)'z', (byte)'X', (byte)'Z', 0x00, 1, 2 });
+        harness.Write("data.xz", [0xfd, (byte)'7', (byte)'z', (byte)'X', (byte)'Z', 0x00, 1, 2]);
         harness.Write("twice.gz", TestInputs.Gzip(TestInputs.Gzip(TestInputs.Log(2))));
         harness.Write("good.log", TestInputs.Log(1));
 

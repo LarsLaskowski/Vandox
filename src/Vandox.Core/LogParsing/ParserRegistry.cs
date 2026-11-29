@@ -41,7 +41,7 @@ public sealed class ParserRegistry
     /// <returns>The types</returns>
     public IReadOnlyList<string> GetTypes()
     {
-        return _parsers.Select(parser => parser.Type).ToList();
+        return [.. _parsers.Select(parser => parser.Type)];
     }
 
     /// <summary>

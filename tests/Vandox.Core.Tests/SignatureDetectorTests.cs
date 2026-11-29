@@ -657,7 +657,7 @@ public class SignatureDetectorTests
 
         // Assert
         Assert.HasCount(1, events, "one event");
-        Assert.AreSequenceEqual(Enumerable.Range(1, 256).Select(id => (long)id).ToList(), events[0].RecordIds.ToList(), "the first 256 IDs");
+        Assert.AreSequenceEqual(Enumerable.Range(1, 256).Select(id => (long)id).ToList(), [.. events[0].RecordIds], "the first 256 IDs");
         Assert.AreEqual(300L, events[0].LineCount, "every line is counted");
     }
 

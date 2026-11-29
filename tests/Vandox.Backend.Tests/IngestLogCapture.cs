@@ -57,7 +57,7 @@ internal sealed class IngestLogCapture : ILoggerProvider, ILogger
     /// <returns>The lines in order</returns>
     internal List<IngestLogEntry> Named(string name)
     {
-        return Entries.Where(entry => entry.Name == name).ToList();
+        return [.. Entries.Where(entry => entry.Name == name)];
     }
 
     /// <summary>

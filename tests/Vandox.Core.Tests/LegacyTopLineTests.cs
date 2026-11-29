@@ -118,7 +118,7 @@ public class LegacyTopLineTests
 
         // Assert
         Assert.IsTrue(read, "the line is read");
-        Assert.AreSequenceEqual(new[] { total, free, used, cache }, memory, "total, free, used, buff/cache in bytes");
+        Assert.AreSequenceEqual([total, free, used, cache], memory, "total, free, used, buff/cache in bytes");
     }
 
     /// <summary>
@@ -142,7 +142,7 @@ public class LegacyTopLineTests
 
         // Assert
         Assert.IsTrue(read, "the line is read");
-        Assert.AreSequenceEqual(new[] { total, free, used, available }, swap, "total, free, used, avail Mem in bytes");
+        Assert.AreSequenceEqual([total, free, used, available], swap, "total, free, used, avail Mem in bytes");
     }
 
     /// <summary>

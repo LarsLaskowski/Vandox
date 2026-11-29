@@ -165,7 +165,7 @@ internal sealed class ReportPageHarness : IAsyncDisposable
     /// <returns>The elements</returns>
     internal IReadOnlyList<RenderedElement> Actions(string text)
     {
-        return Elements().Where(element => element.Tag is "button" or "a" && element.Text.Trim() == text).ToArray();
+        return [.. Elements().Where(element => element.Tag is "button" or "a" && element.Text.Trim() == text)];
     }
 
     /// <summary>
@@ -175,7 +175,7 @@ internal sealed class ReportPageHarness : IAsyncDisposable
     /// <returns>The links</returns>
     internal IReadOnlyList<RenderedElement> Links(string href)
     {
-        return Elements().Where(element => element.Tag == "a" && element.Attributes.GetValueOrDefault("href") == href).ToArray();
+        return [.. Elements().Where(element => element.Tag == "a" && element.Attributes.GetValueOrDefault("href") == href)];
     }
 
     /// <summary>

@@ -71,7 +71,7 @@ internal static class SeriesMarkerReader
         if (sorted.Count > TimeSeriesService.MaxMarkers)
         {
             bound = SeriesTime.Earlier(bound, sorted[TimeSeriesService.MaxMarkers].At);
-            sorted = sorted.Take(TimeSeriesService.MaxMarkers).ToList();
+            sorted = [.. sorted.Take(TimeSeriesService.MaxMarkers)];
         }
 
         return (sorted, bound);

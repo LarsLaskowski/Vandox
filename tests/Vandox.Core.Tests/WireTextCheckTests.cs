@@ -32,35 +32,34 @@ public class WireTextCheckTests
     /// <returns>The data rows: a description and the text</returns>
     public static IEnumerable<object[]> AcceptedTexts()
     {
-        return
-        [
-            ["empty", string.Empty],
-            ["ASCII", "plain ASCII text {\"a\":[1,2]}"],
-            ["escaped pair", Escape("d83d", "de00")],
-            ["escaped pair in upper-case hex", Escape("D83D", "DE00")],
-            ["escaped pair in mixed case", Escape("D83d", "De00")],
-            ["two pairs", Escape("d83d", "de00", "d83d", "de00")],
-            ["replacement character", Escape("fffd")],
-            ["noncharacter", Escape("ffff")],
-            ["escaped backslash before ud800", @"\\ud800"],
-            ["escaped backslash before a pair", $@"\\{Escape("d83d", "de00")}"],
-            ["escaped quote", @"\"""],
-            ["escaped slash", @"\/"],
-            ["escaped b", @"\b"],
-            ["escaped f", @"\f"],
-            ["escaped n", @"\n"],
-            ["escaped r", @"\r"],
-            ["escaped t", @"\t"],
-            ["non-surrogate escape", Escape("0041", "0042")],
-            ["backslash as the last byte", @"a\"],
-            ["u with no digits", @"a\u"],
-            ["u with two digits", @"a\u12"],
-            ["u with three digits", @"a\u123"],
-            ["non-hex digits", @"a\uZZZZ"],
-            ["whitespace inside an escape", @"\u d800"],
-            ["whitespace inside a short escape", @"\u d80"],
-            ["sign inside an escape", @"\u+d800"]
-        ];
+        return [
+                   ["empty", string.Empty],
+                   ["ASCII", "plain ASCII text {\"a\":[1,2]}"],
+                   ["escaped pair", Escape("d83d", "de00")],
+                   ["escaped pair in upper-case hex", Escape("D83D", "DE00")],
+                   ["escaped pair in mixed case", Escape("D83d", "De00")],
+                   ["two pairs", Escape("d83d", "de00", "d83d", "de00")],
+                   ["replacement character", Escape("fffd")],
+                   ["noncharacter", Escape("ffff")],
+                   ["escaped backslash before ud800", @"\\ud800"],
+                   ["escaped backslash before a pair", $@"\\{Escape("d83d", "de00")}"],
+                   ["escaped quote", @"\"""],
+                   ["escaped slash", @"\/"],
+                   ["escaped b", @"\b"],
+                   ["escaped f", @"\f"],
+                   ["escaped n", @"\n"],
+                   ["escaped r", @"\r"],
+                   ["escaped t", @"\t"],
+                   ["non-surrogate escape", Escape("0041", "0042")],
+                   ["backslash as the last byte", @"a\"],
+                   ["u with no digits", @"a\u"],
+                   ["u with two digits", @"a\u12"],
+                   ["u with three digits", @"a\u123"],
+                   ["non-hex digits", @"a\uZZZZ"],
+                   ["whitespace inside an escape", @"\u d800"],
+                   ["whitespace inside a short escape", @"\u d80"],
+                   ["sign inside an escape", @"\u+d800"]
+               ];
     }
 
     /// <summary>
@@ -69,26 +68,25 @@ public class WireTextCheckTests
     /// <returns>The data rows: a description and the text</returns>
     public static IEnumerable<object[]> UnpairedEscapes()
     {
-        return
-        [
-            ["high alone", Escape("d800")],
-            ["low alone", Escape("dc00")],
-            ["high then a non-surrogate escape", Escape("d800", "0041")],
-            ["high then a letter", $"{Escape("d800")}x"],
-            ["low then high", Escape("dc00", "d800")],
-            ["high before a valid pair", Escape("d800", "d800", "dc00")],
-            ["high in upper-case hex", Escape("D800")],
-            ["high before an escaped newline", $@"{Escape("d800")}\n"],
-            ["escaped backslash, then a high escape", $@"\\{Escape("d800")}"],
-            ["high then an escape with two digits", $@"{Escape("d800")}\u12"],
-            ["high then a backslash alone", $@"{Escape("d800")}\"],
-            ["high then a non-hex escape", $@"{Escape("d800")}\uZZZZ"],
-            ["high then an escape after a space", $"{Escape("d800")} {Escape("dc00")}"],
-            ["high then an escape with a space inside", $@"{Escape("d800")}\u dc00"],
-            ["high then a high", Escape("d800", "dbff")],
-            ["upper edge of the low range alone", Escape("dfff")],
-            ["upper edge of the high range alone", Escape("dbff")]
-        ];
+        return [
+                   ["high alone", Escape("d800")],
+                   ["low alone", Escape("dc00")],
+                   ["high then a non-surrogate escape", Escape("d800", "0041")],
+                   ["high then a letter", $"{Escape("d800")}x"],
+                   ["low then high", Escape("dc00", "d800")],
+                   ["high before a valid pair", Escape("d800", "d800", "dc00")],
+                   ["high in upper-case hex", Escape("D800")],
+                   ["high before an escaped newline", $@"{Escape("d800")}\n"],
+                   ["escaped backslash, then a high escape", $@"\\{Escape("d800")}"],
+                   ["high then an escape with two digits", $@"{Escape("d800")}\u12"],
+                   ["high then a backslash alone", $@"{Escape("d800")}\"],
+                   ["high then a non-hex escape", $@"{Escape("d800")}\uZZZZ"],
+                   ["high then an escape after a space", $"{Escape("d800")} {Escape("dc00")}"],
+                   ["high then an escape with a space inside", $@"{Escape("d800")}\u dc00"],
+                   ["high then a high", Escape("d800", "dbff")],
+                   ["upper edge of the low range alone", Escape("dfff")],
+                   ["upper edge of the high range alone", Escape("dbff")]
+               ];
     }
 
     /// <summary>

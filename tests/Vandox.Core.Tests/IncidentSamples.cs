@@ -142,13 +142,14 @@ internal static class IncidentSamples
         return new ProcessSnapshot
                {
                    Complete = true,
-                   Programs = programs.Select(entry => new ProgramAggregate
-                                                       {
-                                                           Program = entry.Program,
-                                                           Count = 1,
-                                                           RssBytes = entry.Rss
-                                                       })
-                                      .ToList()
+                   Programs = [
+                                  .. programs.Select(entry => new ProgramAggregate
+                                                              {
+                                                                  Program = entry.Program,
+                                                                  Count = 1,
+                                                                  RssBytes = entry.Rss
+                                                              })
+                              ]
                };
     }
 
@@ -162,13 +163,14 @@ internal static class IncidentSamples
         return new ProcessSnapshot
                {
                    Complete = true,
-                   Processes = processes.Select((entry, index) => new ProcessSample
-                                                                  {
-                                                                      Pid = index + 1,
-                                                                      Command = entry.Command,
-                                                                      RssBytes = entry.Rss
-                                                                  })
-                                        .ToList()
+                   Processes = [
+                                   .. processes.Select((entry, index) => new ProcessSample
+                                                                         {
+                                                                             Pid = index + 1,
+                                                                             Command = entry.Command,
+                                                                             RssBytes = entry.Rss
+                                                                         })
+                               ]
                };
     }
 
@@ -191,13 +193,14 @@ internal static class IncidentSamples
                                     Count = established
                                 }
                             ],
-                   Processes = processes.Select((entry, index) => new ProcessConnections
-                                                                  {
-                                                                      Pid = index + 1,
-                                                                      Command = entry.Command,
-                                                                      Count = entry.Count
-                                                                  })
-                                        .ToList()
+                   Processes = [
+                                   .. processes.Select((entry, index) => new ProcessConnections
+                                                                         {
+                                                                             Pid = index + 1,
+                                                                             Command = entry.Command,
+                                                                             Count = entry.Count
+                                                                         })
+                               ]
                };
     }
 

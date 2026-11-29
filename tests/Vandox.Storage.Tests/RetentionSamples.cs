@@ -406,7 +406,7 @@ internal static class RetentionSamples
     /// <returns>The descriptions</returns>
     internal static List<string> Describe(IEnumerable<RetentionHold> holds)
     {
-        return holds.OrderBy(hold => hold.Start).Select(hold => $"{hold.Start.UtcDateTime:O}-{hold.End.UtcDateTime:O}").ToList();
+        return [.. holds.OrderBy(hold => hold.Start).Select(hold => $"{hold.Start.UtcDateTime:O}-{hold.End.UtcDateTime:O}")];
     }
 
     /// <summary>

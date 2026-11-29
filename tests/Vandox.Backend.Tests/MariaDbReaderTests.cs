@@ -63,8 +63,8 @@ public class MariaDbReaderTests
         var statusCalls = reader.CallsOf(nameof(IMariaDbHistoryReader.MariaDbStatusAsync));
 
         Assert.IsEmpty(series.RawQueries, "no raw read although the range is inside the raw period");
-        Assert.AreSequenceEqual(["mariadb", "system", "mariadb", "mariadb", "mariadb"], steps.Select(step => step.Source).ToArray(), "the sources of the five series");
-        Assert.AreSequenceEqual(_metricNames, steps.Select(step => step.Name).ToArray(), "the five metrics in order");
+        Assert.AreSequenceEqual(["mariadb", "system", "mariadb", "mariadb", "mariadb"], [.. steps.Select(step => step.Source)], "the sources of the five series");
+        Assert.AreSequenceEqual(_metricNames, [.. steps.Select(step => step.Name)], "the five metrics in order");
         Assert.DoesNotContain(nameof(ITimeSeriesReader.KernelEventsAsync), names, "no kernel events are read");
         Assert.DoesNotContain(nameof(ITimeSeriesReader.ServiceChangesAsync), names, "no service changes are read");
         Assert.DoesNotContain(nameof(ITimeSeriesReader.BackupRunsAsync), names, "no backups are read");
@@ -129,7 +129,7 @@ public class MariaDbReaderTests
         var charts = await Create(series, reader).ReadAsync(range, 200, TestContext.CancellationToken);
 
         // Assert
-        Assert.Contains("MariaDB's status is kept for 30 days; availability, memory in use and connections begin at 2026-09-01 10:00:00 UTC.", charts.Notes.ToArray(), "the note of the retention");
+        Assert.Contains("MariaDB's status is kept for 30 days; availability, memory in use and connections begin at 2026-09-01 10:00:00 UTC.", [.. charts.Notes], "the note of the retention");
     }
 
     /// <summary>
@@ -173,7 +173,7 @@ public class MariaDbReaderTests
 
         // Assert
         Assert.IsEmpty(reader.Calls, "no status read");
-        Assert.Contains(ServicesView.NoMariaDbDataText, charts.Notes.ToArray(), "no MariaDB data");
+        Assert.Contains(ServicesView.NoMariaDbDataText, [.. charts.Notes], "no MariaDB data");
     }
 
     /// <summary>

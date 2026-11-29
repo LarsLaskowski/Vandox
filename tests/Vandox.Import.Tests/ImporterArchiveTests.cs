@@ -215,7 +215,7 @@ public class ImporterArchiveTests
         var whole = TestInputs.Gzip(TestInputs.Log(5000));
 
         harness.Write("cut.gz", whole[..(whole.Length - 20)]);
-        harness.Write("junk.gz", new byte[] { 0x1f, 0x8b, 0x08, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff });
+        harness.Write("junk.gz", [0x1f, 0x8b, 0x08, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
         harness.Write("ok.log", TestInputs.Log(1));
 
         // Act

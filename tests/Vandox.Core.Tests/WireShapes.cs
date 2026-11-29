@@ -27,7 +27,7 @@ internal static class WireShapes
     /// <returns>The keys</returns>
     internal static List<string> ShortKeys(int count)
     {
-        return Enumerate(Alphabet()).Take(count).ToList();
+        return [.. Enumerate(Alphabet()).Take(count)];
     }
 
     /// <summary>

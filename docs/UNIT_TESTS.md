@@ -190,6 +190,14 @@ fails when a listed test does not exist or a load process ends early. Run it loc
 other files `.gitattributes` checks out with CRLF) normalizes `\r\n` to `\n` before it compares lines or feeds
 them to a shell. The first such test also tests the normalizer with CRLF input.
 
+## Linux-only tests (.NET)
+
+The product runs on Linux, and CI runs the tests there. A .NET test that depends on Linux behavior (POSIX paths such
+as the `storage.directory` check, `\n` line endings of the process output, file modes, signals) carries MSTest's
+`[OSCondition(OperatingSystems.Linux)]`, on the method or, when every test of the class needs it, on the class. On
+another operating system the test is then reported as skipped instead of failing, so a red test run on Windows
+always means a real problem. Mark every new Linux-only test this way; do not leave it failing off Linux.
+
 ## Code coverage
 
 **Threshold: at least 80 % coverage on new or changed production code, and at least 80 % line coverage overall** —
@@ -224,5 +232,6 @@ the pattern for `vandoxd`).
 - [ ] Table-driven where there is more than one input; failure messages with got and want.
 - [ ] A test for a squad acceptance criterion carries its id (*Criterion ids*).
 - [ ] Go: passes with `-race`; no real network or clock except the ratio of two durations (see Structure; timeouts: `synctest` or injected durations, decision 0062). .NET: no real network, clock or sleep, again except such a ratio and a library timer that cannot be injected (see Structure); the whole solution builds without any analyzer diagnostic.
+- [ ] .NET: a test that only works on Linux carries `[OSCondition(OperatingSystems.Linux)]` (*Linux-only tests (.NET)*).
 - [ ] Go: a test of that kind is listed in `.github/scripts/stress-go-tests.sh` (*Load-dependent tests (Go)*).
 - [ ] *Format* from `.squad/stack.md` run before committing.

@@ -713,19 +713,18 @@ public class SqliteStoreConnectionRollupReadTests
         var from = Samples.Base;
         var to = Samples.Base.AddHours(1);
 
-        return
-        [
-            (Query(from, to, TimeSpan.FromMinutes(7)), StepText, "a step of 7 minutes"),
-            (Query(from, to, TimeSpan.Zero), StepText, "a step of zero"),
-            (Query(from, to, TimeSpan.FromHours(4)), StepText, "a step of 4 hours"),
-            (Query(from, to, TimeSpan.FromHours(36)), StepText, "a step that is not whole days"),
-            (Query(from, from.AddDays(365), _five), StepsText, "a year at 5 minutes"),
-            (Query(from.AddMinutes(1), from.AddMinutes(1) + (2000 * _five), _five), StepsText, "2,000 steps that overlap 2,001 steps of the epoch grid"),
-            (Query(DateTimeOffset.MinValue, to, _five), RangeText, "a start outside the storable range"),
-            (Query(from, DateTimeOffset.MaxValue, _five), RangeText, "an end outside the storable range"),
-            (Query(DateTimeOffset.MinValue, DateTimeOffset.MaxValue, _five), RangeText, "a range outside the storable range is refused before its steps are counted"),
-            (Query(DateTimeOffset.MinValue, to, TimeSpan.FromMinutes(7)), StepText, "a wrong step is refused before the range is checked")
-        ];
+        return [
+                   (Query(from, to, TimeSpan.FromMinutes(7)), StepText, "a step of 7 minutes"),
+                   (Query(from, to, TimeSpan.Zero), StepText, "a step of zero"),
+                   (Query(from, to, TimeSpan.FromHours(4)), StepText, "a step of 4 hours"),
+                   (Query(from, to, TimeSpan.FromHours(36)), StepText, "a step that is not whole days"),
+                   (Query(from, from.AddDays(365), _five), StepsText, "a year at 5 minutes"),
+                   (Query(from.AddMinutes(1), from.AddMinutes(1) + (2000 * _five), _five), StepsText, "2,000 steps that overlap 2,001 steps of the epoch grid"),
+                   (Query(DateTimeOffset.MinValue, to, _five), RangeText, "a start outside the storable range"),
+                   (Query(from, DateTimeOffset.MaxValue, _five), RangeText, "an end outside the storable range"),
+                   (Query(DateTimeOffset.MinValue, DateTimeOffset.MaxValue, _five), RangeText, "a range outside the storable range is refused before its steps are counted"),
+                   (Query(DateTimeOffset.MinValue, to, TimeSpan.FromMinutes(7)), StepText, "a wrong step is refused before the range is checked")
+               ];
     }
 
     /// <summary>
@@ -736,12 +735,11 @@ public class SqliteStoreConnectionRollupReadTests
     {
         var from = Samples.Base;
 
-        return
-        [
-            (Query(from, from + (2000 * _five), _five), "2,000 steps on the epoch grid"),
-            (Query(from, from.AddDays(6), TimeSpan.FromDays(3)), "whole days"),
-            (Query(from, from.AddHours(1), TimeSpan.FromHours(12)), "12 hours")
-        ];
+        return [
+                   (Query(from, from + (2000 * _five), _five), "2,000 steps on the epoch grid"),
+                   (Query(from, from.AddDays(6), TimeSpan.FromDays(3)), "whole days"),
+                   (Query(from, from.AddHours(1), TimeSpan.FromHours(12)), "12 hours")
+               ];
     }
 
     /// <summary>
