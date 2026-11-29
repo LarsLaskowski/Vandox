@@ -222,8 +222,10 @@ named after a keyword (CA1716), none exceeds seven (S107), no nested type.
 Existing test code: `tests/Vandox.Backend.Tests/RecentAgentLinesTests.cs` is deleted with its type (Tester); its agent-versus-import
 cases are covered by the existing `IncidentReconstructorTests` of imported and agent kills and the new flag tests. `ScriptedLiveIncidentStore`
 (new, Backend tests) falls under the `Scripted*` entry of *Test doubles*. Existing `detector.Add(` call sites keep the
-three-parameter overload. `IncidentReconstructorTests` keep their inputs: log lines only, no `kernel_event` or `gap`, so their incidents gain only
-`detected_live` false; an assertion on stored JSON or `unchanged` counts across an upgrade is adapted by the Tester. The eight
+three-parameter overload. `IncidentReconstructorTests` keep their inputs: mostly log lines only, so their incidents gain only
+`detected_live` false; an assertion on stored JSON or `unchanged` counts across an upgrade is adapted by the Tester. Those that write a
+`kernel_event` now have it read (*Approach* 1): `IncidentReconstructorRunBuildsHeldClusterWhoseKernelEventIsSecondsApart` dates the kill by
+its earlier record, `At(min(0, offset))`, window from that minus 60 s to that plus 30 s (Tester). The eight
 `new IncidentReconstructor(` call sites are unchanged.
 
 Files of the change no unit test can cover: none.
