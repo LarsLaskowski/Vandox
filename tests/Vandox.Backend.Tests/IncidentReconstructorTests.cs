@@ -694,6 +694,337 @@ public class IncidentReconstructorTests
     }
 
     /// <summary>
+    /// A kill that the agent reports only as a backfilled kernel event makes an incident detected after the fact.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC3")]
+    public async Task IncidentReconstructorBackfilledKillMarksAfterTheFact()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await new AgentRecords().WriteAsync(store, At(0).AddHours(3), TestContext.CancellationToken, AgentRecords.OomKill(At(0)));
+
+        // Act
+        var result = await RunAsync(store, store, new FakeTimeProvider(IncidentSamples.Base.AddDays(1)), []);
+        var stored = await ReadAllAsync(store);
+
+        // Assert
+        Assert.AreEqual(1L, result.Created, "the kernel event makes an incident");
+        Assert.IsFalse(stored.Single().Incident.DetectedLive, "no record of the kill was stored live");
+    }
+
+    /// <summary>
+    /// One live copy of a kill that is otherwise backfilled makes the incident live, and the copies are one kill.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC3")]
+    public async Task IncidentReconstructorOneLiveCopyMarksLive()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var agent = new AgentRecords();
+
+        await agent.WriteAsync(store, At(0).AddSeconds(1), TestContext.CancellationToken, AgentRecords.KillLine(At(0).AddSeconds(1)));
+        await agent.WriteAsync(store, At(0).AddHours(3), TestContext.CancellationToken, AgentRecords.OomKill(At(0)));
+
+        // Act
+        await RunAsync(store, store, new FakeTimeProvider(IncidentSamples.Base.AddDays(1)), []);
+
+        var stored = await ReadAllAsync(store);
+
+        // Assert
+        Assert.AreEqual(1L, stored.Single().Incident.KillCount, "one kill");
+        Assert.AreEqual(2L, stored.Single().Incident.Kills[0].LineCount, "of two records");
+        Assert.IsTrue(stored.Single().Incident.DetectedLive, "one live record is enough");
+    }
+
+    /// <summary>
+    /// A live kill that is the seventeenth of an incident, which keeps 16 kills, still makes it live.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC3")]
+    public async Task IncidentReconstructorLiveSeventeenthKillMarksLive()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var agent = new AgentRecords();
+
+        await agent.WriteAsync(store, At(32), TestContext.CancellationToken, AgentRecords.OomKill(At(32)));
+        await agent.WriteAsync(store, At(32).AddHours(3), TestContext.CancellationToken, [.. Enumerable.Range(0, 16).Select(index => AgentRecords.OomKill(At(index * 2)))]);
+
+        // Act
+        await RunAsync(store, store, new FakeTimeProvider(IncidentSamples.Base.AddDays(1)), []);
+
+        var stored = await ReadAllAsync(store);
+
+        // Assert
+        Assert.HasCount(1, stored, "one incident");
+        Assert.AreEqual(17L, stored[0].Incident.KillCount, "17 kills are counted");
+        Assert.HasCount(16, stored[0].Incident.Kills, "16 are kept");
+        Assert.IsTrue(stored[0].Incident.DetectedLive, "the live kill is counted, kept or not");
+    }
+
+    /// <summary>
+    /// Many agent lines of the capture time of an imported kill do not make it an agent kill, and an agent kernel kill among them still is one:
+    /// before the log period the first is built and the second is left unchanged.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC3")]
+    public async Task IncidentReconstructorManyAgentLinesOfOneTimeJudgeKill()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var agent = new AgentRecords();
+
+        for (var chunk = 0; chunk < 6; chunk++)
+        {
+            await agent.WriteAsync(store, _late, TestContext.CancellationToken, [.. Enumerable.Range(0, 500).Select(_ => IncidentSamples.Line(At(0), "cron", "heartbeat ok"))]);
+        }
+
+        await IncidentSamples.WriteAsync(store, TestContext.CancellationToken, IncidentSamples.Kill(At(0)));
+        await agent.WriteAsync(store, _late, TestContext.CancellationToken, AgentRecords.OomKill(At(300)));
+
+        // Act
+        var result = await RunRetainedAsync(store);
+        var stored = await ReadAllAsync(store);
+
+        // Assert
+        Assert.AreEqual(2L, result.Kills, "both kills are counted");
+        Assert.AreEqual(1L, result.Created, "the imported kill is built before the log period");
+        Assert.AreEqual(1L, result.Unchanged, "the agent kill is left unchanged there");
+        Assert.AreEqual(At(0), stored.Single().Incident.FirstKillAt, "the incident is the imported one");
+    }
+
+    /// <summary>
+    /// A kernel event and its copies from the journal and from a shipped file, stored in three batches, are one kill.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC5")]
+    public async Task IncidentReconstructorKernelKillAndCopiesInTwoBatchesCountOneKill()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var agent = new AgentRecords();
+
+        await agent.WriteAsync(store, At(0), TestContext.CancellationToken, AgentRecords.OomKill(At(0)));
+        await agent.WriteAsync(store, At(0).AddSeconds(1), TestContext.CancellationToken, AgentRecords.KillLine(At(0).AddSeconds(1)));
+        await agent.WriteAsync(store, At(0).AddSeconds(2), TestContext.CancellationToken, IncidentSamples.Kill(At(0).AddSeconds(2)));
+
+        // Act
+        var result = await RunAsync(store, store, new FakeTimeProvider(IncidentSamples.Base.AddDays(1)), []);
+        var stored = await ReadAllAsync(store);
+
+        // Assert
+        Assert.AreEqual(1L, result.Kills, "one kill");
+        Assert.AreEqual(1L, stored.Single().Incident.KillCount, "one kill in the incident");
+        Assert.AreEqual(3L, stored.Single().Incident.Kills[0].LineCount, "of three records");
+        Assert.HasCount(3, stored.Single().Incident.Kills[0].RecordIds, "named by their IDs");
+    }
+
+    /// <summary>
+    /// A kernel event of a boot with its boot time counts as the last boot: the snapshot period starts there.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task IncidentReconstructorKernelBootSetsSnapshotPeriod()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var boot = new DataRecord
+                   {
+                       Source = "kernel",
+                       CapturedAt = At(-20),
+                       Data = new KernelEvent
+                              {
+                                  Type = KernelEvent.TypeBoot,
+                                  Boot = new Boot
+                                         {
+                                             BootId = "0123abcd-0123-0123-0123-0123456789ab",
+                                             BootedAt = At(-20)
+                                         }
+                              }
+                   };
+
+        await IncidentSamples.WriteAsync(store, TestContext.CancellationToken, IncidentSamples.Kill(At(0)), IncidentSamples.Processes(At(-30), ("mariadbd", 300)), IncidentSamples.Processes(At(-10), ("mariadbd", 900)));
+        await new AgentRecords().WriteAsync(store, At(-20), TestContext.CancellationToken, boot);
+
+        // Act
+        await RunAsync(store, store, new FakeTimeProvider(IncidentSamples.Base.AddDays(1)), []);
+
+        var incident = (await ReadAllAsync(store)).Single().Incident;
+
+        // Assert
+        Assert.AreEqual(At(-20), incident.Hypothesis.RecentBootAt, "the last boot");
+        Assert.AreEqual(1L, incident.Hypothesis.SnapshotCount, "only the snapshot after the boot counts");
+        Assert.ContainsSingle(entry => entry.Type == IncidentSignatures.Boot, incident.Timeline, "the boot is in the timeline");
+    }
+
+    /// <summary>
+    /// A gap captured after the window whose span overlaps it is an entry of the timeline.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task IncidentReconstructorGapCapturedAfterWindowIsInTimeline()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await IncidentSamples.WriteAsync(store, TestContext.CancellationToken, IncidentSamples.Kill(At(0)));
+        await new AgentRecords().WriteAsync(store, At(0).AddDays(2), TestContext.CancellationToken, AgentGap(At(0).AddDays(2), At(-10), At(-5)));
+
+        // Act
+        await RunAsync(store, store, new FakeTimeProvider(IncidentSamples.Base.AddDays(3)), []);
+
+        var incident = (await ReadAllAsync(store)).Single().Incident;
+
+        // Assert
+        var entry = incident.Timeline.Single(candidate => candidate.Type == IncidentSignatures.Gap);
+
+        Assert.AreEqual(At(-10), entry.At, "the entry starts with the gap");
+        Assert.AreEqual(GapCause.AgentNotRunning, entry.Texts["cause"], "the cause");
+    }
+
+    /// <summary>
+    /// A gap whose span lies outside the window is no entry, though it was captured inside the band.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task IncidentReconstructorGapOutsideWindowIsNotInTimeline()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await IncidentSamples.WriteAsync(store, TestContext.CancellationToken, IncidentSamples.Kill(At(0)));
+        await new AgentRecords().WriteAsync(store, At(60), TestContext.CancellationToken, AgentGap(At(60), At(-10), At(-5)), AgentGap(At(60), At(-200), At(-100)));
+
+        // Act
+        await RunAsync(store, store, new FakeTimeProvider(IncidentSamples.Base.AddDays(3)), []);
+
+        var incident = (await ReadAllAsync(store)).Single().Incident;
+
+        // Assert
+        Assert.AreSequenceEqual([At(-10)], incident.Timeline.Where(entry => entry.Type == IncidentSignatures.Gap).Select(entry => entry.At), "only the gap that overlaps the window");
+    }
+
+    /// <summary>
+    /// A gap captured more than 7 days after the window is no entry, though its span overlaps it, and one captured within 7 days is.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task IncidentReconstructorGapCapturedPastSevenDaysIsNotInTimeline()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var agent = new AgentRecords();
+
+        await IncidentSamples.WriteAsync(store, TestContext.CancellationToken, IncidentSamples.Kill(At(0)));
+        await agent.WriteAsync(store, At(0).AddDays(6), TestContext.CancellationToken, AgentGap(At(0).AddDays(6), At(-10), At(-5)));
+        await agent.WriteAsync(store, At(0).AddDays(8), TestContext.CancellationToken, AgentGap(At(0).AddDays(8), At(-8), At(-3)));
+
+        // Act
+        await RunAsync(store, store, new FakeTimeProvider(IncidentSamples.Base.AddDays(9)), []);
+
+        var incident = (await ReadAllAsync(store)).Single().Incident;
+
+        // Assert
+        Assert.AreSequenceEqual([At(-10)], incident.Timeline.Where(entry => entry.Type == IncidentSignatures.Gap).Select(entry => entry.At), "only the gap captured within 7 days");
+    }
+
+    /// <summary>
+    /// A rebuild builds the clusters whose window overlaps a touch of its range and leaves the others, which stay as they are.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC8")]
+    public async Task IncidentReconstructorRebuildBuildsOnlyClustersOverlappingATouch()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var saved = new List<SavedIncident>();
+        var reconstructor = new IncidentReconstructor(store, store, store, BuiltInSignatures.Catalog, _before, _after, new FakeTimeProvider(IncidentSamples.Base.AddDays(1)));
+
+        await IncidentSamples.WriteAsync(store, TestContext.CancellationToken, IncidentSamples.Kill(At(0)), IncidentSamples.Kill(At(300), pid: 4343));
+
+        var range = new ReconstructionRange
+                    {
+                        Start = At(-600),
+                        End = At(600),
+                        Touches = [Touch(1, At(0))]
+                    };
+
+        // Act
+        var result = await reconstructor.RebuildAsync(range,
+                                                      item =>
+                                                      {
+                                                          saved.Add(item);
+
+                                                          return Task.CompletedTask;
+                                                      },
+                                                      TestContext.CancellationToken);
+        var stored = await ReadAllAsync(store);
+
+        // Assert
+        Assert.AreEqual(1L, result.Created, "the touched cluster is built");
+        Assert.AreEqual(1L, result.Incidents, "and no other");
+        Assert.AreEqual(0L, result.Kept, "a rebuild keeps no count of other incidents");
+        Assert.HasCount(1, stored, "one stored incident");
+        Assert.AreEqual(At(0), stored[0].Incident.FirstKillAt, "the touched one");
+        Assert.HasCount(1, saved, "the callback saw it");
+    }
+
+    /// <summary>
+    /// A rebuild reads only the range: a kill before it is not read, and a touch inside it builds the cluster that overlaps it.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC8")]
+    public async Task IncidentReconstructorRebuildReadsOnlyItsRange()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var reconstructor = new IncidentReconstructor(store, store, store, BuiltInSignatures.Catalog, _before, _after, new FakeTimeProvider(IncidentSamples.Base.AddDays(1)));
+
+        await IncidentSamples.WriteAsync(store, TestContext.CancellationToken, IncidentSamples.Kill(At(-300), pid: 4343), IncidentSamples.Kill(At(0)));
+
+        var range = new ReconstructionRange
+                    {
+                        Start = At(-120),
+                        End = At(120),
+                        Touches = [Touch(2, At(0))]
+                    };
+
+        // Act
+        var result = await reconstructor.RebuildAsync(range, _ => Task.CompletedTask, TestContext.CancellationToken);
+        var stored = await ReadAllAsync(store);
+
+        // Assert
+        Assert.AreEqual(1L, result.Kills, "one kill in the range");
+        Assert.AreEqual(1L, result.Created, "one incident");
+        Assert.AreEqual(At(0), stored.Single().Incident.FirstKillAt, "the kill inside the range");
+    }
+
+    /// <summary>
     /// Returns a time relative to the first kill of the samples.
     /// </summary>
     /// <param name="minutes">Minutes after the first kill, negative before it</param>
@@ -701,6 +1032,44 @@ public class IncidentReconstructorTests
     private static DateTimeOffset At(int minutes)
     {
         return IncidentSamples.Base.AddMinutes(minutes);
+    }
+
+    /// <summary>
+    /// Creates the agent record of a gap.
+    /// </summary>
+    /// <param name="captured">The capture time</param>
+    /// <param name="from">The start of the gap</param>
+    /// <param name="to">The end of the gap</param>
+    /// <returns>The record</returns>
+    private static DataRecord AgentGap(DateTimeOffset captured, DateTimeOffset from, DateTimeOffset to)
+    {
+        return new DataRecord
+               {
+                   Source = "agent",
+                   CapturedAt = captured,
+                   Data = new Gap
+                          {
+                              From = from,
+                              To = to,
+                              Cause = GapCause.AgentNotRunning
+                          }
+               };
+    }
+
+    /// <summary>
+    /// Creates the touch of a record at a time.
+    /// </summary>
+    /// <param name="id">The record ID</param>
+    /// <param name="at">The capture time</param>
+    /// <returns>The touch</returns>
+    private static IncidentTouch Touch(long id, DateTimeOffset at)
+    {
+        return new IncidentTouch
+               {
+                   Id = id,
+                   Start = at,
+                   End = at.AddTicks(1)
+               };
     }
 
     /// <summary>

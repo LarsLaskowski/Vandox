@@ -54,6 +54,24 @@ public class IncidentsViewTests
     }
 
     /// <summary>
+    /// The mark of an incident is one of two fixed texts.
+    /// </summary>
+    /// <param name="live">Whether the incident was detected live</param>
+    /// <param name="expected">The expected text</param>
+    [TestMethod]
+    [TestCategory("AC4")]
+    [DataRow(true, "live")]
+    [DataRow(false, "after the fact")]
+    public void IncidentsViewDetectedTextIsOneOfTwoFixedTexts(bool live, string expected)
+    {
+        // Act
+        var text = IncidentsView.DetectedText(live);
+
+        // Assert
+        Assert.AreEqual(expected, text, "the text of the mark");
+    }
+
+    /// <summary>
     /// Builds the moment of a kind.
     /// </summary>
     /// <param name="kind">The kind</param>

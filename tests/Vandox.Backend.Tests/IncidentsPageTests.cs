@@ -105,6 +105,38 @@ public class IncidentsPageTests
     }
 
     /// <summary>
+    /// The list has the column Detected after Backup and before Note, and each row shows its mark.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public async Task IncidentsPageShowsDetectedColumn()
+    {
+        // Arrange
+        await using var harness = new IncidentPageHarness(Address);
+
+        var live = IncidentViewSamples.Summary(9);
+        var late = IncidentViewSamples.Summary(8);
+
+        live.DetectedLive = true;
+        late.DetectedLive = false;
+        harness.Browser.Summaries = [live, late];
+
+        // Act
+        await harness.AddAsync<IncidentsPage>();
+
+        var headers = harness.Elements().Where(element => element.Tag == "th").Select(element => element.Text.Trim()).ToList();
+        var cells = harness.Elements().Where(element => element.Tag == "td").Select(element => element.Text.Trim()).ToList();
+
+        // Assert
+        Assert.AreEqual(headers.IndexOf("Backup") + 1, headers.IndexOf("Detected"), "the column follows Backup");
+        Assert.AreEqual(headers.IndexOf("Detected") + 1, headers.IndexOf("Note"), "and comes before Note");
+        Assert.ContainsSingle(cell => cell == "live", cells, "one incident is live");
+        Assert.ContainsSingle(cell => cell == "after the fact", cells, "one incident was detected after the fact");
+        Assert.IsLessThan(cells.IndexOf("after the fact"), cells.IndexOf("live"), "the rows are in the order of the store");
+    }
+
+    /// <summary>
     /// Older incidents asks for the next 20 after the last row, a short page offers no further page, and Newest incidents goes back to the start.
     /// </summary>
     /// <returns>A task that completes when the test is done</returns>

@@ -105,6 +105,39 @@ public class IncidentPageTests
     }
 
     /// <summary>
+    /// The header shows the entry Detected with the mark of the incident after the kills.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public async Task IncidentPageShowsDetectedEntry()
+    {
+        // Arrange
+        var liveIncident = IncidentViewSamples.Full();
+        var lateIncident = IncidentViewSamples.Full();
+
+        liveIncident.Incident.DetectedLive = true;
+        lateIncident.Incident.DetectedLive = false;
+
+        await using var live = Open(liveIncident);
+        await using var late = Open(lateIncident);
+
+        // Act
+        await live.AddAsync<IncidentPage>(IncidentViewSamples.Id);
+        await late.AddAsync<IncidentPage>(IncidentViewSamples.Id);
+        await live.WaitForHtmlAsync(html => html.Contains("Detected", StringComparison.Ordinal));
+        await late.WaitForHtmlAsync(html => html.Contains("Detected", StringComparison.Ordinal));
+
+        var liveHtml = live.Html();
+
+        // Assert
+        AssertLabelled(liveHtml, "Detected", "live", "an incident detected live");
+        AssertLabelled(late.Html(), "Detected", "after the fact", "an incident detected after the fact");
+        Assert.IsLessThan(liveHtml.IndexOf("Detected", StringComparison.Ordinal), liveHtml.IndexOf("Kills", StringComparison.Ordinal), "the entry follows the kills");
+        Assert.IsLessThan(liveHtml.IndexOf("Built (UTC)", StringComparison.Ordinal), liveHtml.IndexOf("Detected", StringComparison.Ordinal), "and comes before the time the incident was built");
+    }
+
+    /// <summary>
     /// The row of an oom kill, a boot and a backup first or last seen carries its mark class, and any other type, also one with quotes or markup, none and appears as escaped text.
     /// </summary>
     /// <returns>A task that completes when the test is done</returns>
