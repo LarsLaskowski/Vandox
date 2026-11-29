@@ -425,14 +425,18 @@ fail. The skeleton body above is the default; a zero-value stub is allowed only 
 exists and passes today: the new tests must still fail on the stub, and the Dev reports it as a deviation.
 A C# skeleton raises diagnostics by construction, which the zero-diagnostic rule does not count against it: S1144
 (unused private member), S1172 (unused parameter), S4487 (a private field assigned but not read yet), S2325 (a member
-that does not use instance data yet), CS0067 (an event never raised yet), CS0649 (a field never assigned yet) and
-RH2003 (`NotImplementedException`). Wrap exactly the members that raise one in `#pragma warning disable <the ids the
+that does not use instance data yet), CA1822 (a member that could be static yet, such as a zero-value stub property),
+CS0067 and S3264 (an event never raised yet), CS0649 (a field never assigned yet) and RH2003
+(`NotImplementedException`). Wrap exactly the members that raise one in `#pragma warning disable <the ids the
 build reports>` / `#pragma warning restore <the same ids>` with the comment `// Skeleton: removed with the
 implementation` — no other id; where every member of a new file raises RH2003 or S2325, one pair around the type
 does. The Dev lists each pragma in its report and removes it in mode `implement`, the Reviewer blocks one that is
 still there, and no skeleton pragma may remain when the *Analyzer gate* runs in step 7.
 A member that must not throw (`Dispose`, a finalizer: CA1065 rejects the throw) has an empty body as its skeleton; the Dev
-reports it as a deviation and the new tests for it must still fail on the empty body.
+reports it as a deviation and the new tests for it must still fail on the empty body. A UI event handler of code-behind
+(WPF, Windows Forms) is left out of the skeleton, and so is the markup attribute that names it (a XAML `Click="…"`
+without its handler fails the build with CS1061); both are added in mode `implement`: an empty handler raises a
+diagnostic of its own and a throwing one crashes the application on the first click.
 New skeleton files follow the C# layout in *Writing code* (no final newline); run *Format* on them before *Build*.
 
 File names of C# types: the file is named after its type, and for a generic type Reihitsu `RH4001` expects the
