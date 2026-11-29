@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 
+using Vandox.Core.Incidents;
 using Vandox.Core.LogParsing;
 using Vandox.Core.Model;
 
@@ -39,6 +40,7 @@ public sealed class SignatureDetector
     private readonly SignatureCatalog _catalog;
     private readonly Queue<OpenEvent> _open = new();
     private readonly Dictionary<SignatureKey, List<OpenEvent>> _byKey = [];
+    private readonly Dictionary<Signature, List<OpenEvent>> _kernelOpened = [];
     private DateTimeOffset? _previous;
     private bool _complete;
 
@@ -68,13 +70,32 @@ public sealed class SignatureDetector
     /// <param name="record">The record</param>
     /// <param name="live">Whether the record was stored live</param>
     /// <param name="closed">Receives the closed events</param>
-    /// <exception cref="NotImplementedException">Always, in the skeleton</exception>
-#pragma warning disable S1172, RH2003, S2325, CA1822 // Skeleton: removed with the implementation
+    /// <exception cref="ArgumentNullException">record or closed is null</exception>
+    /// <exception cref="InvalidOperationException">A log line or kernel event before the previous one, or after Complete</exception>
     public void Add(long recordId, DataRecord record, bool live, ICollection<DetectedEvent> closed)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(closed);
+
+        RequireNotComplete();
+
+        var agentRecord = record.Origin != RecordOrigin.Import;
+
+        switch (record.Data)
+        {
+            case LogLine line:
+                {
+                    AddLine(recordId, record, line, agentRecord, live, closed);
+                }
+                break;
+
+            case KernelEvent kernel:
+                {
+                    AddKernelEvent(recordId, record, kernel, agentRecord, live, closed);
+                }
+                break;
+        }
     }
-#pragma warning restore S1172, RH2003, S2325, CA1822 // Skeleton: removed with the implementation
 
     /// <summary>
     /// Takes the next record and adds the events that are closed by it.
@@ -86,34 +107,7 @@ public sealed class SignatureDetector
     /// <exception cref="InvalidOperationException">A log line before the previous one, or after Complete</exception>
     public void Add(long recordId, DataRecord record, ICollection<DetectedEvent> closed)
     {
-        ArgumentNullException.ThrowIfNull(record);
-        ArgumentNullException.ThrowIfNull(closed);
-
-        RequireNotComplete();
-
-        if (record.Data is not LogLine line)
-        {
-            return;
-        }
-
-        if (_previous is not null && record.CapturedAt < _previous.Value)
-        {
-            throw new InvalidOperationException("signature detection: lines must be added in capture order");
-        }
-
-        _previous = record.CapturedAt;
-
-        CloseExpired(record.CapturedAt, closed);
-
-        foreach (var signature in _catalog.Signatures)
-        {
-            var match = MatchLine(signature, record.Source, line);
-
-            if (match is not null)
-            {
-                Join(new SignatureKey(signature, ReadFields(signature, match)), recordId, record.CapturedAt, line.Host, closed);
-            }
-        }
+        Add(recordId, record, false, closed);
     }
 
     /// <summary>
@@ -225,6 +219,167 @@ public sealed class SignatureDetector
     }
 
     /// <summary>
+    /// Returns the ID of the catalog signature a kernel event stands for.
+    /// </summary>
+    /// <param name="kernel">The kernel event</param>
+    /// <returns>The ID, or <c>null</c> when the event is no kill and no boot with a boot time</returns>
+    private static string? KernelSignatureId(KernelEvent kernel)
+    {
+        if (kernel.Type == KernelEvent.TypeOomKill && kernel.OomKill is not null)
+        {
+            return IncidentSignatures.OomKill;
+        }
+
+        if (kernel.Type == KernelEvent.TypeBoot && kernel.Boot?.BootedAt is not null)
+        {
+            return IncidentSignatures.Boot;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Converts the fields of a kernel event; a value the event does not carry is absent.
+    /// </summary>
+    /// <param name="signature">The signature</param>
+    /// <param name="kernel">The kernel event</param>
+    /// <returns>The values in the order of the signature's fields</returns>
+    private static FieldValue[] KernelFields(Signature signature, KernelEvent kernel)
+    {
+        var values = new FieldValue[signature.Fields.Count];
+        var kill = kernel.OomKill;
+
+        if (kill is null)
+        {
+            return values;
+        }
+
+        for (var index = 0; index < values.Length; index++)
+        {
+            values[index] = signature.Fields[index].Name switch
+                            {
+                                "victim_pid" => new FieldValue(null, kill.VictimPid, true),
+                                "victim_command" => KernelCommand(kill.VictimCommand),
+                                "anon_rss_bytes" when kill.AnonRssBytes is <= (ulong)long.MaxValue => new FieldValue(null, (long)kill.AnonRssBytes.Value, true),
+                                "oom_score_adj" when kill.OomScoreAdj is not null => new FieldValue(null, kill.OomScoreAdj.Value, true),
+                                _ => default
+                            };
+        }
+
+        return values;
+    }
+
+    /// <summary>
+    /// Converts the victim of a kernel event: an empty or unnamed victim is absent, the text is cut as a log line's.
+    /// </summary>
+    /// <param name="command">The victim's command</param>
+    /// <returns>The value</returns>
+    private static FieldValue KernelCommand(string command)
+    {
+        if (command.Length == 0 || command == "(unnamed)")
+        {
+            return default;
+        }
+
+        return new FieldValue(Utf8Text.Cut(command, MaxTextBytes, out _), 0, false);
+    }
+
+    /// <summary>
+    /// Tells whether the fields present on both sides are equal; an absent value is compatible with any.
+    /// </summary>
+    /// <param name="first">The values of one side</param>
+    /// <param name="second">The values of the other side</param>
+    /// <returns><c>true</c> when no field present on both sides differs</returns>
+    private static bool Compatible(IReadOnlyList<FieldValue> first, IReadOnlyList<FieldValue> second)
+    {
+        for (var index = 0; index < first.Count; index++)
+        {
+            var left = first[index];
+            var right = second[index];
+
+            if ((left.Text is not null || left.IsNumber) && (right.Text is not null || right.IsNumber) && left != right)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Takes a log line.
+    /// </summary>
+    /// <param name="recordId">The ID of the record</param>
+    /// <param name="record">The record</param>
+    /// <param name="line">The line</param>
+    /// <param name="agentRecord">Whether the record's origin is not an import</param>
+    /// <param name="live">Whether the record was stored live</param>
+    /// <param name="closed">Receives the closed events</param>
+    private void AddLine(long recordId, DataRecord record, LogLine line, bool agentRecord, bool live, ICollection<DetectedEvent> closed)
+    {
+        Advance(record.CapturedAt, closed);
+
+        foreach (var signature in _catalog.Signatures)
+        {
+            var match = MatchLine(signature, record.Source, line);
+
+            if (match is not null)
+            {
+                Join(new SignatureKey(signature, ReadFields(signature, match)), new JoiningRecord(recordId, record.CapturedAt, line.Host, agentRecord, live, false), closed);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes a kernel event as the catalog's event of the same kind; an event the catalog has no signature for is skipped.
+    /// </summary>
+    /// <param name="recordId">The ID of the record</param>
+    /// <param name="record">The record</param>
+    /// <param name="kernel">The kernel event</param>
+    /// <param name="agentRecord">Whether the record's origin is not an import</param>
+    /// <param name="live">Whether the record was stored live</param>
+    /// <param name="closed">Receives the closed events</param>
+    private void AddKernelEvent(long recordId, DataRecord record, KernelEvent kernel, bool agentRecord, bool live, ICollection<DetectedEvent> closed)
+    {
+        var signatureId = KernelSignatureId(kernel);
+
+        if (signatureId is null)
+        {
+            return;
+        }
+
+        var signature = _catalog.Signatures.FirstOrDefault(candidate => candidate.Id == signatureId);
+
+        if (signature is null)
+        {
+            return;
+        }
+
+        Advance(record.CapturedAt, closed);
+
+        var key = new SignatureKey(signature, KernelFields(signature, kernel));
+
+        Join(key, new JoiningRecord(recordId, record.CapturedAt, string.Empty, agentRecord, live, true), closed);
+    }
+
+    /// <summary>
+    /// Checks the capture order and closes the events whose window has passed.
+    /// </summary>
+    /// <param name="capturedAt">The capture time of the record</param>
+    /// <param name="closed">Receives the closed events</param>
+    private void Advance(DateTimeOffset capturedAt, ICollection<DetectedEvent> closed)
+    {
+        if (_previous is not null && capturedAt < _previous.Value)
+        {
+            throw new InvalidOperationException("signature detection: lines must be added in capture order");
+        }
+
+        _previous = capturedAt;
+
+        CloseExpired(capturedAt, closed);
+    }
+
+    /// <summary>
     /// Refuses use after completion.
     /// </summary>
     private void RequireNotComplete()
@@ -264,29 +419,30 @@ public sealed class SignatureDetector
             _byKey.Remove(oldest.Key);
         }
 
+        if (_kernelOpened.TryGetValue(oldest.Key.Signature, out var kernelOpened) && kernelOpened.Remove(oldest) && kernelOpened.Count == 0)
+        {
+            _kernelOpened.Remove(oldest.Key.Signature);
+        }
+
         closed.Add(oldest.ToDetected());
     }
 
     /// <summary>
-    /// Adds a line to the oldest compatible open event of its key, or opens an event.
+    /// Adds a record to the oldest compatible open event, or opens an event. A record joins the oldest open event of its exact key;
+    /// failing that, and for every kernel event, the oldest open event of its signature whose fields are equal where both sides have one.
     /// </summary>
     /// <param name="key">The signature and the field values</param>
-    /// <param name="recordId">The record ID of the line</param>
-    /// <param name="capturedAt">The capture time of the line</param>
-    /// <param name="host">The host of the line</param>
+    /// <param name="joining">The record</param>
     /// <param name="closed">Receives an event closed to make room</param>
-    private void Join(SignatureKey key, long recordId, DateTimeOffset capturedAt, string host, ICollection<DetectedEvent> closed)
+    private void Join(SignatureKey key, JoiningRecord joining, ICollection<DetectedEvent> closed)
     {
-        if (_byKey.TryGetValue(key, out var candidates))
+        var target = FindTarget(key, joining.Host, joining.FromKernel);
+
+        if (target is not null)
         {
-            var target = candidates.Find(candidate => candidate.AcceptsHost(host));
+            target.Join(joining.Host, joining.RecordId, joining.AgentRecord, joining.Live);
 
-            if (target is not null)
-            {
-                target.Join(host, recordId, false, false);
-
-                return;
-            }
+            return;
         }
 
         if (_open.Count >= MaxOpenEvents)
@@ -294,7 +450,7 @@ public sealed class SignatureDetector
             CloseOldest(closed);
         }
 
-        var opened = new OpenEvent(key, host, capturedAt, recordId, false, false);
+        var opened = new OpenEvent(key, joining.Host, joining.CapturedAt, joining.RecordId, joining.AgentRecord, joining.Live);
 
         _open.Enqueue(opened);
 
@@ -306,6 +462,47 @@ public sealed class SignatureDetector
         {
             _byKey[key] = [opened];
         }
+
+        if (joining.FromKernel)
+        {
+            if (_kernelOpened.TryGetValue(key.Signature, out var kernelOpened))
+            {
+                kernelOpened.Add(opened);
+            }
+            else
+            {
+                _kernelOpened[key.Signature] = [opened];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds the open event a record joins.
+    /// </summary>
+    /// <param name="key">The signature and the field values</param>
+    /// <param name="host">The host of the record</param>
+    /// <param name="fromKernel">Whether the record is a kernel event</param>
+    /// <returns>The event, or <c>null</c> when the record opens one</returns>
+    private OpenEvent? FindTarget(SignatureKey key, string host, bool fromKernel)
+    {
+        if (fromKernel == false && _byKey.TryGetValue(key, out var candidates))
+        {
+            var exact = candidates.Find(candidate => candidate.AcceptsHost(host));
+
+            if (exact is not null)
+            {
+                return exact;
+            }
+        }
+
+        if (fromKernel)
+        {
+            return _open.FirstOrDefault(candidate => ReferenceEquals(candidate.Key.Signature, key.Signature) && candidate.AcceptsHost(host) && Compatible(candidate.Key.Values, key.Values));
+        }
+
+        return _kernelOpened.TryGetValue(key.Signature, out var kernelOpened)
+                   ? kernelOpened.Find(candidate => candidate.AcceptsHost(host) && Compatible(candidate.Key.Values, key.Values))
+                   : null;
     }
 
     #endregion // Methods

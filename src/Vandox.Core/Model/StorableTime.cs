@@ -36,14 +36,13 @@ public static class StorableTime
     /// </summary>
     /// <param name="instant">The instant</param>
     /// <param name="span">The span, negative to go back</param>
-    /// <returns>The instant moved by the span, within <see cref="Min"/> and <see cref="Max"/></returns>
-    /// <exception cref="NotImplementedException">Always, in the skeleton</exception>
-#pragma warning disable S1172, RH2003 // Skeleton: removed with the implementation
+    /// <returns>The instant moved by the span, in the offset of <paramref name="instant"/>, within <see cref="Min"/> and <see cref="Max"/></returns>
     public static DateTimeOffset Add(DateTimeOffset instant, TimeSpan span)
     {
-        throw new NotImplementedException();
+        var ticks = (long)Int128.Clamp((Int128)instant.UtcTicks + span.Ticks, Min.UtcTicks, Max.UtcTicks);
+
+        return new DateTimeOffset(ticks, TimeSpan.Zero).ToOffset(instant.Offset);
     }
-#pragma warning restore S1172, RH2003 // Skeleton: removed with the implementation
 
     #endregion // Methods
 }
