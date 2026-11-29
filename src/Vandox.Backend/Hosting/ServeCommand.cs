@@ -275,6 +275,7 @@ internal static class ServeCommand
         builder.Services.AddSingleton<IImportTracker>(store);
         builder.Services.AddSingleton(provider => CreateIngestEndpoint(store, config, hooks, loggerFactory, provider));
         builder.Services.AddHostedService(provider => new RetentionService(store, RetentionService.CreatePolicy(config), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILoggerFactory>().CreateLogger("retention")));
+        builder.Services.AddHostedService(provider => CreateLiveIncidentService(store, config, provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILoggerFactory>()));
         builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = _shutdownTimeout);
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
         WebAuthentication.AddServices(builder.Services, verifier, hooks.Clock ?? TimeProvider.System, loggerFactory);
@@ -328,6 +329,33 @@ internal static class ServeCommand
         var settings = IngestSettings.Create(config, loggerFactory.CreateLogger("ingest"));
 
         return new IngestEndpoint(settings, hooks.IngestWriter?.Invoke(store) ?? store, new FreeSpace(config.Storage.Directory, hooks.FreeSpaceProbe ?? FreeSpace.Probe), provider.GetRequiredService<IHostApplicationLifetime>(), provider.GetRequiredService<TimeProvider>(), loggerFactory);
+    }
+
+    /// <summary>
+    /// Creates the service that builds incidents from the agent's records.
+    /// </summary>
+    /// <param name="store">The store</param>
+    /// <param name="config">The configuration</param>
+    /// <param name="clock">The clock</param>
+    /// <param name="loggerFactory">The logger factory</param>
+    /// <returns>The service</returns>
+    private static LiveIncidentService CreateLiveIncidentService(SqliteStore store, BackendConfig config, TimeProvider clock, ILoggerFactory loggerFactory)
+    {
+        var logs = RetentionService.CreatePolicy(config).Logs;
+        var logger = loggerFactory.CreateLogger("live incidents");
+        var pass = new LiveIncidentPass(store,
+                                        now => new IncidentReconstructor(store, store, store, BuiltInSignatures.Catalog, config.Incidents.GetWindowBefore(), config.Incidents.GetWindowAfter(), clock)
+                                               {
+                                                   Logger = logger,
+                                                   LogPeriodStart = logs is { } period ? now - period : null,
+                                                   Holds = store
+                                               },
+                                        config.Incidents.GetWindowBefore(),
+                                        config.Incidents.GetWindowAfter(),
+                                        clock,
+                                        logger);
+
+        return new LiveIncidentService(pass, clock, logger);
     }
 
     /// <summary>

@@ -62,6 +62,11 @@ public sealed class IncidentRowView
     public string Backup { get; init; } = string.Empty;
 
     /// <summary>
+    /// Gets the text of the mark: live or after the fact.
+    /// </summary>
+    public string Detected { get; init; } = string.Empty;
+
+    /// <summary>
     /// Gets a value indicating whether the incident has notes.
     /// </summary>
     public bool HasNotes { get; init; }

@@ -96,5 +96,22 @@ internal static class RecordPager
         }
     }
 
+    /// <summary>
+    /// Reads several ranges page by page in one order: the lower capture time first, then the record ID.
+    /// </summary>
+    /// <param name="records">The reader of stored records</param>
+    /// <param name="ranges">The kinds and their ranges</param>
+    /// <param name="limit">The page size of each range</param>
+    /// <param name="handle">Called for every record</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    /// <returns>A task that completes when the ranges are read</returns>
+    /// <exception cref="NotImplementedException">Always, in the skeleton</exception>
+#pragma warning disable S1172, RH2003 // Skeleton: removed with the implementation
+    internal static Task PageMergedAsync(IRecordReader records, IReadOnlyList<RecordQuery> ranges, int limit, Func<StoredRecord, Task> handle, CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore S1172, RH2003 // Skeleton: removed with the implementation
+
     #endregion // Methods
 }

@@ -284,6 +284,19 @@ public static class IncidentsView
     }
 
     /// <summary>
+    /// Gets the text of the mark of an incident.
+    /// </summary>
+    /// <param name="live">Whether the incident was detected live</param>
+    /// <returns>The text</returns>
+    /// <exception cref="NotImplementedException">Always, in the skeleton</exception>
+#pragma warning disable S1172, RH2003 // Skeleton: removed with the implementation
+    public static string DetectedText(bool live)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore S1172, RH2003 // Skeleton: removed with the implementation
+
+    /// <summary>
     /// Converts bytes to whole MiB, rounded half away from zero.
     /// </summary>
     /// <param name="bytes">The bytes</param>

@@ -99,6 +99,21 @@ public sealed class IncidentReconstructor
     #region Methods
 
     /// <summary>
+    /// Rebuilds the incidents of a range that overlap one of its touches.
+    /// </summary>
+    /// <param name="range">The range and its touches</param>
+    /// <param name="saved">Called with every incident that was saved, in time order</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    /// <returns>The counts</returns>
+    /// <exception cref="NotImplementedException">Always, in the skeleton</exception>
+#pragma warning disable S2325, RH2003 // Skeleton: removed with the implementation
+    public Task<ReconstructionResult> RebuildAsync(ReconstructionRange range, Func<SavedIncident, Task> saved, CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore S2325, RH2003 // Skeleton: removed with the implementation
+
+    /// <summary>
     /// Rebuilds the incidents.
     /// </summary>
     /// <param name="saved">Called with every incident that was saved, in time order</param>
