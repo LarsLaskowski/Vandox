@@ -342,7 +342,7 @@ public class LiveIncidentPassTests
     }
 
     /// <summary>
-    /// A refused incident is skipped and logged once for each pass that builds it, and the pass goes on.
+    /// A refused incident is skipped and logged once for each pass that builds it, and the pass goes on; a record that is no kill builds nothing.
     /// </summary>
     /// <returns>A task that completes when the test is done</returns>
     [TestMethod]
@@ -365,6 +365,11 @@ public class LiveIncidentPassTests
 
         await rig.WriteLiveAsync(IncidentSamples.Line(_base.AddMinutes(-4), "systemd", "Stopped mariadb.service - MariaDB database server."));
 
+        var nonKill = await rig.Pass.RunAsync(TestContext.CancellationToken);
+        var afterNonKill = SkippedLines(rig);
+
+        await rig.WriteLiveAsync(AgentRecords.OomKill(_base.AddSeconds(20)));
+
         var third = await rig.Pass.RunAsync(TestContext.CancellationToken);
 
         // Assert
@@ -372,7 +377,9 @@ public class LiveIncidentPassTests
         Assert.AreEqual(1, afterFirst, "logged once, although two records touch it");
         Assert.AreEqual(0L, idle.Records, "an idle pass reads nothing");
         Assert.AreEqual(1, afterIdle, "and logs nothing");
-        Assert.AreEqual(1L, third.Incidents.Skipped, "a pass that a record touches builds it again");
+        Assert.AreEqual(0L, nonKill.Incidents.Skipped, "a record that is no kill builds nothing");
+        Assert.AreEqual(1, afterNonKill, "and logs nothing");
+        Assert.AreEqual(1L, third.Incidents.Skipped, "a pass with a kill record in its window builds it again");
         Assert.AreEqual(2, SkippedLines(rig), "and logs it once more");
         Assert.IsEmpty(await rig.IncidentsAsync(), "nothing is stored");
     }

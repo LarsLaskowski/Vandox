@@ -598,7 +598,7 @@ public class IncidentReconstructorTests
 
     /// <summary>
     /// A cluster of an agent kill before the log period whose kernel event is captured 40 seconds after or before the kill's log line is built and
-    /// saved with the hold the scanner made from the kernel event.
+    /// saved with the hold the scanner made from the kernel event; the kill is dated by the earlier of the two records.
     /// </summary>
     /// <param name="offsetSeconds">Seconds from the log line to the kernel event, negative before it</param>
     /// <returns>A task that completes when the test is done</returns>
@@ -621,9 +621,11 @@ public class IncidentReconstructorTests
         var stored = await ReadAllAsync(store);
 
         // Assert
-        Assert.AreSequenceEqual([At(0)], stored.Select(row => row.Incident.FirstKillAt), "the held cluster is saved");
-        Assert.AreEqual(At(-60), stored[0].Incident.Start, "its window starts before the kill line");
-        Assert.AreEqual(At(30), stored[0].Incident.End, "its window ends after the kill line");
+        var kill = At(0).AddSeconds(Math.Min(0, offsetSeconds));
+
+        Assert.AreSequenceEqual([kill], stored.Select(row => row.Incident.FirstKillAt), "the held cluster is saved, dated by the earlier record");
+        Assert.AreEqual(kill.AddMinutes(-60), stored[0].Incident.Start, "its window starts before the kill");
+        Assert.AreEqual(kill.AddMinutes(30), stored[0].Incident.End, "its window ends after the kill");
         Assert.AreEqual(1L, result.Created, "one incident is created");
         Assert.AreEqual(0L, result.Unchanged, "nothing is left unchanged");
     }
@@ -714,6 +716,29 @@ public class IncidentReconstructorTests
         // Assert
         Assert.AreEqual(1L, result.Created, "the kernel event makes an incident");
         Assert.IsFalse(stored.Single().Incident.DetectedLive, "no record of the kill was stored live");
+    }
+
+    /// <summary>
+    /// A kill of an imported log line has no live record, so its incident reads after the fact.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC3")]
+    public async Task IncidentReconstructorImportedKillMarksAfterTheFact()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await IncidentSamples.WriteAsync(store, TestContext.CancellationToken, IncidentSamples.Kill(At(0)));
+
+        // Act
+        var result = await RunAsync(store, store, new FakeTimeProvider(IncidentSamples.Base.AddDays(1)), []);
+        var stored = await ReadAllAsync(store);
+
+        // Assert
+        Assert.AreEqual(1L, result.Created, "the imported kill makes an incident");
+        Assert.IsFalse(stored.Single().Incident.DetectedLive, "an imported kill was never seen live");
     }
 
     /// <summary>
