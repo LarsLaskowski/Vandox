@@ -36,6 +36,9 @@ public sealed class IncidentReconstructor
 
     #region Fields
 
+    private static readonly TimeSpan _gapBefore = TimeSpan.FromHours(1);
+    private static readonly TimeSpan _gapAfter = TimeSpan.FromDays(7);
+
     private readonly IRecordReader _records;
     private readonly ILogTemplateReader _templates;
     private readonly IIncidentStore _incidents;
@@ -104,14 +107,16 @@ public sealed class IncidentReconstructor
     /// <param name="range">The range and its touches</param>
     /// <param name="saved">Called with every incident that was saved, in time order</param>
     /// <param name="cancellationToken">The cancellation token</param>
-    /// <returns>The counts</returns>
-    /// <exception cref="NotImplementedException">Always, in the skeleton</exception>
-#pragma warning disable S2325, RH2003 // Skeleton: removed with the implementation
-    public Task<ReconstructionResult> RebuildAsync(ReconstructionRange range, Func<SavedIncident, Task> saved, CancellationToken cancellationToken)
+    /// <returns>The counts; <see cref="ReconstructionResult.Kept"/> stays 0</returns>
+    /// <exception cref="StoreException">The store failed, or a page of records did not advance</exception>
+    /// <exception cref="OperationCanceledException">The run was cancelled</exception>
+    public async Task<ReconstructionResult> RebuildAsync(ReconstructionRange range, Func<SavedIncident, Task> saved, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(range);
+        ArgumentNullException.ThrowIfNull(saved);
+
+        return await ScanAsync(range.Start, range.End, range.Touches, saved, cancellationToken).ConfigureAwait(false);
     }
-#pragma warning restore S2325, RH2003 // Skeleton: removed with the implementation
 
     /// <summary>
     /// Rebuilds the incidents.
@@ -125,67 +130,58 @@ public sealed class IncidentReconstructor
     {
         ArgumentNullException.ThrowIfNull(saved);
 
-        var result = new ReconstructionResult();
-        var clusterer = new KillClusterer(_before, _after);
-        var detector = new SignatureDetector(_catalog);
-        var closed = new List<DetectedEvent>();
-        var lines = new RecordQuery
-                    {
-                        Kind = RecordKind.LogLine,
-                        From = StorableTime.Min,
-                        To = StorableTime.Max
-                    };
-
-        var agentLines = new RecentAgentLines();
-        var openHasAgentKill = false;
-
-        async Task OnClusterAsync(KillCluster? cluster, bool hasAgentKill)
-        {
-            if (cluster is not null)
-            {
-                await ProcessAsync(cluster, hasAgentKill, saved, result, cancellationToken).ConfigureAwait(false);
-            }
-        }
-
-        async Task DrainAsync()
-        {
-            foreach (var detected in closed.Where(item => item.SignatureId == IncidentSignatures.OomKill))
-            {
-                var agentKill = agentLines.ContainsAny(detected.RecordIds);
-                var cluster = clusterer.Add(detected);
-                var closedHasAgentKill = openHasAgentKill;
-
-                result.Kills++;
-                openHasAgentKill = cluster is null ? openHasAgentKill || agentKill : agentKill;
-                await OnClusterAsync(cluster, closedHasAgentKill).ConfigureAwait(false);
-            }
-
-            closed.Clear();
-        }
-
-        await RecordPager.PageAsync(_records,
-                                    lines,
-                                    LinePage,
-                                    async record =>
-                                    {
-                                        result.LinesRead++;
-
-                                        agentLines.Add(record);
-                                        detector.Add(record.Id, record.Record, closed);
-                                        await DrainAsync().ConfigureAwait(false);
-                                        agentLines.ForgetBefore(record.Record.CapturedAt);
-                                    },
-                                    cancellationToken)
-                         .ConfigureAwait(false);
-        detector.Complete(closed);
-        await DrainAsync().ConfigureAwait(false);
-        await OnClusterAsync(clusterer.Complete(), openHasAgentKill).ConfigureAwait(false);
-
+        var result = await ScanAsync(StorableTime.Min, StorableTime.Max, null, saved, cancellationToken).ConfigureAwait(false);
         var stored = await _incidents.CountIncidentsAsync(cancellationToken).ConfigureAwait(false);
 
         result.Kept = Math.Max(0, stored - (result.Created + result.Updated + result.Unchanged));
 
         return result;
+    }
+
+    /// <summary>
+    /// Creates the range query of a kind over the window of a cluster.
+    /// </summary>
+    /// <param name="kind">The record kind</param>
+    /// <param name="cluster">The cluster</param>
+    /// <returns>The query without paging fields</returns>
+    private static RecordQuery Window(string kind, KillCluster cluster)
+    {
+        return new RecordQuery
+               {
+                   Kind = kind,
+                   From = cluster.Start,
+                   To = cluster.End
+               };
+    }
+
+    /// <summary>
+    /// Tells whether the window of a cluster overlaps one of the touches; without touches every cluster counts.
+    /// </summary>
+    /// <param name="cluster">The cluster</param>
+    /// <param name="touches">The touches, or <c>null</c></param>
+    /// <returns><c>true</c> when the cluster is to be built</returns>
+    private static bool Touched(KillCluster cluster, IReadOnlyList<IncidentTouch>? touches)
+    {
+        return touches is null || touches.Any(touch => touch.Start < cluster.End && touch.End > cluster.Start);
+    }
+
+    /// <summary>
+    /// Creates the queries of several kinds over one range.
+    /// </summary>
+    /// <param name="start">The start</param>
+    /// <param name="end">The end, exclusive</param>
+    /// <param name="kinds">The record kinds</param>
+    /// <returns>The queries without paging fields</returns>
+    private static List<RecordQuery> Ranges(DateTimeOffset start, DateTimeOffset end, params string[] kinds)
+    {
+        return [
+                   .. kinds.Select(kind => new RecordQuery
+                                           {
+                                               Kind = kind,
+                                               From = start,
+                                               To = end
+                                           })
+               ];
     }
 
     /// <summary>
@@ -217,19 +213,69 @@ public sealed class IncidentReconstructor
     }
 
     /// <summary>
-    /// Creates the range query of a kind over the window of a cluster.
+    /// Finds the kills of a range of capture times in the log lines and the kernel events, and builds the incident of each cluster
+    /// that overlaps a touch (every cluster without touches).
     /// </summary>
-    /// <param name="kind">The record kind</param>
-    /// <param name="cluster">The cluster</param>
-    /// <returns>The query without paging fields</returns>
-    private static RecordQuery Range(string kind, KillCluster cluster)
+    /// <param name="start">The start of the range</param>
+    /// <param name="end">The end of the range, exclusive</param>
+    /// <param name="touches">The touches, or <c>null</c> for none to check</param>
+    /// <param name="saved">Called with every incident that was saved</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    /// <returns>The counts</returns>
+    private async Task<ReconstructionResult> ScanAsync(DateTimeOffset start, DateTimeOffset end, IReadOnlyList<IncidentTouch>? touches, Func<SavedIncident, Task> saved, CancellationToken cancellationToken)
     {
-        return new RecordQuery
-               {
-                   Kind = kind,
-                   From = cluster.Start,
-                   To = cluster.End
-               };
+        var result = new ReconstructionResult();
+        var clusterer = new KillClusterer(_before, _after);
+        var detector = new SignatureDetector(_catalog);
+        var closed = new List<DetectedEvent>();
+        var openHasAgentKill = false;
+        var openHasLiveKill = false;
+
+        async Task OnClusterAsync(KillCluster? cluster, bool hasAgentKill, bool hasLiveKill)
+        {
+            if (cluster is not null && Touched(cluster, touches))
+            {
+                await ProcessAsync(cluster, hasAgentKill, hasLiveKill, saved, result, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        async Task DrainAsync()
+        {
+            foreach (var detected in closed.Where(item => item.SignatureId == IncidentSignatures.OomKill))
+            {
+                var cluster = clusterer.Add(detected);
+                var closedHasAgentKill = openHasAgentKill;
+                var closedHasLiveKill = openHasLiveKill;
+
+                result.Kills++;
+                openHasAgentKill = cluster is null ? openHasAgentKill || detected.HasAgentRecord : detected.HasAgentRecord;
+                openHasLiveKill = cluster is null ? openHasLiveKill || detected.HasLiveRecord : detected.HasLiveRecord;
+                await OnClusterAsync(cluster, closedHasAgentKill, closedHasLiveKill).ConfigureAwait(false);
+            }
+
+            closed.Clear();
+        }
+
+        await RecordPager.PageMergedAsync(_records,
+                                          Ranges(start, end, RecordKind.LogLine, RecordKind.KernelEvent),
+                                          LinePage,
+                                          async record =>
+                                          {
+                                              if (record.Record.Data is LogLine)
+                                              {
+                                                  result.LinesRead++;
+                                              }
+
+                                              detector.Add(record.Id, record.Record, record.Live, closed);
+                                              await DrainAsync().ConfigureAwait(false);
+                                          },
+                                          cancellationToken)
+                         .ConfigureAwait(false);
+        detector.Complete(closed);
+        await DrainAsync().ConfigureAwait(false);
+        await OnClusterAsync(clusterer.Complete(), openHasAgentKill, openHasLiveKill).ConfigureAwait(false);
+
+        return result;
     }
 
     /// <summary>
@@ -237,11 +283,12 @@ public sealed class IncidentReconstructor
     /// </summary>
     /// <param name="cluster">The cluster</param>
     /// <param name="hasAgentKill">Whether a kill of the cluster does not come from an imported record</param>
+    /// <param name="hasLiveKill">Whether a record of a kill of the cluster was stored live</param>
     /// <param name="saved">Called with the saved incident</param>
     /// <param name="result">The counts</param>
     /// <param name="cancellationToken">The cancellation token</param>
     /// <returns>A task that completes when the incident is saved or skipped</returns>
-    private async Task ProcessAsync(KillCluster cluster, bool hasAgentKill, Func<SavedIncident, Task> saved, ReconstructionResult result, CancellationToken cancellationToken)
+    private async Task ProcessAsync(KillCluster cluster, bool hasAgentKill, bool hasLiveKill, Func<SavedIncident, Task> saved, ReconstructionResult result, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -259,6 +306,7 @@ public sealed class IncidentReconstructor
 
         var incident = builder.Build();
 
+        incident.DetectedLive = hasLiveKill;
         result.Incidents++;
 
         try
@@ -305,6 +353,55 @@ public sealed class IncidentReconstructor
     }
 
     /// <summary>
+    /// Reads the events of the log lines and the kernel events of the window, then the gaps that overlap it, into the builder.
+    /// </summary>
+    /// <param name="builder">The builder</param>
+    /// <param name="cluster">The cluster whose window is read</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    /// <returns>A task that completes when the events and the gaps are read</returns>
+    private async Task ReadEventsAsync(IncidentBuilder builder, KillCluster cluster, CancellationToken cancellationToken)
+    {
+        var detector = new SignatureDetector(_catalog);
+        var closed = new List<DetectedEvent>();
+
+        await RecordPager.PageMergedAsync(_records,
+                                          Ranges(cluster.Start, cluster.End, RecordKind.LogLine, RecordKind.KernelEvent),
+                                          LinePage,
+                                          record =>
+                                          {
+                                              detector.Add(record.Id, record.Record, record.Live, closed);
+                                              closed.ForEach(builder.AddEvent);
+                                              closed.Clear();
+
+                                              return Task.CompletedTask;
+                                          },
+                                          cancellationToken)
+                         .ConfigureAwait(false);
+        detector.Complete(closed);
+        closed.ForEach(builder.AddEvent);
+
+        await RecordPager.PageAsync(_records,
+                                    new RecordQuery
+                                    {
+                                        Kind = RecordKind.Gap,
+                                        From = StorableTime.Add(cluster.Start, -_gapBefore),
+                                        To = StorableTime.Add(cluster.End, _gapAfter)
+                                    },
+                                    LinePage,
+                                    record =>
+                                    {
+                                        if (record.Record.Data is Gap gap && gap.From < cluster.End && gap.To > cluster.Start)
+                                        {
+                                            builder.AddGap(record.Id, gap);
+                                        }
+
+                                        return Task.CompletedTask;
+                                    },
+                                    cancellationToken)
+                         .ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Reads the log lines, the process and connection snapshots and the metrics of the window into the builder. The lines
     /// come first because the builder judges the snapshots by the last boot.
     /// </summary>
@@ -314,27 +411,10 @@ public sealed class IncidentReconstructor
     /// <returns>A task that completes when the window is read</returns>
     private async Task ReadWindowAsync(IncidentBuilder builder, KillCluster cluster, CancellationToken cancellationToken)
     {
-        var detector = new SignatureDetector(_catalog);
-        var closed = new List<DetectedEvent>();
+        await ReadEventsAsync(builder, cluster, cancellationToken).ConfigureAwait(false);
 
         await RecordPager.PageAsync(_records,
-                                    Range(RecordKind.LogLine, cluster),
-                                    LinePage,
-                                    record =>
-                                    {
-                                        detector.Add(record.Id, record.Record, closed);
-                                        closed.ForEach(builder.AddEvent);
-                                        closed.Clear();
-
-                                        return Task.CompletedTask;
-                                    },
-                                    cancellationToken)
-                         .ConfigureAwait(false);
-        detector.Complete(closed);
-        closed.ForEach(builder.AddEvent);
-
-        await RecordPager.PageAsync(_records,
-                                    Range(RecordKind.ProcessSnapshot, cluster),
+                                    Window(RecordKind.ProcessSnapshot, cluster),
                                     SnapshotPage,
                                     record =>
                                     {
@@ -348,7 +428,7 @@ public sealed class IncidentReconstructor
                                     cancellationToken)
                          .ConfigureAwait(false);
         await RecordPager.PageAsync(_records,
-                                    Range(RecordKind.ConnectionSnapshot, cluster),
+                                    Window(RecordKind.ConnectionSnapshot, cluster),
                                     SnapshotPage,
                                     record =>
                                     {
@@ -362,7 +442,7 @@ public sealed class IncidentReconstructor
                                     cancellationToken)
                          .ConfigureAwait(false);
         await RecordPager.PageAsync(_records,
-                                    Range(RecordKind.Metric, cluster),
+                                    Window(RecordKind.Metric, cluster),
                                     MetricPage,
                                     record =>
                                     {

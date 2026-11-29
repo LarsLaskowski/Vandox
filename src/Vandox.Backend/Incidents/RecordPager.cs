@@ -105,13 +105,51 @@ internal static class RecordPager
     /// <param name="handle">Called for every record</param>
     /// <param name="cancellationToken">The cancellation token</param>
     /// <returns>A task that completes when the ranges are read</returns>
-    /// <exception cref="NotImplementedException">Always, in the skeleton</exception>
-#pragma warning disable S1172, RH2003 // Skeleton: removed with the implementation
-    internal static Task PageMergedAsync(IRecordReader records, IReadOnlyList<RecordQuery> ranges, int limit, Func<StoredRecord, Task> handle, CancellationToken cancellationToken)
+    /// <exception cref="StoreException">The store failed, or a page of records did not advance</exception>
+    /// <exception cref="OperationCanceledException">The run was cancelled</exception>
+    internal static async Task PageMergedAsync(IRecordReader records, IReadOnlyList<RecordQuery> ranges, int limit, Func<StoredRecord, Task> handle, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(records);
+        ArgumentNullException.ThrowIfNull(ranges);
+        ArgumentNullException.ThrowIfNull(handle);
+
+        var sources = ranges.Select(range => new MergedSource(range)).ToList();
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            MergedSource? next = null;
+
+            foreach (var source in sources)
+            {
+                await source.FillAsync(records, limit, cancellationToken).ConfigureAwait(false);
+
+                if (source.Head is { } head && (next?.Head is not { } best || IsBefore(head, best)))
+                {
+                    next = source;
+                }
+            }
+
+            if (next is null)
+            {
+                return;
+            }
+
+            await handle(next.Take()).ConfigureAwait(false);
+        }
     }
-#pragma warning restore S1172, RH2003 // Skeleton: removed with the implementation
+
+    /// <summary>
+    /// Tells whether a record comes before another in the merged order: the lower capture time, then the lower ID.
+    /// </summary>
+    /// <param name="first">The first record</param>
+    /// <param name="second">The second record</param>
+    /// <returns><c>true</c> when the first comes first</returns>
+    private static bool IsBefore(StoredRecord first, StoredRecord second)
+    {
+        return first.Record.CapturedAt < second.Record.CapturedAt || (first.Record.CapturedAt == second.Record.CapturedAt && first.Id < second.Id);
+    }
 
     #endregion // Methods
 }

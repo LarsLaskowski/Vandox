@@ -106,6 +106,7 @@ public sealed class IncidentRowView
                    Growth = growth,
                    GrowthState = GrowthText(hypothesis, growth.Count),
                    Backup = BackupText(hypothesis),
+                   Detected = IncidentsView.DetectedText(summary.DetectedLive),
                    HasNotes = summary.HasNotes
                };
     }

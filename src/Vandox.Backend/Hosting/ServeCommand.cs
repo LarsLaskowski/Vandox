@@ -246,26 +246,7 @@ internal static class ServeCommand
 
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(loggerFactory);
-        builder.Services.AddSingleton<IRecordWriter>(store);
-        builder.Services.AddSingleton<IRecordReader>(store);
-        builder.Services.AddSingleton<ILogSearcher>(store);
-        builder.Services.AddSingleton<ILogTemplateReader>(store);
-        builder.Services.AddSingleton(_ => new WebReaderGate(LogsView.MaxConcurrentQueries));
-        builder.Services.AddSingleton<ILogExplorer>(provider => new GatedLogExplorer(store, provider.GetRequiredService<WebReaderGate>()));
-        builder.Services.AddSingleton<IIncidentBrowser>(provider => new GatedIncidentBrowser(store, provider.GetRequiredService<WebReaderGate>()));
-        builder.Services.AddSingleton<IHistoryReader>(provider => new GatedHistoryReader(store, provider.GetRequiredService<WebReaderGate>()));
-        builder.Services.AddSingleton(provider => new ProcessesChartReader(new GatedProgramRollupReader(store, provider.GetRequiredService<WebReaderGate>()), RetentionService.CreatePolicy(config), provider.GetRequiredService<TimeProvider>()));
-        builder.Services.AddSingleton(provider => new ProcessesMomentReader(provider.GetRequiredService<IHistoryReader>()));
-        builder.Services.AddSingleton<IConnectionRollupReader>(provider => new GatedConnectionRollupReader(store, provider.GetRequiredService<WebReaderGate>()));
-        builder.Services.AddSingleton(provider => new NetworkChartReader(provider.GetRequiredService<IConnectionRollupReader>(), RetentionService.CreatePolicy(config), provider.GetRequiredService<TimeProvider>()));
-        builder.Services.AddSingleton(provider => new NetworkAddressReader(provider.GetRequiredService<IConnectionRollupReader>()));
-        builder.Services.AddSingleton(provider => new NetworkListenerReader(provider.GetRequiredService<IHistoryReader>()));
-        builder.Services.AddSingleton<IServiceHistoryReader>(provider => new GatedServiceHistoryReader(store, provider.GetRequiredService<WebReaderGate>()));
-        builder.Services.AddSingleton<IMariaDbHistoryReader>(provider => new GatedMariaDbHistoryReader(store, provider.GetRequiredService<WebReaderGate>()));
-        builder.Services.AddSingleton(provider => new ServicesReader(provider.GetRequiredService<TimeSeriesService>(), provider.GetRequiredService<IServiceHistoryReader>(), provider.GetRequiredService<TimeProvider>()));
-        builder.Services.AddSingleton(provider => new MariaDbReader(provider.GetRequiredService<TimeSeriesService>(), provider.GetRequiredService<IMariaDbHistoryReader>(), RetentionService.CreatePolicy(config), provider.GetRequiredService<TimeProvider>()));
-        builder.Services.AddSingleton(provider => new ThreadSnapshotReader(provider.GetRequiredService<IMariaDbHistoryReader>()));
-        builder.Services.AddSingleton<IOverviewReader>(provider => new GatedOverviewReader(store, provider.GetRequiredService<WebReaderGate>()));
+        AddReaders(builder.Services, store, config);
         builder.Services.AddScoped<CircuitConnection>();
         builder.Services.AddScoped<CircuitHandler>(provider => provider.GetRequiredService<CircuitConnection>());
         builder.Services.AddSingleton(provider => new IncidentWindowReader(new GatedRecordReader(store, provider.GetRequiredService<WebReaderGate>())));
@@ -329,6 +310,36 @@ internal static class ServeCommand
         var settings = IngestSettings.Create(config, loggerFactory.CreateLogger("ingest"));
 
         return new IngestEndpoint(settings, hooks.IngestWriter?.Invoke(store) ?? store, new FreeSpace(config.Storage.Directory, hooks.FreeSpaceProbe ?? FreeSpace.Probe), provider.GetRequiredService<IHostApplicationLifetime>(), provider.GetRequiredService<TimeProvider>(), loggerFactory);
+    }
+
+    /// <summary>
+    /// Registers the readers of the stored data.
+    /// </summary>
+    /// <param name="services">The services</param>
+    /// <param name="store">The open database</param>
+    /// <param name="config">The configuration</param>
+    private static void AddReaders(IServiceCollection services, SqliteStore store, BackendConfig config)
+    {
+        services.AddSingleton<IRecordWriter>(store);
+        services.AddSingleton<IRecordReader>(store);
+        services.AddSingleton<ILogSearcher>(store);
+        services.AddSingleton<ILogTemplateReader>(store);
+        services.AddSingleton(_ => new WebReaderGate(LogsView.MaxConcurrentQueries));
+        services.AddSingleton<ILogExplorer>(provider => new GatedLogExplorer(store, provider.GetRequiredService<WebReaderGate>()));
+        services.AddSingleton<IIncidentBrowser>(provider => new GatedIncidentBrowser(store, provider.GetRequiredService<WebReaderGate>()));
+        services.AddSingleton<IHistoryReader>(provider => new GatedHistoryReader(store, provider.GetRequiredService<WebReaderGate>()));
+        services.AddSingleton(provider => new ProcessesChartReader(new GatedProgramRollupReader(store, provider.GetRequiredService<WebReaderGate>()), RetentionService.CreatePolicy(config), provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(provider => new ProcessesMomentReader(provider.GetRequiredService<IHistoryReader>()));
+        services.AddSingleton<IConnectionRollupReader>(provider => new GatedConnectionRollupReader(store, provider.GetRequiredService<WebReaderGate>()));
+        services.AddSingleton(provider => new NetworkChartReader(provider.GetRequiredService<IConnectionRollupReader>(), RetentionService.CreatePolicy(config), provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(provider => new NetworkAddressReader(provider.GetRequiredService<IConnectionRollupReader>()));
+        services.AddSingleton(provider => new NetworkListenerReader(provider.GetRequiredService<IHistoryReader>()));
+        services.AddSingleton<IServiceHistoryReader>(provider => new GatedServiceHistoryReader(store, provider.GetRequiredService<WebReaderGate>()));
+        services.AddSingleton<IMariaDbHistoryReader>(provider => new GatedMariaDbHistoryReader(store, provider.GetRequiredService<WebReaderGate>()));
+        services.AddSingleton(provider => new ServicesReader(provider.GetRequiredService<TimeSeriesService>(), provider.GetRequiredService<IServiceHistoryReader>(), provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(provider => new MariaDbReader(provider.GetRequiredService<TimeSeriesService>(), provider.GetRequiredService<IMariaDbHistoryReader>(), RetentionService.CreatePolicy(config), provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(provider => new ThreadSnapshotReader(provider.GetRequiredService<IMariaDbHistoryReader>()));
+        services.AddSingleton<IOverviewReader>(provider => new GatedOverviewReader(store, provider.GetRequiredService<WebReaderGate>()));
     }
 
     /// <summary>

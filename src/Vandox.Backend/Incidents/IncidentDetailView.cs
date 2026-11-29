@@ -174,6 +174,7 @@ public sealed class IncidentDetailView
         return new IncidentDetailView
                {
                    Id = stored.Id,
+                   Detected = IncidentsView.DetectedText(incident.DetectedLive),
                    Start = incident.Start,
                    End = incident.End,
                    FirstKillAt = incident.FirstKillAt,

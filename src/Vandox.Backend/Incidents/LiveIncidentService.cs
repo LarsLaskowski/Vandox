@@ -1,12 +1,15 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+
+using Vandox.Backend.Hosting;
+using Vandox.Storage;
 
 namespace Vandox.Backend.Incidents;
 
 /// <summary>
 /// The hosted service that runs the live incident pass at start and every 30 seconds.
 /// </summary>
-#pragma warning disable S4487, S2325, RH2003 // Skeleton: removed with the implementation
 public sealed class LiveIncidentService : BackgroundService
 {
     #region Fields
@@ -19,6 +22,7 @@ public sealed class LiveIncidentService : BackgroundService
     private readonly LiveIncidentPass _pass;
     private readonly TimeProvider _clock;
     private readonly ILogger _logger;
+    private bool _more;
 
     #endregion // Fields
 
@@ -46,10 +50,40 @@ public sealed class LiveIncidentService : BackgroundService
     /// </summary>
     /// <param name="cancellationToken">The cancellation token</param>
     /// <returns>A task that completes when the pass and its log line are done</returns>
-    /// <exception cref="NotImplementedException">Always, in the skeleton</exception>
-    internal Task RunPassAsync(CancellationToken cancellationToken)
+    /// <exception cref="OperationCanceledException">The service is stopping</exception>
+    internal async Task RunPassAsync(CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        _more = false;
+
+        try
+        {
+            var result = await _pass.RunAsync(cancellationToken).ConfigureAwait(false);
+
+            _more = result.More;
+
+            if (result.Groups > 0)
+            {
+                _logger.LiveIncidentsPass(result.Records, result.Incidents.Created, result.Incidents.Updated, result.Incidents.Unchanged, result.Incidents.Skipped);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (StoreException exception) when (exception.InnerException is SqliteException { SqliteErrorCode: 5 })
+        {
+            _logger.LiveIncidentsBusy();
+        }
+        catch (StoreException exception)
+        {
+            _logger.LiveIncidentsFailed(exception.Message);
+        }
+#pragma warning disable CA1031 // no failure of a pass may reach the host
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            _logger.LiveIncidentsFailed(exception.GetType().Name);
+        }
     }
 
     #endregion // Methods
@@ -57,11 +91,29 @@ public sealed class LiveIncidentService : BackgroundService
     #region BackgroundService
 
     /// <inheritdoc />
-    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        return Task.CompletedTask;
+        await Task.Yield();
+
+        using var timer = new PeriodicTimer(Tick, _clock);
+
+        try
+        {
+            do
+            {
+                do
+                {
+                    await RunPassAsync(stoppingToken).ConfigureAwait(false);
+                }
+                while (_more);
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Stopping.
+        }
     }
 
     #endregion // BackgroundService
 }
-#pragma warning restore S4487, S2325, RH2003 // Skeleton: removed with the implementation

@@ -288,13 +288,10 @@ public static class IncidentsView
     /// </summary>
     /// <param name="live">Whether the incident was detected live</param>
     /// <returns>The text</returns>
-    /// <exception cref="NotImplementedException">Always, in the skeleton</exception>
-#pragma warning disable S1172, RH2003 // Skeleton: removed with the implementation
     public static string DetectedText(bool live)
     {
-        throw new NotImplementedException();
+        return live ? "live" : "after the fact";
     }
-#pragma warning restore S1172, RH2003 // Skeleton: removed with the implementation
 
     /// <summary>
     /// Converts bytes to whole MiB, rounded half away from zero.
