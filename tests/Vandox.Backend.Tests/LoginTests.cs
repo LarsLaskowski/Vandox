@@ -241,9 +241,7 @@ public partial class LoginTests
             headers = headers.ExceptBy(_variableHeaders, header => header.Key, StringComparer.OrdinalIgnoreCase);
         }
 
-        return headers.SelectMany(header => header.Value.Select(value => $"{header.Key}: {(comparable && header.Key == "Set-Cookie" ? WithoutCookieValue(value) : value)}"))
-                      .Order(StringComparer.Ordinal)
-                      .ToArray();
+        return [.. headers.SelectMany(header => header.Value.Select(value => $"{header.Key}: {(comparable && header.Key == "Set-Cookie" ? WithoutCookieValue(value) : value)}")).Order(StringComparer.Ordinal)];
     }
 
     /// <summary>
@@ -267,7 +265,7 @@ public partial class LoginTests
     /// <returns>The values, empty when the header is absent</returns>
     private static string[] HeaderValues(HttpResponseMessage response, string name)
     {
-        return response.Headers.TryGetValues(name, out var values) ? values.ToArray() : [];
+        return response.Headers.TryGetValues(name, out var values) ? [.. values] : [];
     }
 
     #endregion // Methods

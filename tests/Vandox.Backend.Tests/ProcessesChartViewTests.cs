@@ -62,7 +62,7 @@ public class ProcessesChartViewTests
 
         // Assert
         Assert.IsTrue(view.Stacked, "the chart is stacked");
-        Assert.AreSequenceEqual(result.Times.ToArray(), view.Times.ToArray(), "the step starts");
+        Assert.AreSequenceEqual([.. result.Times], [.. view.Times], "the step starts");
         Assert.AreEqual($"nginx|mysqld|{OtherPrograms}", string.Join('|', view.Lines.Select(line => line.Label)), "the programs in rank order, the other programs on top");
         Assert.AreEqual("0,0,0", string.Join(',', view.Lines.Select(line => line.Scale)), "every line is on scale 0");
         Assert.AreSequenceEqual<double?>([4.0, 8.0], view.Lines[0].Values, "the average of the first program in MiB");
@@ -108,7 +108,7 @@ public class ProcessesChartViewTests
         var view = ProcessesChartView.Build(result, ProgramMeasure.Memory, _range, null);
 
         // Assert
-        Assert.AreSequenceEqual(["Memory (PSS), MiB"], view.Axes.ToArray(), "the axis of a PSS range");
+        Assert.AreSequenceEqual(["Memory (PSS), MiB"], [.. view.Axes], "the axis of a PSS range");
         Assert.IsEmpty(view.Notes, "no note for PSS");
     }
 
@@ -126,8 +126,8 @@ public class ProcessesChartViewTests
         var view = ProcessesChartView.Build(result, ProgramMeasure.Memory, _range, null);
 
         // Assert
-        Assert.AreSequenceEqual(["Memory (RSS), MiB"], view.Axes.ToArray(), "the axis of an RSS range");
-        Assert.AreSequenceEqual([RssNote], view.Notes.ToArray(), "the RSS note");
+        Assert.AreSequenceEqual(["Memory (RSS), MiB"], [.. view.Axes], "the axis of an RSS range");
+        Assert.AreSequenceEqual([RssNote], [.. view.Notes], "the RSS note");
     }
 
     /// <summary>
@@ -154,7 +154,7 @@ public class ProcessesChartViewTests
 
         // Assert
         Assert.IsTrue(view.Stacked, "the chart is stacked");
-        Assert.AreSequenceEqual(["CPU %"], view.Axes.ToArray(), "the axis");
+        Assert.AreSequenceEqual(["CPU %"], [.. view.Axes], "the axis");
         Assert.IsEmpty(view.Notes, "no note");
         Assert.AreEqual($"php-fpm|mysqld|{OtherPrograms}", string.Join('|', view.Lines.Select(line => line.Label)), "the programs and the other programs");
         Assert.AreSequenceEqual<double?>([150.5, 50.25], view.Lines[0].Values, "the CPU percent is not converted");
@@ -262,8 +262,8 @@ public class ProcessesChartViewTests
         var data = ProcessesChartView.Notes(Clean(), Sources(false), _range, _step);
 
         // Assert
-        Assert.AreSequenceEqual([NoDataNote], none.ToArray(), "an empty result gives only the note");
-        Assert.DoesNotContain(NoDataNote, data.ToArray(), "a result with steps has no such note");
+        Assert.AreSequenceEqual([NoDataNote], [.. none], "an empty result gives only the note");
+        Assert.DoesNotContain(NoDataNote, [.. data], "a result with steps has no such note");
     }
 
     /// <summary>
@@ -281,8 +281,8 @@ public class ProcessesChartViewTests
         var without = ProcessesChartView.Notes(Clean(), Sources(false), _range, _step);
 
         // Assert
-        Assert.AreSequenceEqual([StartsBeforeNote, StepNote], with.ToArray(), "the note, then the step note");
-        Assert.DoesNotContain(StartsBeforeNote, without.ToArray(), "no note when the data covers the start");
+        Assert.AreSequenceEqual([StartsBeforeNote, StepNote], [.. with], "the note, then the step note");
+        Assert.DoesNotContain(StartsBeforeNote, [.. without], "no note when the data covers the start");
     }
 
     /// <summary>
@@ -301,8 +301,8 @@ public class ProcessesChartViewTests
         var without = ProcessesChartView.Notes(allComplete, Sources(false), _range, _step);
 
         // Assert
-        Assert.AreSequenceEqual([IncompleteNote, StepNote], with.ToArray(), "the note, then the step note");
-        Assert.DoesNotContain(IncompleteNote, without.ToArray(), "no note when every snapshot lists every program");
+        Assert.AreSequenceEqual([IncompleteNote, StepNote], [.. with], "the note, then the step note");
+        Assert.DoesNotContain(IncompleteNote, [.. without], "no note when every snapshot lists every program");
     }
 
     /// <summary>
@@ -322,10 +322,10 @@ public class ProcessesChartViewTests
         var notes = ProcessesChartView.Notes(before, Sources(false), _range, _step);
 
         // Assert
-        Assert.AreSequenceEqual([NotFoldedNote, StepNote], notes.ToArray(), "the note with the time, then the step note");
-        Assert.AreSequenceEqual([StepNote], ProcessesChartView.Notes(atEnd, Sources(false), _range, _step).ToArray(), "unfolded at the end of the range");
-        Assert.AreSequenceEqual([StepNote], ProcessesChartView.Notes(after, Sources(false), _range, _step).ToArray(), "unfolded after the end of the range");
-        Assert.AreSequenceEqual([StepNote], ProcessesChartView.Notes(none, Sources(false), _range, _step).ToArray(), "nothing unfolded");
+        Assert.AreSequenceEqual([NotFoldedNote, StepNote], [.. notes], "the note with the time, then the step note");
+        Assert.AreSequenceEqual([StepNote], [.. ProcessesChartView.Notes(atEnd, Sources(false), _range, _step)], "unfolded at the end of the range");
+        Assert.AreSequenceEqual([StepNote], [.. ProcessesChartView.Notes(after, Sources(false), _range, _step)], "unfolded after the end of the range");
+        Assert.AreSequenceEqual([StepNote], [.. ProcessesChartView.Notes(none, Sources(false), _range, _step)], "nothing unfolded");
     }
 
     /// <summary>
@@ -343,8 +343,8 @@ public class ProcessesChartViewTests
         var cutOnly = ProcessesChartView.Notes(Clean(), Sources(true), _range, _step);
 
         // Assert
-        Assert.AreSequenceEqual([CutListNote, StartsBeforeNote, IncompleteNote, NotFoldedNote, StepNote], all.ToArray(), "every note in order");
-        Assert.AreSequenceEqual([CutListNote, StepNote], cutOnly.ToArray(), "the cut list and the step note");
+        Assert.AreSequenceEqual([CutListNote, StartsBeforeNote, IncompleteNote, NotFoldedNote, StepNote], [.. all], "every note in order");
+        Assert.AreSequenceEqual([CutListNote, StepNote], [.. cutOnly], "the cut list and the step note");
     }
 
     /// <summary>
@@ -369,7 +369,7 @@ public class ProcessesChartViewTests
         var notes = ProcessesChartView.Notes(Clean(), Sources(false), _range, TimeSpan.FromMinutes(minutes));
 
         // Assert
-        Assert.AreSequenceEqual([expected], notes.ToArray(), "the step note alone");
+        Assert.AreSequenceEqual([expected], [.. notes], "the step note alone");
     }
 
     /// <summary>
@@ -388,7 +388,7 @@ public class ProcessesChartViewTests
         var view = ProcessesChartView.Build(result, ProgramMeasure.Memory, _range, null);
 
         // Assert
-        Assert.AreSequenceEqual([StepNote], notes.ToArray(), "only the step note");
+        Assert.AreSequenceEqual([StepNote], [.. notes], "only the step note");
         Assert.HasCount(ProcessesView.Programs + 1, view.Lines, "ten programs and the other programs");
         Assert.IsEmpty(view.Notes, "no note on the chart");
     }

@@ -125,7 +125,7 @@ internal sealed partial class LoginTestClient : IDisposable
     /// <returns>The attributes such as <c>httponly</c>, <c>samesite=lax</c> and <c>path=/</c></returns>
     internal static IReadOnlyList<string> CookieAttributes(string setCookie)
     {
-        return setCookie.Split(';').Skip(1).Select(attribute => attribute.Trim().ToLowerInvariant()).ToArray();
+        return [.. setCookie.Split(';').Skip(1).Select(attribute => attribute.Trim().ToLowerInvariant())];
     }
 
     /// <summary>

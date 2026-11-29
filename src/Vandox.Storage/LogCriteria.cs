@@ -109,7 +109,7 @@ internal sealed class LogCriteria
                {
                    Text = Combine(filter.Text, template),
                    ScanText = scanText,
-                   ScanWords = terms.Where(term => FtsQuery.CountTokens(term) <= 1).ToList(),
+                   ScanWords = [.. terms.Where(term => FtsQuery.CountTokens(term) <= 1)],
                    ScanPhrases = phrases.Count > 0 ? string.Join(' ', phrases) : null,
                    ExaminedLines = LogFinder.ExaminedLines(filter.ScanLimit, FtsQuery.CountTokens(scanText)),
                    Source = template?.Source ?? Optional(filter.Source),
@@ -184,7 +184,7 @@ internal sealed class LogCriteria
     /// <returns>The terms</returns>
     private static List<string> Split(string text)
     {
-        return text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList();
+        return [.. text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)];
     }
 
     /// <summary>

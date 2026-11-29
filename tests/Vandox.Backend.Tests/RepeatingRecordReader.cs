@@ -29,25 +29,26 @@ internal sealed class RepeatingRecordReader : IRecordReader
     public Task<IReadOnlyList<StoredRecord>> RecordsAsync(RecordQuery query, CancellationToken cancellationToken)
     {
         Calls++;
-        _page ??= Enumerable.Range(1, query.Limit)
-                            .Select(id => new StoredRecord
-                                          {
-                                              Id = id,
-                                              Record = new DataRecord
-                                                       {
-                                                           Origin = RecordOrigin.Import,
-                                                           Source = "syslog",
-                                                           CapturedAt = new DateTimeOffset(2026, 10, 2, 5, 0, 0, TimeSpan.Zero),
-                                                           Data = new LogLine
-                                                                  {
-                                                                      Log = "syslog",
-                                                                      Host = "web-1",
-                                                                      Program = "cron",
-                                                                      Message = "job finished"
-                                                                  }
-                                                       }
-                                          })
-                            .ToList();
+        _page ??= [
+                      .. Enumerable.Range(1, query.Limit)
+                                   .Select(id => new StoredRecord
+                                                 {
+                                                     Id = id,
+                                                     Record = new DataRecord
+                                                              {
+                                                                  Origin = RecordOrigin.Import,
+                                                                  Source = "syslog",
+                                                                  CapturedAt = new DateTimeOffset(2026, 10, 2, 5, 0, 0, TimeSpan.Zero),
+                                                                  Data = new LogLine
+                                                                         {
+                                                                             Log = "syslog",
+                                                                             Host = "web-1",
+                                                                             Program = "cron",
+                                                                             Message = "job finished"
+                                                                         }
+                                                              }
+                                                 })
+                  ];
 
         return Task.FromResult(_page);
     }

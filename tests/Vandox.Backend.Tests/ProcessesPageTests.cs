@@ -158,7 +158,7 @@ public partial class ProcessesPageTests
         var hosts = harness.WithClass("history-chart");
 
         Assert.HasCount(2, hosts, "both chart hosts are rendered while the first read runs");
-        Assert.AreSequenceEqual([MemoryChart, CpuChart], hosts.Select(host => host.Attributes["aria-label"]).ToArray(), "the names of the hosts");
+        Assert.AreSequenceEqual([MemoryChart, CpuChart], [.. hosts.Select(host => host.Attributes["aria-label"])], "the names of the hosts");
         Assert.IsEmpty(harness.Drawn, "nothing is drawn before the read has an answer");
 
         hold.SetResult();
@@ -196,7 +196,7 @@ public partial class ProcessesPageTests
 
         // Assert
         Assert.AreSequenceEqual(["Sources"], whileHeld, "only the source list is asked for while the first read runs");
-        Assert.AreSequenceEqual(["Sources", "Rollups Memory", "Rollups Cpu"], harness.Rollups.Sequence.ToArray(), "one read of the sources and of each chart");
+        Assert.AreSequenceEqual(["Sources", "Rollups Memory", "Rollups Cpu"], [.. harness.Rollups.Sequence], "one read of the sources and of each chart");
         Assert.IsFalse(harness.Rollups.Calls[0].Token.IsCancellationRequested, "the first read was not superseded by the second width");
         Assert.HasCount(2, harness.Widths, "both charts reported their width");
         Assert.HasCount(2, harness.Drawn, "each chart is drawn once");
@@ -218,8 +218,8 @@ public partial class ProcessesPageTests
         await harness.WaitForDrawsAsync(2);
 
         // Assert
-        Assert.AreSequenceEqual([MemoryChart, CpuChart], harness.WithClass("history-chart").Select(host => host.Attributes["aria-label"]).ToArray(), "the names of the hosts, the memory chart first");
-        Assert.AreSequenceEqual([MemoryChart, CpuChart], harness.Headings().Take(2).ToArray(), "the headings above the charts");
+        Assert.AreSequenceEqual([MemoryChart, CpuChart], [.. harness.WithClass("history-chart").Select(host => host.Attributes["aria-label"])], "the names of the hosts, the memory chart first");
+        Assert.AreSequenceEqual([MemoryChart, CpuChart], [.. harness.Headings().Take(2)], "the headings above the charts");
     }
 
     /// <summary>
@@ -242,7 +242,7 @@ public partial class ProcessesPageTests
         // Assert
         Assert.IsEmpty(harness.WithClass("history-chart"), "no chart host");
         Assert.IsEmpty(harness.Drawn, "nothing is drawn");
-        Assert.AreSequenceEqual(["Sources"], harness.Rollups.Sequence.ToArray(), "only the source list is read");
+        Assert.AreSequenceEqual(["Sources"], [.. harness.Rollups.Sequence], "only the source list is read");
         Assert.DoesNotContain(MemoryChart, harness.Headings(), "no heading of the memory chart");
     }
 
@@ -266,7 +266,7 @@ public partial class ProcessesPageTests
         // Assert
         var texts = harness.Options("source").Select(option => option.Text).ToArray();
 
-        Assert.AreSequenceEqual([Agent, Import], texts.Where(text => text != "ghost").ToArray(), "the listed sources in the order of the store");
+        Assert.AreSequenceEqual([Agent, Import], [.. texts.Where(text => text != "ghost")], "the listed sources in the order of the store");
         Assert.Contains("ghost", texts, "the source of the address is offered although it is not listed");
     }
 

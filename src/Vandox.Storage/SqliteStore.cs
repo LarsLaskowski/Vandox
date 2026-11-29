@@ -926,7 +926,7 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
 
         return new IncidentNotePage
                {
-                   Notes = rows.Take(StorageLimits.MaxNotesRead).ToList(),
+                   Notes = [.. rows.Take(StorageLimits.MaxNotesRead)],
                    More = rows.Count > StorageLimits.MaxNotesRead
                };
     }

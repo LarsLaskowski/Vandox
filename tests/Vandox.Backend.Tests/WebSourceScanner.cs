@@ -24,7 +24,7 @@ internal static partial class WebSourceScanner
 
     #region Fields
 
-    private static readonly char[] _controlsAndSpace = Enumerable.Range(0, 0x21).Select(code => (char)code).ToArray();
+    private static readonly char[] _controlsAndSpace = [.. Enumerable.Range(0, 0x21).Select(code => (char)code)];
 
     #endregion // Fields
 
@@ -123,7 +123,7 @@ internal static partial class WebSourceScanner
 
         foreach (Match match in CssUrl().Matches(styleSheet))
         {
-            var argument = new string(match.Groups["a"].Value.Where(character => character is not ('"' or '\'' or ' ' or '\t' or '\r' or '\n' or '\f')).ToArray());
+            var argument = new string([.. match.Groups["a"].Value.Where(character => character is not ('"' or '\'' or ' ' or '\t' or '\r' or '\n' or '\f'))]);
 
             AddRule(rules, FindUrlRule(argument));
         }

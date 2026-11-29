@@ -51,7 +51,7 @@ public class ThreadSnapshotReaderTests
         // Assert
         var calls = reader.Calls;
 
-        Assert.AreSequenceEqual([nameof(IMariaDbHistoryReader.ThreadSnapshotsAsync), nameof(IMariaDbHistoryReader.ThreadSnapshotAsync)], calls.Select(call => call.Name).ToArray(), "the list, then the newest record");
+        Assert.AreSequenceEqual([nameof(IMariaDbHistoryReader.ThreadSnapshotsAsync), nameof(IMariaDbHistoryReader.ThreadSnapshotAsync)], [.. calls.Select(call => call.Name)], "the list, then the newest record");
 
         var query = (ThreadSnapshotQuery)calls[0].Argument!;
 
@@ -113,9 +113,9 @@ public class ThreadSnapshotReaderTests
         var none = await new ThreadSnapshotReader(empty).ReadAsync(_range, null, TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual(["No thread snapshot was stored within 10 minutes of this moment."], atMoment.Notes.ToArray(), "the text for the moment");
+        Assert.AreSequenceEqual(["No thread snapshot was stored within 10 minutes of this moment."], [.. atMoment.Notes], "the text for the moment");
         Assert.IsEmpty(near.CallsOf(nameof(IMariaDbHistoryReader.ThreadSnapshotAsync)), "no record is read");
-        Assert.AreSequenceEqual(["No thread snapshot is stored in this range."], none.Notes.ToArray(), "the text for the range");
+        Assert.AreSequenceEqual(["No thread snapshot is stored in this range."], [.. none.Notes], "the text for the range");
         Assert.HasCount(1, empty.Calls, "one call for an empty range");
     }
 

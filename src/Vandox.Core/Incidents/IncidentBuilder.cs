@@ -219,7 +219,7 @@ public sealed class IncidentBuilder
                    Timeline = SortedTimeline(),
                    TimelineOmitted = _timelineOmitted,
                    Hypothesis = hypothesis,
-                   Metrics = _metrics.Select(tracker => tracker.ToExtreme()).OfType<MetricExtreme>().ToList(),
+                   Metrics = [.. _metrics.Select(tracker => tracker.ToExtreme()).OfType<MetricExtreme>()],
                    Connections = _peak is null ? null : WithSnapshotCount(_peak),
                    NewTemplates = _newTemplates,
                    TemplateSpikes = _spikes
@@ -271,16 +271,17 @@ public sealed class IncidentBuilder
     /// <returns>The processes</returns>
     private static List<ConnectionProcess> TopProcesses(ConnectionSnapshot snapshot)
     {
-        return (snapshot.Processes ?? []).GroupBy(process => process.Command, StringComparer.Ordinal)
-                                         .Select(group => new ConnectionProcess
-                                                          {
-                                                              Command = group.Key,
-                                                              Count = group.Sum(process => (long)process.Count)
-                                                          })
-                                         .OrderByDescending(process => process.Count)
-                                         .ThenBy(process => process.Command, StringComparer.Ordinal)
-                                         .Take(IncidentLimits.MaxCandidates)
-                                         .ToList();
+        return [
+                   .. (snapshot.Processes ?? []).GroupBy(process => process.Command, StringComparer.Ordinal)
+                                                .Select(group => new ConnectionProcess
+                                                                 {
+                                                                     Command = group.Key,
+                                                                     Count = group.Sum(process => (long)process.Count)
+                                                                 })
+                                                .OrderByDescending(process => process.Count)
+                                                .ThenBy(process => process.Command, StringComparer.Ordinal)
+                                                .Take(IncidentLimits.MaxCandidates)
+               ];
     }
 
     /// <summary>
@@ -395,10 +396,11 @@ public sealed class IncidentBuilder
             entries.Add(_backupLast.ToEntry(BackupLastSeen));
         }
 
-        return entries.OrderBy(entry => entry.At)
-                      .ThenBy(entry => entry.Type, StringComparer.Ordinal)
-                      .ThenBy(entry => entry.RecordIds.FirstOrDefault())
-                      .ToList();
+        return [
+                   .. entries.OrderBy(entry => entry.At)
+                             .ThenBy(entry => entry.Type, StringComparer.Ordinal)
+                             .ThenBy(entry => entry.RecordIds.FirstOrDefault())
+               ];
     }
 
     /// <summary>

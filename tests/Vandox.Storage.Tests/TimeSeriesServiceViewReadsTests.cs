@@ -71,7 +71,7 @@ public class TimeSeriesServiceViewReadsTests
         var expected = query.Markers.Where(marker => marker.Kind == MarkerKind.ServiceRestart).Select(marker => $"{marker.At:O}|{marker.Text}").ToList();
 
         Assert.AreSequenceEqual(["counter.service", "enter.service"], restarts.Markers.Select(marker => marker.Text).Order(StringComparer.Ordinal).ToList(), "the counter rise and the enter time without a boot between are restarts, the enter time across a boot is none");
-        Assert.AreSequenceEqual(expected, restarts.Markers.Select(marker => $"{marker.At:O}|{marker.Text}").ToList(), "the same markers at the same times and in the same order as the query");
+        Assert.AreSequenceEqual(expected, [.. restarts.Markers.Select(marker => $"{marker.At:O}|{marker.Text}")], "the same markers at the same times and in the same order as the query");
         Assert.AreEqual(At(0.5), restarts.Markers[0].At, "the moved enter time is the time of its restart");
         Assert.IsTrue(restarts.Markers.All(marker => marker.Kind == MarkerKind.ServiceRestart), "no boot, kill or backup marker");
         Assert.IsNull(restarts.CompleteUntil, "the list is complete");
@@ -221,7 +221,7 @@ public class TimeSeriesServiceViewReadsTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, Enumerable.Range(0, 20).Select(index => TimeSeriesSamples.Metric(_mem.Source, _mem.Name, At(0).AddSeconds(30 * index), index)).ToArray());
+        await TimeSeriesSamples.WriteAsync(store, string.Empty, string.Empty, TestContext.CancellationToken, [.. Enumerable.Range(0, 20).Select(index => TimeSeriesSamples.Metric(_mem.Source, _mem.Name, At(0).AddSeconds(30 * index), index))]);
         await RetentionSamples.FoldAllAsync(store, RetentionSamples.Defaults(), At(2), TestContext.CancellationToken);
 
         var service = new TimeSeriesService(store, RetentionSamples.Defaults(), new FakeTimeProvider(At(2)));

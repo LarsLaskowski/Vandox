@@ -21,7 +21,7 @@ internal sealed class GapIndex
     /// <param name="gaps">The gaps in order of their start</param>
     internal GapIndex(IReadOnlyList<SeriesGap> gaps)
     {
-        _starts = gaps.Select(gap => gap.From.UtcTicks).ToArray();
+        _starts = [.. gaps.Select(gap => gap.From.UtcTicks)];
         _runningEnds = new long[gaps.Count];
 
         var highest = long.MinValue;

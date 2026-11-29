@@ -872,7 +872,7 @@ public partial class LegacyMonitorParserTests
 
         // Assert
         Assert.IsGreaterThan(30, expected.Records.Count, "the plain text gives records");
-        Assert.AreSequenceEqual(expected.Records.Select(Describe).ToList(), actual.Records.Select(Describe).ToList(), "the same records");
+        Assert.AreSequenceEqual(expected.Records.Select(Describe).ToList(), [.. actual.Records.Select(Describe)], "the same records");
         Assert.IsEmpty(actual.Skips, "no skip");
     }
 
@@ -1167,8 +1167,8 @@ public partial class LegacyMonitorParserTests
         var listeners = snapshot.Listeners!.Select(listener => $"{listener.Proto}|{listener.Local}|{listener.Pid}|{listener.Command}");
         var connections = snapshot.Connections!.Select(connection => $"{connection.Proto}|{connection.Local}|{connection.Remote}|{connection.State}|{connection.Pid}|{connection.Command}");
 
-        Assert.AreSequenceEqual(expectedListeners.Order(StringComparer.Ordinal).ToList(), listeners.Order(StringComparer.Ordinal).ToList(), "listeners");
-        Assert.AreSequenceEqual(expectedConnections.Order(StringComparer.Ordinal).ToList(), connections.Order(StringComparer.Ordinal).ToList(), "connections");
+        Assert.AreSequenceEqual(expectedListeners.Order(StringComparer.Ordinal).ToList(), [.. listeners.Order(StringComparer.Ordinal)], "listeners");
+        Assert.AreSequenceEqual(expectedConnections.Order(StringComparer.Ordinal).ToList(), [.. connections.Order(StringComparer.Ordinal)], "connections");
     }
 
     /// <summary>
@@ -1354,7 +1354,7 @@ public partial class LegacyMonitorParserTests
         var first = connections[0];
 
         // Assert
-        Assert.AreSequenceEqual(instants.Select(Utc).ToList(), groups.Select(group => group.Key).ToList(), "one minute apart and increasing across the repeated hour");
+        Assert.AreSequenceEqual(instants.Select(Utc).ToList(), [.. groups.Select(group => group.Key)], "one minute apart and increasing across the repeated hour");
         Assert.AreSequenceEqual([48, 52, 52, 52, 52], groups.Select(group => group.Count()).ToList(), "records per snapshot, rates from the second one on");
         Assert.IsTrue(Payloads<ProcessSnapshot>(emitter.Records).All(snapshot => snapshot.Complete && snapshot.Total == 17u && snapshot.Processes!.Count == 17), "seventeen processes of seventeen tasks");
         Assert.AreSequenceEqual([true, true, true, true, false], connections.Select(connection => connection.Complete).ToList(), "the cut snapshot is incomplete");
@@ -1383,8 +1383,8 @@ public partial class LegacyMonitorParserTests
 
         // Assert
         Assert.IsNotEmpty(first.Records, "records");
-        Assert.AreSequenceEqual(first.Records.Select(Describe).ToList(), second.Records.Select(Describe).ToList(), "the same records");
-        Assert.AreSequenceEqual(first.Skips.ToList(), second.Skips.ToList(), "the same skips");
+        Assert.AreSequenceEqual(first.Records.Select(Describe).ToList(), [.. second.Records.Select(Describe)], "the same records");
+        Assert.AreSequenceEqual(first.Skips.ToList(), [.. second.Skips], "the same skips");
     }
 
     /// <summary>
@@ -1424,7 +1424,7 @@ public partial class LegacyMonitorParserTests
         // Assert
         Assert.AreEqual("emitter failed", exception.Message, "the error is passed on");
         Assert.IsGreaterThan(failAt, complete.Records.Count, "the complete parse has more records than the failing call");
-        Assert.AreSequenceEqual(complete.Records.Take(failAt - 1).Select(Describe).ToList(), failing.Records.Select(Describe).ToList(), "a prefix of the complete parse");
+        Assert.AreSequenceEqual(complete.Records.Take(failAt - 1).Select(Describe).ToList(), [.. failing.Records.Select(Describe)], "a prefix of the complete parse");
     }
 
     /// <summary>
@@ -1468,7 +1468,7 @@ public partial class LegacyMonitorParserTests
 
         // Assert
         Assert.IsLessThan(complete.Records.Count, emitter.Records.Count, "fewer records than the complete parse");
-        Assert.AreSequenceEqual(complete.Records.Take(emitter.Records.Count).Select(Describe).ToList(), emitter.Records.Select(Describe).ToList(), "a prefix of the complete parse");
+        Assert.AreSequenceEqual(complete.Records.Take(emitter.Records.Count).Select(Describe).ToList(), [.. emitter.Records.Select(Describe)], "a prefix of the complete parse");
     }
 
     /// <summary>
@@ -1823,7 +1823,7 @@ public partial class LegacyMonitorParserTests
     /// <returns>The records with their metric</returns>
     private static List<(DataRecord Record, MetricPoint Point)> Metrics(IEnumerable<DataRecord> records)
     {
-        return records.Where(record => record.Data is MetricPoint).Select(record => (record, (MetricPoint)record.Data!)).ToList();
+        return [.. records.Where(record => record.Data is MetricPoint).Select(record => (record, (MetricPoint)record.Data!))];
     }
 
     /// <summary>
@@ -1835,7 +1835,7 @@ public partial class LegacyMonitorParserTests
     private static List<TPayload> Payloads<TPayload>(IEnumerable<DataRecord> records)
         where TPayload : class, IPayload
     {
-        return records.Select(record => record.Data).OfType<TPayload>().ToList();
+        return [.. records.Select(record => record.Data).OfType<TPayload>()];
     }
 
     /// <summary>
@@ -1885,9 +1885,7 @@ public partial class LegacyMonitorParserTests
     /// <returns>The counters and their rates</returns>
     private static List<(string Counter, double Value)> Rates(RecordingEmitter emitter, string instant)
     {
-        return Metrics(emitter.Records.Where(record => record.CapturedAt == Utc(instant))).Where(metric => metric.Point.Name == "vmstat_per_second")
-                                                                                          .Select(metric => (metric.Point.Labels!["counter"], metric.Point.Value))
-                                                                                          .ToList();
+        return [.. Metrics(emitter.Records.Where(record => record.CapturedAt == Utc(instant))).Where(metric => metric.Point.Name == "vmstat_per_second").Select(metric => (metric.Point.Labels!["counter"], metric.Point.Value))];
     }
 
     /// <summary>

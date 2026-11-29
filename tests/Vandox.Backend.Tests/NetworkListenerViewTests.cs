@@ -47,13 +47,13 @@ public class NetworkListenerViewTests
         var view = NetworkListenerView.Build(shown, earlier);
 
         // Assert
-        Assert.AreSequenceEqual(["new|tcp|0.0.0.0:8443|41 app|unknown", "new|tcp|0.0.0.0:9000|no owner|unknown", "|tcp|0.0.0.0:22|no owner|unknown", "|tcp|0.0.0.0:80|no owner|unknown"], view.Table.Rows.Select(NetworkSamples.Cells).ToArray(), "new listeners first, then the rest, each in snapshot order");
+        Assert.AreSequenceEqual(["new|tcp|0.0.0.0:8443|41 app|unknown", "new|tcp|0.0.0.0:9000|no owner|unknown", "|tcp|0.0.0.0:22|no owner|unknown", "|tcp|0.0.0.0:80|no owner|unknown"], [.. view.Table.Rows.Select(NetworkSamples.Cells)], "new listeners first, then the rest, each in snapshot order");
         Assert.AreEqual("2 new listeners since 2026-09-30 04:00:00 UTC.", view.Summary, "the summary names the time of the comparison");
         Assert.IsEmpty(view.PanelNotes, "no note");
         Assert.AreEqual(_shown, view.CapturedAt, "the capture time of the shown snapshot");
         Assert.AreEqual("agent", HistorySamples.Text(view.SourceText), "the source of the snapshot");
         Assert.AreEqual(string.Empty, view.Text, "no text instead of the panel");
-        Assert.AreSequenceEqual(["State", "Protocol", "Endpoint", "Owner", "Socket UID"], view.Table.Columns.ToArray(), "the columns");
+        Assert.AreSequenceEqual(["State", "Protocol", "Endpoint", "Owner", "Socket UID"], [.. view.Table.Columns], "the columns");
     }
 
     /// <summary>
@@ -94,7 +94,7 @@ public class NetworkListenerViewTests
         var view = NetworkListenerView.Build(shown, Earlier("all", NetworkSamples.Tcp(22), NetworkSamples.Tcp(80), NetworkSamples.Listener("tcp6", "[::]:8443"), NetworkSamples.Listener("udp", "127.0.0.1:53")));
 
         // Assert
-        Assert.AreSequenceEqual(["|tcp|0.0.0.0:22|41 sshd|0 root", "|tcp6|[::]:8443|42 app|1000", "|udp|127.0.0.1:53|no owner|unknown", "|tcp|0.0.0.0:80|43 nginx|33 www-data (lowest of several)"], view.Table.Rows.Select(NetworkSamples.Cells).ToArray(), "owner and socket UID cells");
+        Assert.AreSequenceEqual(["|tcp|0.0.0.0:22|41 sshd|0 root", "|tcp6|[::]:8443|42 app|1000", "|udp|127.0.0.1:53|no owner|unknown", "|tcp|0.0.0.0:80|43 nginx|33 www-data (lowest of several)"], [.. view.Table.Rows.Select(NetworkSamples.Cells)], "owner and socket UID cells");
     }
 
     /// <summary>
@@ -113,7 +113,7 @@ public class NetworkListenerViewTests
         // Assert
         Assert.AreEqual(NoComparisonText, view.Summary, "the line of E7");
         Assert.IsEmpty(view.PanelNotes, "no further note");
-        Assert.AreSequenceEqual(["|tcp|0.0.0.0:22|no owner|unknown", "|tcp|0.0.0.0:80|no owner|unknown"], view.Table.Rows.Select(NetworkSamples.Cells).ToArray(), "the listeners in snapshot order, none marked");
+        Assert.AreSequenceEqual(["|tcp|0.0.0.0:22|no owner|unknown", "|tcp|0.0.0.0:80|no owner|unknown"], [.. view.Table.Rows.Select(NetworkSamples.Cells)], "the listeners in snapshot order, none marked");
     }
 
     /// <summary>
@@ -138,7 +138,7 @@ public class NetworkListenerViewTests
         var view = NetworkListenerView.Build(shown, earlier);
 
         // Assert
-        Assert.AreSequenceEqual([expected], view.PanelNotes.ToArray(), "the note of E8");
+        Assert.AreSequenceEqual([expected], [.. view.PanelNotes], "the note of E8");
         Assert.AreEqual(string.Empty, view.Summary, "no summary of new listeners");
         Assert.IsTrue(view.Table.Rows.All(row => NetworkSamples.Cells(row).StartsWith('|')), "nothing is marked");
         Assert.HasCount(2, view.Table.Rows, "the listeners are shown");
@@ -186,7 +186,7 @@ public class NetworkListenerViewTests
         var all = NetworkListenerView.Build(whole, Earlier("privileged", NetworkSamples.Tcp(22)));
 
         // Assert
-        Assert.AreSequenceEqual([PrivilegedListText], onlyPrivileged.PanelNotes.ToArray(), "the note of E10");
+        Assert.AreSequenceEqual([PrivilegedListText], [.. onlyPrivileged.PanelNotes], "the note of E10");
         Assert.IsEmpty(all.PanelNotes, "a whole shown list has no such note, whatever the comparison covers");
     }
 
@@ -209,15 +209,15 @@ public class NetworkListenerViewTests
         var both = NetworkListenerView.Build(privilegedShown, Earlier(null, NetworkSamples.Tcp(22)));
 
         // Assert
-        Assert.AreSequenceEqual([NotComparedText], shownNoEarlier.PanelNotes.ToArray(), "shown without inventory and no comparison: E9 alone");
+        Assert.AreSequenceEqual([NotComparedText], [.. shownNoEarlier.PanelNotes], "shown without inventory and no comparison: E9 alone");
         Assert.AreEqual(string.Empty, shownNoEarlier.Summary, "no line of E7 for a shown snapshot without inventory");
-        Assert.AreSequenceEqual([NotComparedText], shownWithEarlier.PanelNotes.ToArray(), "shown without inventory: E9");
+        Assert.AreSequenceEqual([NotComparedText], [.. shownWithEarlier.PanelNotes], "shown without inventory: E9");
         Assert.AreEqual(string.Empty, shownWithEarlier.Summary, "no summary");
-        Assert.AreSequenceEqual([NotComparedText], comparisonWithout.PanelNotes.ToArray(), "comparison without inventory: E9 and not E8");
+        Assert.AreSequenceEqual([NotComparedText], [.. comparisonWithout.PanelNotes], "comparison without inventory: E9 and not E8");
         Assert.AreEqual(string.Empty, comparisonWithout.Summary, "no summary for a comparison without inventory");
-        Assert.AreSequenceEqual([NotComparedText, PrivilegedListText], both.PanelNotes.ToArray(), "the notes in the order E9, E10");
-        Assert.AreSequenceEqual(["|tcp|0.0.0.0:22|no owner|unknown", "|tcp|0.0.0.0:80|no owner|unknown"], shownNoEarlier.Table.Rows.Select(NetworkSamples.Cells).ToArray(), "the listeners are shown, none marked");
-        Assert.AreSequenceEqual(["|tcp|0.0.0.0:22|no owner|unknown", "|tcp|0.0.0.0:80|no owner|unknown"], comparisonWithout.Table.Rows.Select(NetworkSamples.Cells).ToArray(), "the listeners are shown, none marked, with a comparison without inventory");
+        Assert.AreSequenceEqual([NotComparedText, PrivilegedListText], [.. both.PanelNotes], "the notes in the order E9, E10");
+        Assert.AreSequenceEqual(["|tcp|0.0.0.0:22|no owner|unknown", "|tcp|0.0.0.0:80|no owner|unknown"], [.. shownNoEarlier.Table.Rows.Select(NetworkSamples.Cells)], "the listeners are shown, none marked");
+        Assert.AreSequenceEqual(["|tcp|0.0.0.0:22|no owner|unknown", "|tcp|0.0.0.0:80|no owner|unknown"], [.. comparisonWithout.Table.Rows.Select(NetworkSamples.Cells)], "the listeners are shown, none marked, with a comparison without inventory");
     }
 
     /// <summary>

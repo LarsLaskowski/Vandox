@@ -355,7 +355,7 @@ internal static class LogFinder
             return;
         }
 
-        var matched = await index.MatchAsync(state.Pending.Select(line => (line.Position.Id, line.Message)).ToList(), criteria.ScanPhrases!, cancellationToken).ConfigureAwait(false);
+        var matched = await index.MatchAsync([.. state.Pending.Select(line => (line.Position.Id, line.Message))], criteria.ScanPhrases!, cancellationToken).ConfigureAwait(false);
 
         state.Kept.AddRange(state.Pending.Where(line => matched.Contains(line.Position.Id)).Select(line => line.Position).Take(criteria.Limit - state.Kept.Count));
         state.Pending.Clear();
@@ -371,7 +371,7 @@ internal static class LogFinder
     /// <returns>A task that returns the lines in order</returns>
     private static async Task<IReadOnlyList<StoredRecord>> FetchAsync(SqliteConnection connection, List<LogPosition> positions, CancellationToken cancellationToken)
     {
-        var (sql, parameters) = LogFinderQueries.BuildFetch(positions.Select(position => position.Id).ToList());
+        var (sql, parameters) = LogFinderQueries.BuildFetch([.. positions.Select(position => position.Id)]);
 
         return await ReaderQuery.ReadAsync(connection, sql, parameters, RecordQueries.Read, "store: reading logs", cancellationToken).ConfigureAwait(false);
     }

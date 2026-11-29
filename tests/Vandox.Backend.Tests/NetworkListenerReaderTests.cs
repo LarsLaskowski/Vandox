@@ -63,7 +63,7 @@ public class NetworkListenerReaderTests
         var latest = (LatestSnapshotQuery)history.Calls[0].Argument!;
         var comparison = (SnapshotQuery)history.Calls[2].Argument!;
 
-        Assert.AreSequenceEqual([LatestStamp, "Snapshot 2", BeforeStamp, "Snapshot 1"], history.Sequence.ToArray(), "the latest stamp, its record, the comparison stamp, its record");
+        Assert.AreSequenceEqual([LatestStamp, "Snapshot 2", BeforeStamp, "Snapshot 1"], [.. history.Sequence], "the latest stamp, its record, the comparison stamp, its record");
         Assert.AreEqual(RecordKind.ConnectionSnapshot, latest.Kind, "the kind of the latest read");
         Assert.AreEqual("agent", latest.Source, "the source of the latest read");
         Assert.AreEqual(_range.Start, latest.From, "the start of the range");
@@ -105,7 +105,7 @@ public class NetworkListenerReaderTests
         // Assert
         var comparison = (SnapshotQuery)history.Calls[3].Argument!;
 
-        Assert.AreSequenceEqual([BeforeStamp, AfterStamp, "Snapshot 3", BeforeStamp, "Snapshot 1"], history.Sequence.ToArray(), "the two moment stamps, the record, the comparison stamp, its record");
+        Assert.AreSequenceEqual([BeforeStamp, AfterStamp, "Snapshot 3", BeforeStamp, "Snapshot 1"], [.. history.Sequence], "the two moment stamps, the record, the comparison stamp, its record");
         Assert.IsTrue(history.Calls.Take(2).All(call => ((SnapshotQuery)call.Argument!).Source == "agent"), "the moment is read for the source");
         Assert.AreEqual(second.AddDays(-1), comparison.At, "the comparison is a day before the shown snapshot");
         Assert.AreEqual(second, view.CapturedAt, "the snapshot after the moment is the closer one");
@@ -137,7 +137,7 @@ public class NetworkListenerReaderTests
         Assert.AreEqual("No connection snapshot of this source is stored in this range.", inRange.Text, "the text without a moment");
         Assert.AreEqual("No connection snapshot was stored within 10 minutes of this moment.", atMoment.Text, "the text with a moment");
         Assert.AreEqual("No connection snapshot of this source is stored in this range.", gone.Text, "a record removed between stamp and read");
-        Assert.AreSequenceEqual([LatestStamp, BeforeStamp, AfterStamp], empty.Sequence.Take(3).ToArray(), "only stamps were read");
+        Assert.AreSequenceEqual([LatestStamp, BeforeStamp, AfterStamp], [.. empty.Sequence.Take(3)], "only stamps were read");
         Assert.IsEmpty(inRange.Table.Rows, "no rows");
         Assert.IsNull(inRange.CapturedAt, "no capture time");
     }
@@ -171,7 +171,7 @@ public class NetworkListenerReaderTests
         // Assert
         Assert.AreEqual("1 new listener since 2026-09-30 02:00:00 UTC.", used.Summary, "the latest snapshot of the source inside the window is the comparison");
         Assert.AreEqual("No connection snapshot of this source is stored from 24 to 48 hours before, so no listener is marked new.", none.Summary, "an older or a newer snapshot is not used");
-        Assert.AreSequenceEqual([LatestStamp, "Snapshot 9", BeforeStamp], outside.Sequence.ToArray(), "the comparison stamp found nothing, so no comparison record was read");
+        Assert.AreSequenceEqual([LatestStamp, "Snapshot 9", BeforeStamp], [.. outside.Sequence], "the comparison stamp found nothing, so no comparison record was read");
         Assert.IsTrue(none.Table.Rows.All(row => NetworkSamples.Cells(row).StartsWith('|')), "nothing is marked");
     }
 
@@ -193,8 +193,8 @@ public class NetworkListenerReaderTests
         var view = await new NetworkListenerReader(history).ReadAsync("agent", _range, null, TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual([LatestStamp, "Snapshot 2"], history.Sequence.ToArray(), "no comparison stamp or record is read");
-        Assert.AreSequenceEqual([NotComparedText], view.PanelNotes.ToArray(), "the note of E9 alone");
+        Assert.AreSequenceEqual([LatestStamp, "Snapshot 2"], [.. history.Sequence], "no comparison stamp or record is read");
+        Assert.AreSequenceEqual([NotComparedText], [.. view.PanelNotes], "the note of E9 alone");
         Assert.AreEqual(string.Empty, view.Summary, "no line of E7");
         Assert.HasCount(2, view.Table.Rows, "the listeners are shown");
     }
@@ -217,8 +217,8 @@ public class NetworkListenerReaderTests
         var view = await new NetworkListenerReader(history).ReadAsync("agent", _range, null, TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual([LatestStamp, "Snapshot 2", BeforeStamp, "Snapshot 1"], history.Sequence.ToArray(), "the comparison is read");
-        Assert.AreSequenceEqual([NotComparedText], view.PanelNotes.ToArray(), "the note of E9");
+        Assert.AreSequenceEqual([LatestStamp, "Snapshot 2", BeforeStamp, "Snapshot 1"], [.. history.Sequence], "the comparison is read");
+        Assert.AreSequenceEqual([NotComparedText], [.. view.PanelNotes], "the note of E9");
         Assert.AreEqual(string.Empty, view.Summary, "no summary");
     }
 
@@ -264,7 +264,7 @@ public class NetworkListenerReaderTests
 
         // Assert
         Assert.AreEqual("shown", thrown.ParamName, "the parameter");
-        Assert.AreSequenceEqual([LatestStamp, "Snapshot 1"], history.Sequence.ToArray(), "no comparison read");
+        Assert.AreSequenceEqual([LatestStamp, "Snapshot 1"], [.. history.Sequence], "no comparison read");
     }
 
     /// <summary>

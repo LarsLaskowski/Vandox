@@ -862,7 +862,7 @@ public class MarkdownReportWriterTests
         var indexes = order.Select(marker => Array.FindIndex(section, line => line.Contains(marker, StringComparison.Ordinal))).ToArray();
 
         Assert.IsTrue(indexes.All(index => index >= 0), "every finding is listed");
-        Assert.AreSequenceEqual(indexes.Order().ToArray(), indexes, "after an agent start by agent then sequence number, then the findings of the agents by agent");
+        Assert.AreSequenceEqual([.. indexes.Order()], indexes, "after an agent start by agent then sequence number, then the findings of the agents by agent");
     }
 
     /// <summary>
@@ -951,7 +951,7 @@ public class MarkdownReportWriterTests
         var section = await SectionAsync(text, summary, english ? "## New listeners" : "## Neue Listener", english ? "## Outages" : "## Ausfälle");
 
         // Assert
-        Assert.AreSequenceEqual(expected, section.Skip(1).ToArray(), "head with the count of changes, the new listener, then the changed endpoints");
+        Assert.AreSequenceEqual(expected, [.. section.Skip(1)], "head with the count of changes, the new listener, then the changed endpoints");
         Assert.DoesNotContain(line => line.Contains("evil", StringComparison.Ordinal), section, "the command of a changed endpoint is not shown");
     }
 
@@ -986,8 +986,8 @@ public class MarkdownReportWriterTests
         var notComparedSection = await SectionAsync(text, ListenerSummary(notCompared), english ? "## New listeners" : "## Neue Listener", english ? "## Outages" : "## Ausfälle");
 
         // Assert
-        Assert.AreSequenceEqual([head, entry, rest, none], comparedSection.Skip(1).ToArray(), "a change is no new listener: the sentence stays");
-        Assert.AreSequenceEqual([head, entry, rest, amongCompared], notComparedSection.Skip(1).ToArray(), "the compared form when a start was not compared");
+        Assert.AreSequenceEqual([head, entry, rest, none], [.. comparedSection.Skip(1)], "a change is no new listener: the sentence stays");
+        Assert.AreSequenceEqual([head, entry, rest, amongCompared], [.. notComparedSection.Skip(1)], "the compared form when a start was not compared");
     }
 
     /// <summary>
@@ -1506,7 +1506,7 @@ public class MarkdownReportWriterTests
     /// <returns>The lines</returns>
     private static List<string> Lines(string output, string label)
     {
-        return output.Split('\n').Where(line => line.Contains(label, StringComparison.Ordinal)).ToList();
+        return [.. output.Split('\n').Where(line => line.Contains(label, StringComparison.Ordinal))];
     }
 
     /// <summary>

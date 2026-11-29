@@ -74,20 +74,22 @@ internal static class ServiceHistoryQueries
 
         var rows = folder.Finish();
         var count = folder.Dropped ? await CountUnitsAsync(connection, lead, to, cancellationToken).ConfigureAwait(false) : rows.Count;
-        var subStates = await ReadSubStatesAsync(connection, rows.Select(row => row.LastId).ToList(), cancellationToken).ConfigureAwait(false);
+        var subStates = await ReadSubStatesAsync(connection, [.. rows.Select(row => row.LastId)], cancellationToken).ConfigureAwait(false);
 
         return new ServiceAvailabilityResult
                {
-                   Units = rows.Select(row => new ServiceAvailability
-                                              {
-                                                  Unit = row.Row.Unit,
-                                                  ActiveState = row.Row.ActiveState,
-                                                  SubState = subStates.GetValueOrDefault(row.LastId, string.Empty),
-                                                  Available = row.Row.Available,
-                                                  NotAvailable = row.Row.NotAvailable,
-                                                  Unknown = row.Row.Unknown,
-                                                  StateAt = row.Row.StateAt
-                                              }).ToList(),
+                   Units = [
+                               .. rows.Select(row => new ServiceAvailability
+                                                     {
+                                                         Unit = row.Row.Unit,
+                                                         ActiveState = row.Row.ActiveState,
+                                                         SubState = subStates.GetValueOrDefault(row.LastId, string.Empty),
+                                                         Available = row.Row.Available,
+                                                         NotAvailable = row.Row.NotAvailable,
+                                                         Unknown = row.Row.Unknown,
+                                                         StateAt = row.Row.StateAt
+                                                     })
+                           ],
                    UnitCount = count,
                    GapsCompleteUntil = gaps.CompleteUntil,
                    SystemdGaps = named

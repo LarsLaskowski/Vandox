@@ -795,8 +795,8 @@ public partial class SqliteStoreRetentionTests
                                                   TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual(new[] { kept }, hits.Select(hit => hit.Id).ToArray(), "the search finds only the kept line");
-        Assert.AreSequenceEqual(new[] { kept }, page.Lines.Select(line => line.Id).ToArray(), "the logs view shows only the kept line");
+        Assert.AreSequenceEqual([kept], [.. hits.Select(hit => hit.Id)], "the search finds only the kept line");
+        Assert.AreSequenceEqual([kept], [.. page.Lines.Select(line => line.Id)], "the logs view shows only the kept line");
         Assert.IsEmpty(context.Before, "the context of the kept line holds no removed line");
     }
 
@@ -1718,9 +1718,9 @@ public partial class SqliteStoreRetentionTests
         // Assert
         Assert.AreEqual(0L, progress.ScannedId, "nothing is scanned yet");
         Assert.AreEqual(5L, progress.HighestId, "the highest stored record ID");
-        Assert.AreSequenceEqual(kernel, all.Select(record => record.Id).ToList(), "only kernel events, in ID order");
-        Assert.AreSequenceEqual(new[] { kernel[1] }, page.Select(record => record.Id).ToArray(), "a page of one after the first event");
-        Assert.AreSequenceEqual(kernel.Skip(1).ToList(), rest.Select(record => record.Id).ToList(), "the events above the ID");
+        Assert.AreSequenceEqual(kernel, [.. all.Select(record => record.Id)], "only kernel events, in ID order");
+        Assert.AreSequenceEqual([kernel[1]], [.. page.Select(record => record.Id)], "a page of one after the first event");
+        Assert.AreSequenceEqual(kernel.Skip(1).ToList(), [.. rest.Select(record => record.Id)], "the events above the ID");
         Assert.AreEqual(KernelEvent.TypeOomKill, ((KernelEvent)all[0].Record.Data!).Type, "the records carry their payload");
     }
 
@@ -1776,15 +1776,16 @@ public partial class SqliteStoreRetentionTests
                    Data = new ProcessSnapshot
                           {
                               Complete = true,
-                              Programs = Enumerable.Range(0, LoadPrograms)
-                                                   .Select(index => new ProgramAggregate
-                                                                    {
-                                                                        Program = $"program-{index}",
-                                                                        Count = (uint)(1 + (index % 4)),
-                                                                        CpuPercent = (seed + index) % 100,
-                                                                        RssBytes = (ulong)(4096 * (1 + seed + index))
-                                                                    })
-                                                   .ToList()
+                              Programs = [
+                                             .. Enumerable.Range(0, LoadPrograms)
+                                                          .Select(index => new ProgramAggregate
+                                                                           {
+                                                                               Program = $"program-{index}",
+                                                                               Count = (uint)(1 + (index % 4)),
+                                                                               CpuPercent = (seed + index) % 100,
+                                                                               RssBytes = (ulong)(4096 * (1 + seed + index))
+                                                                           })
+                                         ]
                           }
                };
     }
@@ -1795,7 +1796,7 @@ public partial class SqliteStoreRetentionTests
     /// <returns>The counts per kind of the quarters 0 to 3 of an hour</returns>
     private static Dictionary<string, int>[] LoadKindCounts()
     {
-        return Enumerable.Range(0, 4).Select(quarter => LoadOf(quarter).Records.GroupBy(record => record.Kind).ToDictionary(group => group.Key, group => group.Count())).ToArray();
+        return [.. Enumerable.Range(0, 4).Select(quarter => LoadOf(quarter).Records.GroupBy(record => record.Kind).ToDictionary(group => group.Key, group => group.Count()))];
     }
 
     /// <summary>
@@ -1924,7 +1925,7 @@ public partial class SqliteStoreRetentionTests
     /// <returns>The records</returns>
     private static DataRecord[] OldMetrics(string name, int count)
     {
-        return Enumerable.Range(0, count).Select(index => RetentionSamples.Metric(RecordOrigin.Backend, Samples.Base.AddSeconds(index), name, index)).ToArray();
+        return [.. Enumerable.Range(0, count).Select(index => RetentionSamples.Metric(RecordOrigin.Backend, Samples.Base.AddSeconds(index), name, index))];
     }
 
     /// <summary>
@@ -1947,7 +1948,7 @@ public partial class SqliteStoreRetentionTests
     /// <returns>The records</returns>
     private static DataRecord[] LinesFrom(DateTimeOffset start, int count, string message)
     {
-        return Enumerable.Range(0, count).Select(index => RetentionSamples.Line(RecordOrigin.Backend, start.AddMilliseconds(index * 10), $"{message} {index}")).ToArray();
+        return [.. Enumerable.Range(0, count).Select(index => RetentionSamples.Line(RecordOrigin.Backend, start.AddMilliseconds(index * 10), $"{message} {index}"))];
     }
 
     /// <summary>
@@ -1958,7 +1959,7 @@ public partial class SqliteStoreRetentionTests
     /// <returns>The records</returns>
     private static DataRecord[] ImportedLines(DateTimeOffset start, int count)
     {
-        return Enumerable.Range(0, count).Select(index => RetentionSamples.Line(RecordOrigin.Import, start.AddMilliseconds(index * 10), $"imported line {index}")).ToArray();
+        return [.. Enumerable.Range(0, count).Select(index => RetentionSamples.Line(RecordOrigin.Import, start.AddMilliseconds(index * 10), $"imported line {index}"))];
     }
 
     /// <summary>
@@ -2000,11 +2001,12 @@ public partial class SqliteStoreRetentionTests
     /// <returns>The name of each constant with one statement</returns>
     private static List<(string Name, string Sql)> StatementsOf(Type type)
     {
-        return type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-                   .Where(field => field.FieldType == typeof(string))
-                   .SelectMany(field => ((string)field.GetValue(null)!).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(sql => (field.Name, sql)))
-                   .Where(entry => StatementStart().IsMatch(entry.sql))
-                   .ToList();
+        return [
+                   .. type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                          .Where(field => field.FieldType == typeof(string))
+                          .SelectMany(field => ((string)field.GetValue(null)!).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(sql => (field.Name, sql)))
+                          .Where(entry => StatementStart().IsMatch(entry.sql))
+               ];
     }
 
     /// <summary>

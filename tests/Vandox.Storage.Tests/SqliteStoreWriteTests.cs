@@ -386,7 +386,7 @@ public class SqliteStoreWriteTests
 
             case "too many records":
                 {
-                    batch.Records = Enumerable.Repeat(batch.Records[0], StorageLimits.MaxBatchRecords + 1).ToList();
+                    batch.Records = [.. Enumerable.Repeat(batch.Records[0], StorageLimits.MaxBatchRecords + 1)];
                 }
                 break;
 

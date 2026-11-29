@@ -164,7 +164,7 @@ internal sealed class IncidentPageHarness : IAsyncDisposable
     /// <returns>The buttons</returns>
     internal IReadOnlyList<RenderedElement> Buttons(string text)
     {
-        return Elements().Where(element => element.Tag == "button" && element.Text.Trim() == text).ToArray();
+        return [.. Elements().Where(element => element.Tag == "button" && element.Text.Trim() == text)];
     }
 
     /// <summary>
@@ -174,7 +174,7 @@ internal sealed class IncidentPageHarness : IAsyncDisposable
     /// <returns>The links</returns>
     internal IReadOnlyList<RenderedElement> Links(string href)
     {
-        return Elements().Where(element => element.Tag == "a" && element.Attributes.GetValueOrDefault("href") == href).ToArray();
+        return [.. Elements().Where(element => element.Tag == "a" && element.Attributes.GetValueOrDefault("href") == href)];
     }
 
     /// <summary>

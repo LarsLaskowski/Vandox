@@ -143,7 +143,7 @@ internal sealed class LogPageHarness : IAsyncDisposable
     /// <returns>The buttons in document order</returns>
     internal IReadOnlyList<RenderedElement> Buttons(string text)
     {
-        return Renderer.Elements(RootId).Where(element => element.Tag == "button" && element.Text.Trim() == text).ToArray();
+        return [.. Renderer.Elements(RootId).Where(element => element.Tag == "button" && element.Text.Trim() == text)];
     }
 
     /// <summary>
@@ -173,7 +173,7 @@ internal sealed class LogPageHarness : IAsyncDisposable
     /// <returns>The links in document order</returns>
     internal IReadOnlyList<RenderedElement> Links(string text)
     {
-        return Renderer.Elements(RootId).Where(element => element.Tag == "a" && element.Text.Trim() == text).ToArray();
+        return [.. Renderer.Elements(RootId).Where(element => element.Tag == "a" && element.Text.Trim() == text)];
     }
 
     /// <summary>

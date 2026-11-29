@@ -50,7 +50,7 @@ internal static class FtsQuery
             Require(HasLetterOrDigit(term), "every search term needs a letter or a digit");
         }
 
-        return terms.Select(term => $"\"{term.Replace("\"", "\"\"", StringComparison.Ordinal)}\"").ToList();
+        return [.. terms.Select(term => $"\"{term.Replace("\"", "\"\"", StringComparison.Ordinal)}\"")];
     }
 
     /// <summary>

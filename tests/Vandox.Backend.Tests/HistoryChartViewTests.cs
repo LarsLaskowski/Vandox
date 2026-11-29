@@ -589,8 +589,8 @@ public class HistoryChartViewTests
         Assert.AreEqual(moment, marked.Moment, "the moment inside the range");
         Assert.IsNull(outside.Moment, "no moment outside the range");
         Assert.AreSame(stacked.Lines, marked.Lines, "the lines are kept");
-        Assert.AreSequenceEqual(["Memory (PSS), MiB"], marked.Axes.ToArray(), "the axes are kept");
-        Assert.AreSequenceEqual(["a note"], marked.Notes.ToArray(), "the notes are kept");
+        Assert.AreSequenceEqual(["Memory (PSS), MiB"], [.. marked.Axes], "the axes are kept");
+        Assert.AreSequenceEqual(["a note"], [.. marked.Notes], "the notes are kept");
         Assert.AreEqual("a step note", marked.StepNote, "the step note is kept");
     }
 

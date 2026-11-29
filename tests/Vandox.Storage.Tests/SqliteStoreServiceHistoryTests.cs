@@ -75,7 +75,7 @@ public class SqliteStoreServiceHistoryTests
         var result = await store.ServiceAvailabilityAsync(Query(0, 60), TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual(Enumerable.Range(0, 256).Select(index => $"unit{index:D3}").ToList(), result.Units.Select(unit => unit.Unit).Order(StringComparer.Ordinal).ToList(), "the 256 smallest names");
+        Assert.AreSequenceEqual(Enumerable.Range(0, 256).Select(index => $"unit{index:D3}").ToList(), [.. result.Units.Select(unit => unit.Unit).Order(StringComparer.Ordinal)], "the 256 smallest names");
         Assert.AreEqual(300, result.UnitCount, "all distinct units of the window are counted");
         Assert.IsTrue(result.Units.All(unit => unit.Available > TimeSpan.Zero), "every evaluated unit has its time");
     }

@@ -34,12 +34,12 @@ public class ChartDataTests
         var columns = data.ToColumns();
 
         // Assert
-        Assert.AreSequenceEqual(times, data.Times.ToArray(), "times are kept");
-        Assert.AreSequenceEqual(new[] { first, second }, data.Series.ToArray(), "series are kept");
+        Assert.AreSequenceEqual(times, [.. data.Times], "times are kept");
+        Assert.AreSequenceEqual([first, second], [.. data.Series], "series are kept");
         Assert.HasCount(3, columns, "one column for the times and one per series");
-        Assert.AreSequenceEqual(new double?[] { 1791763200.0, 1791763200.5, 1791763260.0 }, columns[0], "times as Unix seconds");
-        Assert.AreSequenceEqual(new double?[] { 1.5, null, 3.0 }, columns[1], "first series keeps its gap");
-        Assert.AreSequenceEqual(new double?[] { null, 20.0, 30.0 }, columns[2], "second series keeps its gap");
+        Assert.AreSequenceEqual([1791763200.0, 1791763200.5, 1791763260.0], columns[0], "times as Unix seconds");
+        Assert.AreSequenceEqual([1.5, null, 3.0], columns[1], "first series keeps its gap");
+        Assert.AreSequenceEqual([null, 20.0, 30.0], columns[2], "second series keeps its gap");
     }
 
     /// <summary>

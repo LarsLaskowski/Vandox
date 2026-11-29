@@ -56,7 +56,7 @@ public class ProcessesMomentReaderTests
         Assert.AreEqual(_at.AddMinutes(3), moment.Process?.CapturedAt, "the snapshot of the source, not the closer one of the other");
         Assert.AreEqual("agent", HistorySamples.Text(moment.Process?.Source ?? []), "the source of the snapshot shown");
         Assert.IsNull(moment.Connection, "no connection snapshot is part of this view");
-        Assert.AreSequenceEqual(["Stamp process_snapshot AtOrBefore", "Stamp process_snapshot After", "Snapshot 2"], inner.Sequence.ToArray(), "two stamp reads and one snapshot read of the process kind");
+        Assert.AreSequenceEqual(["Stamp process_snapshot AtOrBefore", "Stamp process_snapshot After", "Snapshot 2"], [.. inner.Sequence], "two stamp reads and one snapshot read of the process kind");
         Assert.HasCount(2, queries, "two stamp queries");
         Assert.IsTrue(queries.All(query => query.Source == "agent" && query.Kind == Process && query.At == _at && query.Window == TimeSpan.FromMinutes(10)), "each query asks for the source within ten minutes of the moment");
         Assert.AreEqual(SnapshotSide.AtOrBefore, queries[0].Side, "the side at or before");
@@ -133,9 +133,9 @@ public class ProcessesMomentReaderTests
         // Assert
         Assert.AreEqual("2026-10-01 10:10:00 UTC to 2026-10-01 10:40:00 UTC (agent)", reversed.Heading, "the earlier point comes first in the heading");
         Assert.AreEqual(ordered.Heading, reversed.Heading, "the same heading for the same points");
-        Assert.AreSequenceEqual(["a", "100.0 MiB", "150.0 MiB", "+50.0 MiB"], Cells(reversed.Table.Rows[0]).Take(4).ToArray(), "the earlier snapshot is the base");
+        Assert.AreSequenceEqual(["a", "100.0 MiB", "150.0 MiB", "+50.0 MiB"], [.. Cells(reversed.Table.Rows[0]).Take(4)], "the earlier snapshot is the base");
         Assert.AreSequenceEqual(Cells(ordered.Table.Rows[0]), Cells(reversed.Table.Rows[0]), "the same row for the same points");
-        Assert.AreSequenceEqual(["Stamp process_snapshot AtOrBefore", "Stamp process_snapshot After", "Snapshot 1", "Stamp process_snapshot AtOrBefore", "Stamp process_snapshot After", "Snapshot 2"], backward.Sequence.ToArray(), "the earlier snapshot is read first, six reads in all");
+        Assert.AreSequenceEqual(["Stamp process_snapshot AtOrBefore", "Stamp process_snapshot After", "Snapshot 1", "Stamp process_snapshot AtOrBefore", "Stamp process_snapshot After", "Snapshot 2"], [.. backward.Sequence], "the earlier snapshot is read first, six reads in all");
         Assert.IsTrue(backward.Calls.Where(call => call.Argument is SnapshotQuery).All(call => ((SnapshotQuery)call.Argument!).Source == "agent"), "every stamp query names the source");
     }
 
@@ -166,7 +166,7 @@ public class ProcessesMomentReaderTests
         // Assert
         Assert.Contains("(PSS)", view.Table.Columns[1], "the memory of the snapshots is PSS");
         Assert.AreEqual("One of the two snapshots does not list every program, so no program is marked new or gone.", view.Note, "the later snapshot is not complete");
-        Assert.AreSequenceEqual(["a", "40.0 MiB", "60.0 MiB", "+20.0 MiB"], Cells(view.Table.Rows[0]).Take(4).ToArray(), "the PSS figures of the program in both");
+        Assert.AreSequenceEqual(["a", "40.0 MiB", "60.0 MiB", "+20.0 MiB"], [.. Cells(view.Table.Rows[0]).Take(4)], "the PSS figures of the program in both");
         Assert.IsTrue(view.Table.Rows.All(row => Cell(row, 6).Length == 0), "no program is marked");
         Assert.HasCount(3, view.Table.Rows, "the union of the programs");
     }

@@ -134,7 +134,7 @@ internal sealed class BackendFixture : IDisposable
     /// <returns>A task that returns the exit code</returns>
     internal Task<int> RunAsync(string[] arguments, ServeHooks? hooks, CancellationToken cancellationToken, params KeyValuePair<string, string>[] environment)
     {
-        var variables = environment.Length == 0 ? new[] { new KeyValuePair<string, string>(HashVariable, HashText) } : environment;
+        var variables = environment.Length == 0 ? [new KeyValuePair<string, string>(HashVariable, HashText)] : environment;
         var run = RunLinkedAsync(["-config", ConfigPath, .. arguments], variables, hooks ?? new ServeHooks(), cancellationToken);
 
         _runs.Enqueue(run);
@@ -272,7 +272,7 @@ internal sealed class BackendFixture : IDisposable
 
         try
         {
-            Task.WaitAll(_runs.ToArray(), TimeSpan.FromSeconds(30));
+            Task.WaitAll([.. _runs], TimeSpan.FromSeconds(30));
         }
         catch (AggregateException)
         {

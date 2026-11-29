@@ -126,7 +126,7 @@ public partial class LoginServiceTests
 
         // Assert
         Assert.IsTrue(outcomes.All(outcome => outcome == LoginOutcome.WrongPassword), "every attempt is a wrong password");
-        Assert.AreSequenceEqual([false, false, false, false, true], lockedAfter.ToArray(), "locked after each attempt");
+        Assert.AreSequenceEqual([false, false, false, false, true], [.. lockedAfter], "locked after each attempt");
         Assert.AreEqual(3, fixture.Verifier.Calls, "the overlong and the missing password are not checked");
         Assert.AreEqual(5, fixture.Logger.Messages.Count(message => message.StartsWith("login failed ", StringComparison.Ordinal)), "five failures are logged");
     }

@@ -251,10 +251,11 @@ internal static class TimelineSamples
     /// <returns>The descriptions, for example <c>4-9 open sequence_missing</c></returns>
     internal static List<string> SequenceGaps(IEnumerable<AgentGap> gaps)
     {
-        return gaps.Where(gap => gap.Kind == GapKind.Sequence)
-                   .OrderBy(gap => gap.FirstSeq)
-                   .Select(gap => $"{gap.FirstSeq}-{gap.LastSeq} {gap.State} {gap.Cause}")
-                   .ToList();
+        return [
+                   .. gaps.Where(gap => gap.Kind == GapKind.Sequence)
+                          .OrderBy(gap => gap.FirstSeq)
+                          .Select(gap => $"{gap.FirstSeq}-{gap.LastSeq} {gap.State} {gap.Cause}")
+               ];
     }
 
     /// <summary>
@@ -264,7 +265,7 @@ internal static class TimelineSamples
     /// <returns>The time gaps</returns>
     internal static List<AgentGap> TimeGaps(IEnumerable<AgentGap> gaps)
     {
-        return gaps.Where(gap => gap.Kind == GapKind.Time).OrderBy(gap => gap.From).ToList();
+        return [.. gaps.Where(gap => gap.Kind == GapKind.Time).OrderBy(gap => gap.From)];
     }
 
     /// <summary>

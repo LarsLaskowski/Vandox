@@ -118,12 +118,12 @@ public class ConnectionSnapshotTests
         var atLimit = new ConnectionSnapshot
                       {
                           ListenerCheck = "all",
-                          NewListeners = Enumerable.Repeat(listener, ModelLimits.MaxItems).ToList()
+                          NewListeners = [.. Enumerable.Repeat(listener, ModelLimits.MaxItems)]
                       };
         var tooMany = new ConnectionSnapshot
                       {
                           ListenerCheck = "all",
-                          NewListeners = Enumerable.Repeat(listener, ModelLimits.MaxItems + 1).ToList()
+                          NewListeners = [.. Enumerable.Repeat(listener, ModelLimits.MaxItems + 1)]
                       };
 
         // Act

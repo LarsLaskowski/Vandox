@@ -550,13 +550,13 @@ public class OverviewViewTests
                           new LatestSeries
                           {
                               Series = new SeriesKey("system", "filesystem_available_bytes"),
-                              Values = mounts.Select(mount => Value(Now.AddSeconds(-30), GiB, mount)).ToList(),
+                              Values = [.. mounts.Select(mount => Value(Now.AddSeconds(-30), GiB, mount))],
                               LabelSets = 20
                           },
                           new LatestSeries
                           {
                               Series = new SeriesKey("system", "filesystem_size_bytes"),
-                              Values = mounts.Select(mount => Value(Now.AddSeconds(-30), 4 * GiB, mount)).ToList(),
+                              Values = [.. mounts.Select(mount => Value(Now.AddSeconds(-30), 4 * GiB, mount))],
                               LabelSets = 20
                           }
                       ];
@@ -753,7 +753,7 @@ public class OverviewViewTests
         // Arrange
         var data = Fresh(Now.AddSeconds(-30), Now.AddSeconds(-10));
 
-        data.Values = OverviewView.Series.Select(series => Series(series.Source, series.Name)).ToList();
+        data.Values = [.. OverviewView.Series.Select(series => Series(series.Source, series.Name))];
 
         // Act
         var model = OverviewView.Build(data, Now);

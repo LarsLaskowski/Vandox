@@ -134,7 +134,7 @@ internal static class SeriesLineReader
         var first = SeriesTime.FloorDiv(range.From.UtcTicks - SeriesTime.EpochTicks, step.Ticks);
         var count = SeriesTime.Overlapping(range.From.UtcTicks - SeriesTime.EpochTicks, range.End.UtcTicks - SeriesTime.EpochTicks, step.Ticks);
 
-        return Enumerable.Range(0, (int)count).Select(index => ((first + index) * step.Ticks) + SeriesTime.EpochTicks).ToList();
+        return [.. Enumerable.Range(0, (int)count).Select(index => ((first + index) * step.Ticks) + SeriesTime.EpochTicks)];
     }
 
     /// <summary>

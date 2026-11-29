@@ -88,7 +88,7 @@ public class IncidentPageTests
         AssertLabelled(html, "Snapshots", "9", "the snapshots of the connection peak");
         Assert.Contains("37", html, "the number of timeline entries that were not kept");
         Assert.IsTrue(order.All(index => index >= 0), "every timeline entry is shown");
-        Assert.AreSequenceEqual(order.Order().ToArray(), order, "the timeline is in stored order");
+        Assert.AreSequenceEqual([.. order.Order()], order, "the timeline is in stored order");
         Assert.Contains(Enc(IncidentsView.Growth(768UL * Mib)), html, "the growth of the program that grew most");
         Assert.Contains("apache2", html, "the largest consumer");
         Assert.Contains(IncidentsView.Mib(400UL * Mib), html, "its resident memory");
@@ -139,7 +139,7 @@ public class IncidentPageTests
         Assert.IsTrue(HasMarkedRow(elements, "mark-boot", "row-boot"), "the boot row is marked as a boot");
         Assert.IsTrue(HasMarkedRow(elements, "mark-backup", "row-first"), "the row of the backup first seen is marked as a backup");
         Assert.IsTrue(HasMarkedRow(elements, "mark-backup", "row-last"), "the row of the backup last seen is marked as a backup");
-        Assert.AreSequenceEqual(_markClasses, marked.SelectMany(element => element.Classes).Where(name => name.StartsWith("mark-", StringComparison.Ordinal)).Distinct().Order().ToArray(), "the three mark classes of the fixed map and no other");
+        Assert.AreSequenceEqual(_markClasses, [.. marked.SelectMany(element => element.Classes).Where(name => name.StartsWith("mark-", StringComparison.Ordinal)).Distinct().Order()], "the three mark classes of the fixed map and no other");
 
         foreach (var token in _unmarkedRows)
         {
@@ -325,7 +325,7 @@ public class IncidentPageTests
         Assert.HasCount(2, lines, "the memory and swap chart and the connections chart");
         Assert.AreEqual(IncidentsView.MemorySwapChartTitle, lines[0].Arguments[1], "the fixed title of the memory and swap chart");
         Assert.AreEqual(IncidentsView.ConnectionsChartTitle, lines[1].Arguments[1], "the fixed title of the connections chart");
-        Assert.AreSequenceEqual(new[] { IncidentsView.MemoryChartTitle, IncidentsView.MemorySwapChartTitle, IncidentsView.ConnectionsChartTitle }.Order().ToArray(), hosts.Select(element => element.Attributes["aria-label"]).Order().ToArray(), "three chart hosts labelled with the fixed titles");
+        Assert.AreSequenceEqual([.. new[] { IncidentsView.MemoryChartTitle, IncidentsView.MemorySwapChartTitle, IncidentsView.ConnectionsChartTitle }.Order()], [.. hosts.Select(element => element.Attributes["aria-label"]).Order()], "three chart hosts labelled with the fixed titles");
     }
 
     /// <summary>
@@ -388,7 +388,7 @@ public class IncidentPageTests
 
         // Assert
         Assert.HasCount(3, mergedForms, "the own note without a stored text and the two moved notes");
-        Assert.AreSequenceEqual(_writtenForNumbers, mergedForms.Select(form => Hidden(form, "written_for")).Order().ToArray(), "one form for each number the notes were written for");
+        Assert.AreSequenceEqual(_writtenForNumbers, [.. mergedForms.Select(form => Hidden(form, "written_for")).Order()], "one form for each number the notes were written for");
         Assert.HasCount(1, ownForms, "only the own note");
         Assert.AreEqual("7", Hidden(ownForms[0], "written_for"), "the own note is written for the incident");
         Assert.AreEqual("own text", TextOf(ownForms[0]), "the stored text of the own note");
@@ -533,7 +533,7 @@ public class IncidentPageTests
     /// <returns>The forms</returns>
     private static RenderedElement[] NoteForms(IncidentPageHarness harness)
     {
-        return harness.Elements().Where(element => element.Tag == "form" && element.Attributes.GetValueOrDefault("action") == IncidentsView.NoteAction(7)).ToArray();
+        return [.. harness.Elements().Where(element => element.Tag == "form" && element.Attributes.GetValueOrDefault("action") == IncidentsView.NoteAction(7))];
     }
 
     /// <summary>

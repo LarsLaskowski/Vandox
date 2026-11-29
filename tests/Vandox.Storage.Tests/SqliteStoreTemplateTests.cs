@@ -224,7 +224,12 @@ public class SqliteStoreTemplateTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Lines("syslog", "sshd", "tick event", 3, 4).Concat(Lines("syslog", "sshd", "tick event", 0, 1)).Concat(Lines("syslog", "sshd", "tick event", 1, 2)).ToArray());
+        await WriteAsync(store,
+                         [
+                             .. Lines("syslog", "sshd", "tick event", 3, 4),
+                             .. Lines("syslog", "sshd", "tick event", 0, 1),
+                             .. Lines("syslog", "sshd", "tick event", 1, 2),
+                         ]);
 
         var template = await store.FindTemplateAsync("syslog", "sshd", "tick event", TestContext.CancellationToken);
 
@@ -339,7 +344,13 @@ public class SqliteStoreTemplateTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Lines("syslog", "sshd", "alpha event", 0, 24, 2).Concat(Lines("syslog", "sshd", "beta event", 0, 24, 2)).Concat(Lines("syslog", "sshd", "alpha event", 24, 6)).Concat(Lines("syslog", "sshd", "beta event", 24, 7)).ToArray());
+        await WriteAsync(store,
+                         [
+                             .. Lines("syslog", "sshd", "alpha event", 0, 24, 2),
+                             .. Lines("syslog", "sshd", "beta event", 0, 24, 2),
+                             .. Lines("syslog", "sshd", "alpha event", 24, 6),
+                             .. Lines("syslog", "sshd", "beta event", 24, 7),
+                         ]);
 
         // Act
         var spikes = await store.TemplateSpikesAsync(SpikeQuery(string.Empty, Hour(24), Hour(25), 24, 24, 3, 1, 100), TestContext.CancellationToken);
@@ -365,7 +376,13 @@ public class SqliteStoreTemplateTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Lines("syslog", "sshd", "tango event", 12, 12, 2).Concat(Lines("syslog", "sshd", "uniform event", 12, 12, 2)).Concat(Lines("syslog", "sshd", "tango event", 24, 4)).Concat(Lines("syslog", "sshd", "uniform event", 24, 7)).ToArray());
+        await WriteAsync(store,
+                         [
+                             .. Lines("syslog", "sshd", "tango event", 12, 12, 2),
+                             .. Lines("syslog", "sshd", "uniform event", 12, 12, 2),
+                             .. Lines("syslog", "sshd", "tango event", 24, 4),
+                             .. Lines("syslog", "sshd", "uniform event", 24, 7),
+                         ]);
 
         // Act
         var spikes = await store.TemplateSpikesAsync(SpikeQuery(string.Empty, Hour(24), Hour(25), 24, 12, 3, 1, 100), TestContext.CancellationToken);
@@ -385,7 +402,7 @@ public class SqliteStoreTemplateTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Lines("syslog", "sshd", "tango event", 12, 12, 2).Concat(Lines("syslog", "sshd", "tango event", 24, 50)).ToArray());
+        await WriteAsync(store, [.. Lines("syslog", "sshd", "tango event", 12, 12, 2), .. Lines("syslog", "sshd", "tango event", 24, 50)]);
 
         // Act
         var tooFew = await store.TemplateSpikesAsync(SpikeQuery(string.Empty, Hour(24), Hour(25), 24, 13, 3, 1, 100), TestContext.CancellationToken);
@@ -407,7 +424,7 @@ public class SqliteStoreTemplateTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Lines("syslog", "sshd", "tango event", 0, 24, 1).Concat(Lines("syslog", "sshd", "tango event", 24, 9)).ToArray());
+        await WriteAsync(store, [.. Lines("syslog", "sshd", "tango event", 0, 24, 1), .. Lines("syslog", "sshd", "tango event", 24, 9)]);
 
         // Act
         var belowMinimum = await store.TemplateSpikesAsync(SpikeQuery(string.Empty, Hour(24), Hour(25), 24, 24, 3, 10, 100), TestContext.CancellationToken);
@@ -430,11 +447,13 @@ public class SqliteStoreTemplateTests
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
         await WriteAsync(store,
-                         Lines("syslog", "sshd", "heartbeat event", 0, 10, 1).Concat(Lines("syslog", "sshd", "edge event", 5, 100))
-                                                                             .Concat(Lines("syslog", "sshd", "edge event", 6, 4))
-                                                                             .Concat(Lines("syslog", "sshd", "edge event", 8, 2))
-                                                                             .Concat(Lines("syslog", "sshd", "edge event", 10, 5))
-                                                                             .ToArray());
+                         [
+                             .. Lines("syslog", "sshd", "heartbeat event", 0, 10, 1),
+                             .. Lines("syslog", "sshd", "edge event", 5, 100),
+                             .. Lines("syslog", "sshd", "edge event", 6, 4),
+                             .. Lines("syslog", "sshd", "edge event", 8, 2),
+                             .. Lines("syslog", "sshd", "edge event", 10, 5),
+                         ]);
 
         // Act
         var spikes = await store.TemplateSpikesAsync(SpikeQuery(string.Empty, Hour(9), Hour(11), 4, 4, 3, 4, 100), TestContext.CancellationToken);
@@ -454,7 +473,7 @@ public class SqliteStoreTemplateTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Lines("syslog", "sshd", "omega event", 0, 24, 1).Concat(Lines("syslog", "sshd", "november event", 24, 10)).ToArray());
+        await WriteAsync(store, [.. Lines("syslog", "sshd", "omega event", 0, 24, 1), .. Lines("syslog", "sshd", "november event", 24, 10)]);
 
         // Act
         var spikes = await store.TemplateSpikesAsync(SpikeQuery(string.Empty, Hour(24), Hour(25), 24, 24, 3, 10, 100), TestContext.CancellationToken);
@@ -474,8 +493,13 @@ public class SqliteStoreTemplateTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Lines("syslog", "sshd", "base event", 0, 24, 1).Concat(Lines("syslog", "sshd", "papa event", 24, 5)).Concat(Lines("syslog", "sshd", "papa event", 25, 9)).ToArray());
-        await WriteAsync(store, Lines("syslog", "sshd", "quebec event", 24, 8).Concat(Lines("syslog", "sshd", "quebec event", 25, 6)).ToArray());
+        await WriteAsync(store,
+                         [
+                             .. Lines("syslog", "sshd", "base event", 0, 24, 1),
+                             .. Lines("syslog", "sshd", "papa event", 24, 5),
+                             .. Lines("syslog", "sshd", "papa event", 25, 9),
+                         ]);
+        await WriteAsync(store, [.. Lines("syslog", "sshd", "quebec event", 24, 8), .. Lines("syslog", "sshd", "quebec event", 25, 6)]);
         await WriteAsync(store, Lines("syslog", "sshd", "romeo event", 24, 5));
 
         // Act
@@ -531,11 +555,13 @@ public class SqliteStoreTemplateTests
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
         await WriteAsync(store,
-                         Lines("syslog", "sshd", "filler one", 14, 10, 1).Concat(Lines("journal", "sshd", "filler two", 4, 20, 1))
-                                                                         .Concat(Lines("syslog", "sshd", "first syslog", 24, 5))
-                                                                         .Concat(Lines("syslog", "sshd", "second syslog", 24, 6))
-                                                                         .Concat(Lines("journal", "sshd", "third journal", 24, 7))
-                                                                         .ToArray());
+                         [
+                             .. Lines("syslog", "sshd", "filler one", 14, 10, 1),
+                             .. Lines("journal", "sshd", "filler two", 4, 20, 1),
+                             .. Lines("syslog", "sshd", "first syslog", 24, 5),
+                             .. Lines("syslog", "sshd", "second syslog", 24, 6),
+                             .. Lines("journal", "sshd", "third journal", 24, 7),
+                         ]);
 
         // Act
         var spikes = await store.TemplateSpikesAsync(SpikeQuery(string.Empty, Hour(24), Hour(25), 24, 1, 3, 1, 100), TestContext.CancellationToken);
@@ -677,7 +703,7 @@ public class SqliteStoreTemplateTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Lines("syslog", "sshd", "alpha event", 0, 24, 2).Concat(Lines("syslog", "sshd", "alpha event", 24, 50)).ToArray());
+        await WriteAsync(store, [.. Lines("syslog", "sshd", "alpha event", 0, 24, 2), .. Lines("syslog", "sshd", "alpha event", 24, 50)]);
 
         // Act
         var spikes = await store.TemplateSpikesAsync(SpikeQuery(string.Empty, Hour(24), Hour(24 + rangeHours), baselineHours, minBaselineHours, factor, 1, 100), TestContext.CancellationToken);
@@ -937,7 +963,7 @@ public class SqliteStoreTemplateTests
     /// <returns>The records</returns>
     private static DataRecord[] Lines(string source, string program, string message, int hour, int count)
     {
-        return Enumerable.Range(0, count).Select(index => Samples.LogAt(RecordOrigin.Backend, 0, source, program, Hour(hour).AddSeconds(index), message)).ToArray();
+        return [.. Enumerable.Range(0, count).Select(index => Samples.LogAt(RecordOrigin.Backend, 0, source, program, Hour(hour).AddSeconds(index), message))];
     }
 
     /// <summary>
@@ -952,7 +978,7 @@ public class SqliteStoreTemplateTests
     /// <returns>The records</returns>
     private static DataRecord[] Lines(string source, string program, string message, int firstHour, int hours, int perHour)
     {
-        return Enumerable.Range(firstHour, hours).SelectMany(hour => Lines(source, program, message, hour, perHour)).ToArray();
+        return [.. Enumerable.Range(firstHour, hours).SelectMany(hour => Lines(source, program, message, hour, perHour))];
     }
 
     /// <summary>

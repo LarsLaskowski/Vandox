@@ -315,7 +315,7 @@ public sealed partial class LogsPage : ComponentBase, IDisposable
     /// <param name="after">The position the page started after</param>
     private void Apply(LogPage page, LogPosition? after)
     {
-        _lines = page.Lines.Select(LogLineView.From).ToList();
+        _lines = [.. page.Lines.Select(LogLineView.From)];
         _position = after;
         _searching = false;
         _empty = page.Lines.Count == 0 && page.Next is null;
@@ -418,8 +418,8 @@ public sealed partial class LogsPage : ComponentBase, IDisposable
 
                                     token.ThrowIfCancellationRequested();
 
-                                    _contextBefore = context.Before.Select(LogLineView.From).ToList();
-                                    _contextAfter = context.After.Select(LogLineView.From).ToList();
+                                    _contextBefore = [.. context.Before.Select(LogLineView.From)];
+                                    _contextAfter = [.. context.After.Select(LogLineView.From)];
                                     _contextId = id;
                                 });
     }

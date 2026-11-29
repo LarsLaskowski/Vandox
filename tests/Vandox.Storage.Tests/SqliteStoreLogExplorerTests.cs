@@ -62,7 +62,7 @@ public class SqliteStoreLogExplorerTests
                         Line("syslog", "sshd", _start.AddHours(5), "disk error out of window", 3)
                     };
 
-        await WriteAsync(store, lines.Reverse().ToArray());
+        await WriteAsync(store, [.. lines.Reverse()]);
 
         var window = Filter(filter => filter.To = _start.AddHours(2));
 
@@ -156,7 +156,7 @@ public class SqliteStoreLogExplorerTests
 
         var times = new[] { 0, 0, 0, 1, 1, 2, 2 };
 
-        await WriteAsync(store, times.Select((second, index) => Line("syslog", "sshd", Sec(second), $"alpha {index}", null)).ToArray());
+        await WriteAsync(store, [.. times.Select((second, index) => Line("syslog", "sshd", Sec(second), $"alpha {index}", null))]);
 
         // Act
         var pages = await PagesAsync(store, Change(Filter(), filter => (filter.Text, filter.Limit) = (text, 2)), null);
@@ -165,7 +165,7 @@ public class SqliteStoreLogExplorerTests
         var messages = pages.SelectMany(Messages).ToArray();
 
         Assert.AreSequenceEqual(["alpha 0", "alpha 1", "alpha 2", "alpha 3", "alpha 4", "alpha 5", "alpha 6"], messages, "every line once, in order");
-        Assert.AreSequenceEqual([2, 2, 2, 1], pages.Select(page => page.Lines.Count).ToArray(), "pages of two lines");
+        Assert.AreSequenceEqual([2, 2, 2, 1], [.. pages.Select(page => page.Lines.Count)], "pages of two lines");
 
         foreach (var page in pages.Take(3))
         {
@@ -235,7 +235,7 @@ public class SqliteStoreLogExplorerTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Enumerable.Range(0, 240).Select(Common).ToArray());
+        await WriteAsync(store, [.. Enumerable.Range(0, 240).Select(Common)]);
 
         var filter = Change(Filter(), change => (change.Text, change.Source, change.Program, change.MaxPriority, change.Limit) = (text, source, program, priority < 0 ? null : (byte?)priority, limit));
 
@@ -265,7 +265,7 @@ public class SqliteStoreLogExplorerTests
 
         var needles = new[] { 5, 37, 38, 90 };
 
-        await WriteAsync(store, Enumerable.Range(0, 95).Select(index => Line("syslog", "sshd", Sec(index), needles.Contains(index) ? $"needle {index}" : $"hay {index}", null)).ToArray());
+        await WriteAsync(store, [.. Enumerable.Range(0, 95).Select(index => Line("syslog", "sshd", Sec(index), needles.Contains(index) ? $"needle {index}" : $"hay {index}", null))]);
 
         var ids = await IdsAsync(directory.Path);
         var filter = Change(Filter(), change => (change.Text, change.Limit, change.ScanLimit) = ("needle", 100, 10));
@@ -274,7 +274,7 @@ public class SqliteStoreLogExplorerTests
         var pages = await PagesAsync(store, filter, Scan);
 
         // Assert
-        Assert.AreSequenceEqual(["needle 5", "needle 37", "needle 38", "needle 90"], pages.SelectMany(Messages).ToArray(), "every matching line exactly once");
+        Assert.AreSequenceEqual(["needle 5", "needle 37", "needle 38", "needle 90"], [.. pages.SelectMany(Messages)], "every matching line exactly once");
         Assert.HasCount(10, pages, "ten calls of at most ten examined lines");
 
         for (var index = 0; index < 9; index++)
@@ -300,7 +300,7 @@ public class SqliteStoreLogExplorerTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Enumerable.Range(0, 45).Select(index => Line("syslog", index % 2 == 0 ? "sshd" : "cron", Sec(index), $"line {index}", null)).ToArray());
+        await WriteAsync(store, [.. Enumerable.Range(0, 45).Select(index => Line("syslog", index % 2 == 0 ? "sshd" : "cron", Sec(index), $"line {index}", null))]);
 
         var ids = await IdsAsync(directory.Path);
         var filter = Change(Filter(), change => (change.Program, change.Limit, change.ScanLimit) = ("sshd", 100, 10));
@@ -334,7 +334,7 @@ public class SqliteStoreLogExplorerTests
 
         var corpus = Corpus();
 
-        await WriteAsync(store, corpus.Select((entry, index) => Line("syslog", entry.Program, Sec(index), entry.Message, null)).ToArray());
+        await WriteAsync(store, [.. corpus.Select((entry, index) => Line("syslog", entry.Program, Sec(index), entry.Message, null))]);
 
         var ids = await IdsAsync(directory.Path);
         var groups = corpus.Select((entry, index) => (entry.Program, entry.Message, Id: ids[index], Time: Sec(index)))
@@ -373,7 +373,7 @@ public class SqliteStoreLogExplorerTests
         // Assert
         Assert.IsGreaterThan(30, groups.Length, "the corpus holds many templates");
         Assert.IsEmpty(problems, $"templates whose lines differ: {string.Join("; ", problems)}");
-        Assert.AreSequenceEqual(largest.Where(entry => entry.Time >= middle).Select(entry => entry.Id).Order().ToArray(), narrowed.Select(line => line.Id).Order().ToArray(), "the template and the time range are combined with AND");
+        Assert.AreSequenceEqual([.. largest.Where(entry => entry.Time >= middle).Select(entry => entry.Id).Order()], [.. narrowed.Select(line => line.Id).Order()], "the template and the time range are combined with AND");
         Assert.IsEmpty(withPriority, "the template and a severity bound are combined with AND: the lines have no priority");
     }
 
@@ -404,8 +404,8 @@ public class SqliteStoreLogExplorerTests
 
         // Assert
         Assert.AreEqual("<num> <num>", template!.Template, "the template has no literal word");
-        Assert.AreSequenceEqual(["12345 67890", "99 88", "1 2"], scanned.Select(line => Message(line)).ToArray(), "the lines of the template, by scanning");
-        Assert.AreSequenceEqual(["12345 67890", "99 88", "1 2"], indexed.Select(line => Message(line)).ToArray(), "the same with the other strategy");
+        Assert.AreSequenceEqual(["12345 67890", "99 88", "1 2"], [.. scanned.Select(line => Message(line))], "the lines of the template, by scanning");
+        Assert.AreSequenceEqual(["12345 67890", "99 88", "1 2"], [.. indexed.Select(line => Message(line))], "the same with the other strategy");
     }
 
     /// <summary>
@@ -439,8 +439,8 @@ public class SqliteStoreLogExplorerTests
         // Assert
         Assert.AreEqual(16384, System.Text.Encoding.UTF8.GetByteCount(first), "the message has 16384 bytes");
         Assert.AreEqual(LogTemplateNormalizer.MaxTemplateBytes, System.Text.Encoding.UTF8.GetByteCount(template!.Template), "the template was cut at 1024 bytes");
-        Assert.AreSequenceEqual([ids[0], ids[2]], scanned.Select(line => line.Id).Order().ToArray(), "both long lines, by scanning");
-        Assert.AreSequenceEqual([ids[0], ids[2]], indexed.Select(line => line.Id).Order().ToArray(), "both long lines from the index");
+        Assert.AreSequenceEqual([ids[0], ids[2]], [.. scanned.Select(line => line.Id).Order()], "both long lines, by scanning");
+        Assert.AreSequenceEqual([ids[0], ids[2]], [.. indexed.Select(line => line.Id).Order()], "both long lines from the index");
     }
 
     /// <summary>
@@ -577,10 +577,10 @@ public class SqliteStoreLogExplorerTests
 
         // Assert
         Assert.AreEqual("target", Message(context.Line), "the line itself");
-        Assert.AreSequenceEqual(["a2", "a4"], context.Before.Select(line => Message(line)).ToArray(), "two lines before, in order, with the line of equal time and lower ID");
-        Assert.AreSequenceEqual(["a6", "a8"], context.After.Select(line => Message(line)).ToArray(), "two lines after, in order, with the line of equal time and higher ID");
-        Assert.AreSequenceEqual(["a0", "a2", "a4"], wide.Before.Select(line => Message(line)).ToArray(), "fewer lines when the data ends");
-        Assert.AreSequenceEqual(["a6", "a8", "a9", "a10"], wide.After.Select(line => Message(line)).ToArray(), "fewer lines after when the data ends");
+        Assert.AreSequenceEqual(["a2", "a4"], [.. context.Before.Select(line => Message(line))], "two lines before, in order, with the line of equal time and lower ID");
+        Assert.AreSequenceEqual(["a6", "a8"], [.. context.After.Select(line => Message(line))], "two lines after, in order, with the line of equal time and higher ID");
+        Assert.AreSequenceEqual(["a0", "a2", "a4"], [.. wide.Before.Select(line => Message(line))], "fewer lines when the data ends");
+        Assert.AreSequenceEqual(["a6", "a8", "a9", "a10"], [.. wide.After.Select(line => Message(line))], "fewer lines after when the data ends");
         Assert.IsEmpty(none.Before, "no line before");
         Assert.IsEmpty(none.After, "no line after");
     }
@@ -601,7 +601,7 @@ public class SqliteStoreLogExplorerTests
         AddSurrounded(records, "near", 1999, 0);
         AddSurrounded(records, "far", 2000, 10000);
 
-        await WriteAsync(store, records.ToArray());
+        await WriteAsync(store, [.. records]);
 
         var near = await store.LogContextAsync(new LogContextQuery
                                                {
@@ -619,8 +619,8 @@ public class SqliteStoreLogExplorerTests
                                               TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual(["match before"], near.Before.Select(line => Message(line)).ToArray(), "the 2000th examined line is found before");
-        Assert.AreSequenceEqual(["match after"], near.After.Select(line => Message(line)).ToArray(), "the 2000th examined line is found after");
+        Assert.AreSequenceEqual(["match before"], [.. near.Before.Select(line => Message(line))], "the 2000th examined line is found before");
+        Assert.AreSequenceEqual(["match after"], [.. near.After.Select(line => Message(line))], "the 2000th examined line is found after");
         Assert.IsEmpty(far.Before, "the 2001st examined line is not examined before");
         Assert.IsEmpty(far.After, "the 2001st examined line is not examined after");
     }
@@ -741,7 +741,7 @@ public class SqliteStoreLogExplorerTests
         var sources = await store.LogSourcesAsync(TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual(["Beta", "Zeta", "alpha", "syslog"], sources.ToArray(), "distinct log sources in ordinal order, without the source of the metric");
+        Assert.AreSequenceEqual(["Beta", "Zeta", "alpha", "syslog"], [.. sources], "distinct log sources in ordinal order, without the source of the metric");
     }
 
     /// <summary>
@@ -755,7 +755,7 @@ public class SqliteStoreLogExplorerTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Enumerable.Range(0, 70).Select(index => Line($"src-{index:00}", "sshd", Sec(index), "line", null)).ToArray());
+        await WriteAsync(store, [.. Enumerable.Range(0, 70).Select(index => Line($"src-{index:00}", "sshd", Sec(index), "line", null))]);
 
         // Act
         var sources = await store.LogSourcesAsync(TestContext.CancellationToken);
@@ -794,12 +794,12 @@ public class SqliteStoreLogExplorerTests
         var limited = await store.TemplatesAsync(Change(query, change => change.Limit = 2), TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual(["delta started", "alpha started", "beta started"], all.Select(entry => entry.Template.Template).ToArray(), "highest count first, equal counts by template ID, nothing outside the range");
-        Assert.AreSequenceEqual([7L, 5L, 5L], all.Select(entry => entry.CountInRange).ToArray(), "the counts in the range");
+        Assert.AreSequenceEqual(["delta started", "alpha started", "beta started"], [.. all.Select(entry => entry.Template.Template)], "highest count first, equal counts by template ID, nothing outside the range");
+        Assert.AreSequenceEqual([7L, 5L, 5L], [.. all.Select(entry => entry.CountInRange)], "the counts in the range");
         Assert.AreEqual("syslog", all[0].Template.Source, "source of the template");
         Assert.AreEqual("sshd", all[0].Template.Program, "program of the template");
         Assert.AreEqual(7L, all[0].Template.Count, "count over all time");
-        Assert.AreSequenceEqual(["delta started", "alpha started"], limited.Select(entry => entry.Template.Template).ToArray(), "limited to two");
+        Assert.AreSequenceEqual(["delta started", "alpha started"], [.. limited.Select(entry => entry.Template.Template)], "limited to two");
     }
 
     /// <summary>
@@ -850,9 +850,9 @@ public class SqliteStoreLogExplorerTests
         var sshd = await store.TemplatesAsync(Change(query, change => change.Program = "sshd"), TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual(["alpha started", "beta started"], syslog.Select(entry => entry.Template.Template).ToArray(), "the source");
-        Assert.AreSequenceEqual(["alpha started"], syslogSshd.Select(entry => entry.Template.Template).ToArray(), "the source and the program");
-        Assert.AreSequenceEqual(["alpha started", "gamma started"], sshd.Select(entry => entry.Template.Template).ToArray(), "the program of every source");
+        Assert.AreSequenceEqual(["alpha started", "beta started"], [.. syslog.Select(entry => entry.Template.Template)], "the source");
+        Assert.AreSequenceEqual(["alpha started"], [.. syslogSshd.Select(entry => entry.Template.Template)], "the source and the program");
+        Assert.AreSequenceEqual(["alpha started", "gamma started"], [.. sshd.Select(entry => entry.Template.Template)], "the program of every source");
     }
 
     /// <summary>
@@ -1019,7 +1019,7 @@ public class SqliteStoreLogExplorerTests
         var limitTooHigh = await Assert.ThrowsExactlyAsync<InvalidQueryException>(() => store.SourceHoursAsync(Change(query, change => change.Limit = 10001), TestContext.CancellationToken));
 
         // Assert
-        Assert.AreSequenceEqual([Hour(1), Hour(3), Hour(6)], hours.ToArray(), "the starts of the hours with lines of the source, ascending");
+        Assert.AreSequenceEqual([Hour(1), Hour(3), Hour(6)], [.. hours], "the starts of the hours with lines of the source, ascending");
         Assert.AreEqual($"{Prefix}source is required", noSource.Message, "the source is required");
         Assert.AreEqual($"{Prefix}limit must be between 1 and 10000", limitZero.Message, "limit zero");
         Assert.AreEqual($"{Prefix}limit must be between 1 and 10000", limitTooHigh.Message, "limit 10001");
@@ -1214,7 +1214,7 @@ public class SqliteStoreLogExplorerTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Enumerable.Range(0, 100).Select(index => Line("syslog", "app", Sec(index), $"{message} line {index}", null)).ToArray());
+        await WriteAsync(store, [.. Enumerable.Range(0, 100).Select(index => Line("syslog", "app", Sec(index), $"{message} line {index}", null))]);
 
         var ids = await IdsAsync(directory.Path);
 
@@ -1242,7 +1242,7 @@ public class SqliteStoreLogExplorerTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Enumerable.Range(0, 40).Select(index => Line("syslog", "app", Sec(index), index % 2 == 0 ? $"alpha beta gamma delta {index}" : $"alpha beta gamma delta epsilon {index}", null)).ToArray());
+        await WriteAsync(store, [.. Enumerable.Range(0, 40).Select(index => Line("syslog", "app", Sec(index), index % 2 == 0 ? $"alpha beta gamma delta {index}" : $"alpha beta gamma delta epsilon {index}", null))]);
 
         var ids = await IdsAsync(directory.Path);
         var template = await store.FindTemplateAsync("syslog", "app", "alpha beta gamma delta 0", TestContext.CancellationToken);
@@ -1251,7 +1251,7 @@ public class SqliteStoreLogExplorerTests
         var page = await store.FindLogsAsync(Change(Filter(), filter => (filter.TemplateId, filter.ScanLimit) = (template!.Id, 24)), Scan, TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual(Enumerable.Range(0, 24).Where(index => index % 2 == 0).Select(index => $"alpha beta gamma delta {index}").ToArray(), Messages(page), "the template's lines among the 24 examined lines, and only those");
+        Assert.AreSequenceEqual([.. Enumerable.Range(0, 24).Where(index => index % 2 == 0).Select(index => $"alpha beta gamma delta {index}")], Messages(page), "the template's lines among the 24 examined lines, and only those");
         Assert.IsTrue(page.ScanLimitReached, "the whole bound is examined");
         Assert.AreEqual(ids[23], page.Next?.Id, "Next is the 24th line: the template words do not divide the bound");
     }
@@ -1475,7 +1475,7 @@ public class SqliteStoreLogExplorerTests
 
         string[] messages = ["ww x ww", "ww ww", $"Caf{accent}-Bar open", "cafe bar", "mail ww.ww"];
 
-        await WriteAsync(store, messages.Select((message, index) => Line("syslog", "app", Sec(index + 1), message, null)).ToArray());
+        await WriteAsync(store, [.. messages.Select((message, index) => Line("syslog", "app", Sec(index + 1), message, null))]);
 
         var search = text.Replace("{E9}", accent, StringComparison.Ordinal);
         var filter = Change(Filter(), change => change.Text = search);
@@ -1505,7 +1505,7 @@ public class SqliteStoreLogExplorerTests
 
         int[] hits = [10, 70, 140];
 
-        await WriteAsync(store, Enumerable.Range(1, 150).Select(number => Line("syslog", "app", Sec(number), hits.Contains(number) ? $"line {number} ww.ww" : $"line {number} x", null)).ToArray());
+        await WriteAsync(store, [.. Enumerable.Range(1, 150).Select(number => Line("syslog", "app", Sec(number), hits.Contains(number) ? $"line {number} ww.ww" : $"line {number} x", null))]);
 
         var ids = await IdsAsync(directory.Path);
         var filter = Change(Filter(), change => (change.Text, change.ScanLimit) = ("ww.ww", 1000));
@@ -1535,7 +1535,7 @@ public class SqliteStoreLogExplorerTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Enumerable.Range(1, 20).Select(number => Line("syslog", "app", Sec(number), number == 19 ? "line 19 needle" : $"line {number} hay", null)).ToArray());
+        await WriteAsync(store, [.. Enumerable.Range(1, 20).Select(number => Line("syslog", "app", Sec(number), number == 19 ? "line 19 needle" : $"line {number} hay", null))]);
 
         var ids = await IdsAsync(directory.Path);
         var clock = new FakeTimeProvider
@@ -1571,7 +1571,7 @@ public class SqliteStoreLogExplorerTests
         using var directory = new TempDirectory();
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
-        await WriteAsync(store, Enumerable.Range(1, 5).Select(number => Line("syslog", "app", Sec(number), firstMatches || number != 1 ? $"line {number} needle" : "line 1 hay", null)).ToArray());
+        await WriteAsync(store, [.. Enumerable.Range(1, 5).Select(number => Line("syslog", "app", Sec(number), firstMatches || number != 1 ? $"line {number} needle" : "line 1 hay", null))]);
 
         var ids = await IdsAsync(directory.Path);
 
@@ -1837,7 +1837,7 @@ public class SqliteStoreLogExplorerTests
     /// <returns>The records</returns>
     private static DataRecord[] NeedleLines()
     {
-        return Enumerable.Range(1, 20).Select(number => Line("syslog", "app", Sec(number), number == 15 ? $"line {number} needle" : $"line {number} hay", null)).ToArray();
+        return [.. Enumerable.Range(1, 20).Select(number => Line("syslog", "app", Sec(number), number == 15 ? $"line {number} needle" : $"line {number} hay", null))];
     }
 
     /// <summary>
@@ -1851,7 +1851,7 @@ public class SqliteStoreLogExplorerTests
     /// <returns>The records</returns>
     private static DataRecord[] Lines(string source, string program, string message, int hour, int count)
     {
-        return Enumerable.Range(0, count).Select(index => Line(source, program, Hour(hour).AddSeconds(index), message, null)).ToArray();
+        return [.. Enumerable.Range(0, count).Select(index => Line(source, program, Hour(hour).AddSeconds(index), message, null))];
     }
 
     /// <summary>
@@ -2201,7 +2201,7 @@ public class SqliteStoreLogExplorerTests
         corpus.Add(("numbers", "12345 67890"));
         corpus.Add(("numbers", "7 8"));
 
-        return corpus.ToArray();
+        return [.. corpus];
     }
 
     /// <summary>
@@ -2238,7 +2238,7 @@ public class SqliteStoreLogExplorerTests
     /// <returns>The messages in page order</returns>
     private static string[] Messages(LogPage page)
     {
-        return page.Lines.Select(line => Message(line)).ToArray();
+        return [.. page.Lines.Select(line => Message(line))];
     }
 
     /// <summary>
@@ -2258,7 +2258,7 @@ public class SqliteStoreLogExplorerTests
     /// <returns>One text per page</returns>
     private static string[] Signatures(IReadOnlyList<LogPage> pages)
     {
-        return pages.Select(page => $"{string.Join(',', page.Lines.Select(line => line.Id))}|{page.Next?.Id}|{page.Next?.CapturedAt.UtcTicks}|{page.ScanLimitReached}").ToArray();
+        return [.. pages.Select(page => $"{string.Join(',', page.Lines.Select(line => line.Id))}|{page.Next?.Id}|{page.Next?.CapturedAt.UtcTicks}|{page.ScanLimitReached}")];
     }
 
     /// <summary>
@@ -2313,7 +2313,7 @@ public class SqliteStoreLogExplorerTests
     {
         var pages = await PagesAsync(store, filter, selectiveMatches);
 
-        return pages.SelectMany(page => page.Lines).ToList();
+        return [.. pages.SelectMany(page => page.Lines)];
     }
 
     /// <summary>
@@ -2360,7 +2360,7 @@ public class SqliteStoreLogExplorerTests
     {
         var rows = await RowsAsync(directory, "SELECT id FROM records WHERE kind = 'log_line' ORDER BY captured_at, id");
 
-        return rows.Select(long.Parse).ToArray();
+        return [.. rows.Select(long.Parse)];
     }
 
     /// <summary>

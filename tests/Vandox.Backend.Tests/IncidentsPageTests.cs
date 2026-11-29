@@ -83,7 +83,7 @@ public class IncidentsPageTests
         Assert.AreEqual(IncidentsView.PageIncidents, query.Limit, "the page asks for 20 incidents");
         Assert.IsNull(query.Before, "the first page has no position");
         Assert.IsTrue(order.All(index => index >= 0), "every incident number is a link to its page");
-        Assert.AreSequenceEqual(order.Order().ToArray(), order, "the rows are in the order of the store");
+        Assert.AreSequenceEqual([.. order.Order()], order, "the rows are in the order of the store");
 
         foreach (var summary in new[] { newest, markup, unknown })
         {

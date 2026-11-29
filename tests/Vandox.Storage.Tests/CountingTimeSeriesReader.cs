@@ -36,7 +36,7 @@ internal sealed class CountingTimeSeriesReader : ITimeSeriesReader
     /// <summary>
     /// Gets the names of the calls in order.
     /// </summary>
-    internal IReadOnlyList<string> Calls => _calls.Select(call => call.Name).ToList();
+    internal IReadOnlyList<string> Calls => [.. _calls.Select(call => call.Name)];
 
     #endregion // Properties
 
@@ -59,7 +59,7 @@ internal sealed class CountingTimeSeriesReader : ITimeSeriesReader
     /// <returns>The limits</returns>
     internal IReadOnlyList<int> LimitsOf(string name)
     {
-        return _calls.Where(call => call.Name == name).Select(call => call.Limit).ToList();
+        return [.. _calls.Where(call => call.Name == name).Select(call => call.Limit)];
     }
 
     /// <summary>

@@ -49,7 +49,7 @@ internal sealed class ShrinkableIncidentStore : IIncidentStore
     {
         var incidents = await _inner.IncidentsAsync(query, cancellationToken);
 
-        return incidents.Where(stored => stored.Id <= LastId).ToList();
+        return [.. incidents.Where(stored => stored.Id <= LastId)];
     }
 
     /// <inheritdoc />

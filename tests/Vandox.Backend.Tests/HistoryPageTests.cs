@@ -318,7 +318,7 @@ public partial class HistoryPageTests
         Assert.IsTrue(harness.Series.RawQueries.All(query => query.MaxTimes == maxTimes), "the target is the width of the chart");
         Assert.AreEqual(HistoryPageHarness.Now.AddDays(-1), harness.Series.RawQueries[0].From, "the last day is read");
         Assert.AreEqual(HistoryPageHarness.Now, harness.Series.RawQueries[0].To, "up to now");
-        Assert.AreSequenceEqual(new[] { _memory, _cpu }.Select(Name).ToArray(), harness.Series.RawQueries.Select(query => $"{query.Source} {query.Name}").ToArray(), "the metrics in the order of the address");
+        Assert.AreSequenceEqual([.. new[] { _memory, _cpu }.Select(Name)], [.. harness.Series.RawQueries.Select(query => $"{query.Source} {query.Name}")], "the metrics in the order of the address");
     }
 
     /// <summary>
@@ -405,7 +405,7 @@ public partial class HistoryPageTests
 
         Assert.AreSequenceEqual(["StoredMetrics"], harness.Reader.Sequence, "the metric list is the only read");
         Assert.AreEqual(StorageLimits.MaxStoredMetrics, harness.Reader.Calls[0].Argument, "the list is limited to 256 metrics");
-        Assert.AreSequenceEqual(["0", "1"], options.Select(option => option.Value).ToArray(), "the values are the indexes of the list");
+        Assert.AreSequenceEqual(["0", "1"], [.. options.Select(option => option.Value)], "the values are the indexes of the list");
         Assert.Contains("cpu_percent", options[0].Text, "the first option is the first metric of the list");
         Assert.Contains("mem_available_bytes", options[1].Text, "the second option is the second metric of the list");
         Assert.Contains(Enc(HistoryView.ChooseMetricsText), harness.Html(), "the text that asks for a metric");
@@ -943,7 +943,7 @@ public partial class HistoryPageTests
         Assert.HasCount(1, harness.Navigation.Navigations, "one navigation");
         Assert.AreEqual(Href([_cpu], null, null, null, HistoryView.RoundUpToSecond(earlier)), harness.Navigation.Navigations[0].Uri, "the moment is the whole second after the earlier snapshot");
         Assert.IsTrue(harness.Navigation.Navigations[0].Options.ReplaceHistoryEntry, "the entry of the history is replaced");
-        Assert.AreSequenceEqual(["Stamp process_snapshot AtOrBefore", "Stamp process_snapshot After", "Snapshot 1"], calls.Skip(5).Take(3).ToArray(), "the snapshot before is found by the read at or before the moment");
+        Assert.AreSequenceEqual(["Stamp process_snapshot AtOrBefore", "Stamp process_snapshot After", "Snapshot 1"], [.. calls.Skip(5).Take(3)], "the snapshot before is found by the read at or before the moment");
         Assert.DoesNotContain("web-2", Collapsed(harness.Text()), "the later snapshot is gone");
         Assert.Contains("Process snapshot of 2026-10-13 10:59:30 UTC", Collapsed(harness.Text()), "the earlier snapshot is shown");
         Assert.IsEmpty(harness.ButtonsStartingWith(SnapshotBefore), "the button is not offered again");

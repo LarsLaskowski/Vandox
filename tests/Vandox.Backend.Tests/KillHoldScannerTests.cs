@@ -391,7 +391,7 @@ public class KillHoldScannerTests
     {
         var holds = await store.HoldsAsync(StorableTime.Min, StorableTime.Max, TestContext.CancellationToken);
 
-        return holds.Select(hold => (hold.Start, hold.End)).ToList();
+        return [.. holds.Select(hold => (hold.Start, hold.End))];
     }
 
     /// <summary>

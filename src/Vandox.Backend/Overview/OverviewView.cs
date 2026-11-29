@@ -465,7 +465,7 @@ public static class OverviewView
             return;
         }
 
-        model.OpenIncidents = data.Incidents.Where(incident => incident.End > now && incident.FirstKillAt <= now).Select(incident => IncidentRow(incident, now)).ToList();
+        model.OpenIncidents = [.. data.Incidents.Where(incident => incident.End > now && incident.FirstKillAt <= now).Select(incident => IncidentRow(incident, now))];
         model.LatestIncident = IncidentRow(data.Incidents[0], now);
         model.IncidentsText = model.OpenIncidents.Count == 0 ? NoOpenIncident : string.Empty;
     }

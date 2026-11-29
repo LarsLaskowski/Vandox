@@ -28,8 +28,7 @@ internal static class MailLogFixture
     /// <summary>
     /// The priority (-1 for none) and the event of each line of the fixture after the classification.
     /// </summary>
-    internal static readonly (int Priority, string Event)[] Expected = new (int Priority, string Event)[]
-                                                                       {
+    internal static readonly (int Priority, string Event)[] Expected = [
                                                                            (-1, string.Empty),
                                                                            (-1, string.Empty),
                                                                            (4, string.Empty),
@@ -50,7 +49,7 @@ internal static class MailLogFixture
                                                                            (-1, string.Empty),
                                                                            (4, string.Empty),
                                                                            (-1, string.Empty)
-                                                                       };
+                                                                       ];
 
     #endregion // Fields
 

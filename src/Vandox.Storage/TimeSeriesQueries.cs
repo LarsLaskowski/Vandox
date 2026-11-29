@@ -395,7 +395,7 @@ internal static class TimeSeriesQueries
                                                cancellationToken).ConfigureAwait(false);
         var byId = rows.ToDictionary(item => item.Id, item => item.Row);
 
-        return found.Where(item => byId.ContainsKey(item.Id)).Select(item => WithPrevious(byId[item.Id], item.PreviousId != 0 ? byId.GetValueOrDefault(item.PreviousId) : null)).ToList();
+        return [.. found.Where(item => byId.ContainsKey(item.Id)).Select(item => WithPrevious(byId[item.Id], item.PreviousId != 0 ? byId.GetValueOrDefault(item.PreviousId) : null))];
     }
 
     /// <summary>
@@ -571,11 +571,13 @@ internal static class TimeSeriesQueries
 
         return new LinePage
                {
-                   Lines = ordered.Take(query.MaxLines).Select(pair => new MetricLine
-                                                                       {
-                                                                           Labels = pair.Key,
-                                                                           Points = pair.Value
-                                                                       }).ToList(),
+                   Lines = [
+                               .. ordered.Take(query.MaxLines).Select(pair => new MetricLine
+                                                                              {
+                                                                                  Labels = pair.Key,
+                                                                                  Points = pair.Value
+                                                                              })
+                           ],
                    LinesCut = ordered.Count > query.MaxLines,
                    TimesExceeded = exceeded
                };
@@ -636,7 +638,7 @@ internal static class TimeSeriesQueries
 
         return new LinePage
                {
-                   Lines = lines.Take(query.MaxLines).ToList(),
+                   Lines = [.. lines.Take(query.MaxLines)],
                    LinesCut = cut
                };
     }

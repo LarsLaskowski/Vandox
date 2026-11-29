@@ -96,10 +96,10 @@ public class MariaDbChartViewTests
         // Assert
         Assert.IsNotNull(charts.Availability, "the availability chart");
         Assert.IsNotNull(charts.Connections, "the connections chart");
-        Assert.AreSequenceEqual(["Up"], charts.Availability.Lines.Select(line => line.Label).ToArray(), "one line");
-        Assert.AreSequenceEqual(["%"], charts.Availability.Axes.ToArray(), "the axis in percent");
+        Assert.AreSequenceEqual(["Up"], [.. charts.Availability.Lines.Select(line => line.Label)], "one line");
+        Assert.AreSequenceEqual(["%"], [.. charts.Availability.Axes], "the axis in percent");
         AssertValues([100, null, 50, null], charts.Availability.Lines[0].Values, "a gap and a step between samples are no values");
-        Assert.AreSequenceEqual(["Connections"], charts.Connections.Axes.ToArray(), "the axis of the connections");
+        Assert.AreSequenceEqual(["Connections"], [.. charts.Connections.Axes], "the axis of the connections");
         AssertValues([7, null, null, 9], charts.Connections.Lines.Single().Values, "the connections with their gaps");
     }
 
@@ -200,8 +200,8 @@ public class MariaDbChartViewTests
 
         // Assert
         Assert.IsNotNull(charts.Memory, "the memory chart");
-        Assert.AreSequenceEqual(["Theoretical maximum", "RAM", "In use"], charts.Memory.Lines.Select(line => line.Label).ToArray(), "the three lines");
-        Assert.AreSequenceEqual(["GiB"], charts.Memory.Axes.ToArray(), "one axis in GiB");
+        Assert.AreSequenceEqual(["Theoretical maximum", "RAM", "In use"], [.. charts.Memory.Lines.Select(line => line.Label)], "the three lines");
+        Assert.AreSequenceEqual(["GiB"], [.. charts.Memory.Axes], "one axis in GiB");
         Assert.HasCount(1, charts.Memory.Lines.Select(line => line.Scale).Distinct().ToArray(), "one scale for the three lines");
         AssertValues([6, null, 5.5, null], charts.Memory.Lines[0].Values, "the maximum in GiB");
         AssertValues([4, 4, 4, 4], charts.Memory.Lines[1].Values, "the RAM in GiB");
@@ -235,10 +235,10 @@ public class MariaDbChartViewTests
         var all = new[] { charts.Availability, charts.Memory, charts.Connections, charts.Queries, charts.BufferPool };
 
         Assert.IsTrue(all.All(chart => chart.Times.SequenceEqual(series.Times)), "every chart has the times of the query");
-        Assert.AreSequenceEqual(["Queries/s"], charts.Queries.Axes.ToArray(), "the axis of the queries");
+        Assert.AreSequenceEqual(["Queries/s"], [.. charts.Queries.Axes], "the axis of the queries");
         AssertValues([10, null, 30], charts.Queries.Lines.Single().Values, "the queries per second");
-        Assert.AreSequenceEqual(["Used", "Read hit"], charts.BufferPool.Lines.Select(line => line.Label).ToArray(), "the lines of the buffer pool");
-        Assert.AreSequenceEqual(["%"], charts.BufferPool.Axes.ToArray(), "the axis in percent");
+        Assert.AreSequenceEqual(["Used", "Read hit"], [.. charts.BufferPool.Lines.Select(line => line.Label)], "the lines of the buffer pool");
+        Assert.AreSequenceEqual(["%"], [.. charts.BufferPool.Axes], "the axis in percent");
         Assert.HasCount(1, charts.BufferPool.Lines.Select(line => line.Scale).Distinct().ToArray(), "one scale for both lines");
         AssertValues([80, 81, 82], charts.BufferPool.Lines[0].Values, "the used part");
         AssertValues([99, 98, null], charts.BufferPool.Lines[1].Values, "the read hit with its gap");
@@ -265,9 +265,9 @@ public class MariaDbChartViewTests
 
         Assert.AreEqual("Each point is the average of 1 hour; the legend shows the minimum and maximum.", stepNote, "the text of the step note");
         Assert.IsTrue(new[] { charts.Availability, charts.Memory, charts.Connections, charts.Queries }.All(chart => chart!.StepNote == stepNote), "every chart has the step text");
-        Assert.Contains(HistoryView.StartsBeforeRollupsText, charts.Notes.ToArray(), "the note of the rollups");
-        Assert.Contains("Values after 2026-10-01 08:30:15 UTC are not complete yet and may still change.", charts.Notes.ToArray(), "the note of the values that are not complete");
-        Assert.DoesNotContain(HistoryView.StartsBeforeRollupsText, plain.Notes.ToArray(), "no note without the cause");
+        Assert.Contains(HistoryView.StartsBeforeRollupsText, [.. charts.Notes], "the note of the rollups");
+        Assert.Contains("Values after 2026-10-01 08:30:15 UTC are not complete yet and may still change.", [.. charts.Notes], "the note of the values that are not complete");
+        Assert.DoesNotContain(HistoryView.StartsBeforeRollupsText, [.. plain.Notes], "no note without the cause");
         Assert.DoesNotContain(note => note.StartsWith("Values after", StringComparison.Ordinal), plain.Notes.ToArray(), "no note about values that are complete");
     }
 
@@ -403,7 +403,7 @@ public class MariaDbChartViewTests
         var complete = MariaDbChartView.Build(Series(2), Status(2), Range(2), null, _now);
 
         // Assert
-        Assert.Contains("Gaps after 2026-09-30 04:05:06 UTC are not read; the time after it counts as unknown.", charts.Notes.ToArray(), "the note of the gaps not read");
+        Assert.Contains("Gaps after 2026-09-30 04:05:06 UTC are not read; the time after it counts as unknown.", [.. charts.Notes], "the note of the gaps not read");
         Assert.DoesNotContain(note => note.StartsWith("Gaps after", StringComparison.Ordinal), complete.Notes.ToArray(), "no note for a complete read");
     }
 

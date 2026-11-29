@@ -126,10 +126,10 @@ public class ProgramComparisonViewTests
         // Assert
         Assert.Contains("(PSS)", both.Table.Columns[1], "the earlier column says PSS");
         Assert.Contains("(PSS)", both.Table.Columns[2], "the later column says PSS");
-        Assert.AreSequenceEqual(["a", "40.0 MiB", "60.0 MiB", "+20.0 MiB"], Cells(both.Table.Rows[0]).Take(4).ToArray(), "the PSS figures");
+        Assert.AreSequenceEqual(["a", "40.0 MiB", "60.0 MiB", "+20.0 MiB"], [.. Cells(both.Table.Rows[0]).Take(4)], "the PSS figures");
         Assert.Contains("(RSS)", laterWithout.Table.Columns[1], "the earlier column says RSS when the later snapshot lacks a PSS");
         Assert.Contains("(RSS)", laterWithout.Table.Columns[2], "the later column says RSS");
-        Assert.AreSequenceEqual(["a", "100.0 MiB", "100.0 MiB"], Cells(laterWithout.Table.Rows.Single(row => Cell(row, 0) == "a")).Take(3).ToArray(), "the RSS figures of both points");
+        Assert.AreSequenceEqual(["a", "100.0 MiB", "100.0 MiB"], [.. Cells(laterWithout.Table.Rows.Single(row => Cell(row, 0) == "a")).Take(3)], "the RSS figures of both points");
         Assert.Contains("(RSS)", earlierWithout.Table.Columns[1], "the earlier snapshot lacking a PSS gives RSS too");
         Assert.Contains("(RSS)", earlierWithout.Table.Columns[2], "for both columns");
     }
@@ -183,7 +183,7 @@ public class ProgramComparisonViewTests
         var hostileRuns = view.Table.Rows.Select(row => row.Cells[0]).Single(runs => HistorySamples.Text(runs).StartsWith("evil", StringComparison.Ordinal));
         var longRuns = view.Table.Rows.Select(row => row.Cells[0]).Single(runs => HistorySamples.Text(runs).StartsWith("aaaa", StringComparison.Ordinal));
 
-        var plainText = HistorySamples.Text(hostileRuns.Where(run => run.Escaped == false).ToArray());
+        var plainText = HistorySamples.Text([.. hostileRuns.Where(run => run.Escaped == false)]);
 
         Assert.AreEqual("evil\\u202ename\\u0007", HistorySamples.Text(hostileRuns), "the characters are written as escapes");
         Assert.Contains(run => run.Escaped, hostileRuns, "the escapes are marked as escaped runs");

@@ -14,7 +14,7 @@ internal static class SeriesAssembler
     /// <returns>The lines</returns>
     internal static List<SeriesLine> Steps(SeriesData data)
     {
-        return data.Lines.Select(entry => StepLine(entry.Key, entry.Line, data.Axis)).ToList();
+        return [.. data.Lines.Select(entry => StepLine(entry.Key, entry.Line, data.Axis))];
     }
 
     /// <summary>
@@ -34,7 +34,7 @@ internal static class SeriesAssembler
         {
             if (indexes.TryGetValue(key, out var known) == false)
             {
-                known = new GapIndex(gaps.Where(gap => gap.Concerns(key.Source, key.Name)).ToList());
+                known = new GapIndex([.. gaps.Where(gap => gap.Concerns(key.Source, key.Name))]);
                 indexes[key] = known;
             }
 
@@ -177,12 +177,14 @@ internal static class SeriesAssembler
                    Source = key.Source,
                    Name = key.Name,
                    Labels = line.Labels,
-                   Points = axis.Select(time => own.TryGetValue(time, out var value)
-                                                    ? ValuePoint(value)
-                                                    : new SeriesPoint
-                                                      {
-                                                          State = PointState.Gap
-                                                      }).ToList()
+                   Points = [
+                                .. axis.Select(time => own.TryGetValue(time, out var value)
+                                                           ? ValuePoint(value)
+                                                           : new SeriesPoint
+                                                             {
+                                                                 State = PointState.Gap
+                                                             })
+                            ]
                };
     }
 

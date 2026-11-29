@@ -591,14 +591,13 @@ public class SqliteStoreTemplateRebuildTests
     /// <returns>The records</returns>
     private static DataRecord[] FiveLines()
     {
-        return
-        [
-            Samples.LogAt(RecordOrigin.Backend, 0, "syslog", "sshd", Hour(0), "alpha event"),
-            Samples.LogAt(RecordOrigin.Backend, 0, "syslog", "sshd", Hour(0).AddMinutes(1), "beta event"),
-            Samples.LogAt(RecordOrigin.Backend, 0, "syslog", "sshd", Hour(1), "alpha event"),
-            Samples.LogAt(RecordOrigin.Backend, 0, "syslog", "cron", Hour(1).AddMinutes(1), "alpha event"),
-            Samples.LogAt(RecordOrigin.Backend, 0, "journal", "sshd", Hour(2), "gamma event")
-        ];
+        return [
+                   Samples.LogAt(RecordOrigin.Backend, 0, "syslog", "sshd", Hour(0), "alpha event"),
+                   Samples.LogAt(RecordOrigin.Backend, 0, "syslog", "sshd", Hour(0).AddMinutes(1), "beta event"),
+                   Samples.LogAt(RecordOrigin.Backend, 0, "syslog", "sshd", Hour(1), "alpha event"),
+                   Samples.LogAt(RecordOrigin.Backend, 0, "syslog", "cron", Hour(1).AddMinutes(1), "alpha event"),
+                   Samples.LogAt(RecordOrigin.Backend, 0, "journal", "sshd", Hour(2), "gamma event")
+               ];
     }
 
     /// <summary>
@@ -618,7 +617,7 @@ public class SqliteStoreTemplateRebuildTests
     /// <returns>The rows</returns>
     private static List<string> Before(IReadOnlyList<string> rows, DateTimeOffset instant)
     {
-        return rows.Where(row => HourOf(row) < StorageTime.ToNanoseconds(instant)).ToList();
+        return [.. rows.Where(row => HourOf(row) < StorageTime.ToNanoseconds(instant))];
     }
 
     /// <summary>
@@ -629,7 +628,7 @@ public class SqliteStoreTemplateRebuildTests
     /// <returns>The rows</returns>
     private static List<string> From(IReadOnlyList<string> rows, DateTimeOffset instant)
     {
-        return rows.Where(row => HourOf(row) >= StorageTime.ToNanoseconds(instant)).ToList();
+        return [.. rows.Where(row => HourOf(row) >= StorageTime.ToNanoseconds(instant))];
     }
 
     /// <summary>

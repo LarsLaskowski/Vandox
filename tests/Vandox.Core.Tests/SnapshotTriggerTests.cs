@@ -182,7 +182,7 @@ public class SnapshotTriggerTests
     {
         return new SnapshotTrigger
                {
-                   Kills = Enumerable.Range(1, count).Select(Kill).ToList()
+                   Kills = [.. Enumerable.Range(1, count).Select(Kill)]
                };
     }
 

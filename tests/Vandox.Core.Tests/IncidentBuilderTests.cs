@@ -544,7 +544,7 @@ public class IncidentBuilderTests
         const int snapshotCount = 1000;
         const long bound = 24L * 1024 * 1024;
         var builder = IncidentSamples.Builder(IncidentSamples.Base);
-        var snapshot = IncidentSamples.Programs(Enumerable.Range(0, 4096).Select(index => (index == 0 ? Backup : $"program-{index}", (ulong)(index + 1))).ToArray());
+        var snapshot = IncidentSamples.Programs([.. Enumerable.Range(0, 4096).Select(index => (index == 0 ? Backup : $"program-{index}", (ulong)(index + 1)))]);
         var before = RetainedBytes();
 
         // Act
@@ -619,7 +619,7 @@ public class IncidentBuilderTests
                              ["unit"] = new string('u', 1024),
                              ["description"] = new string('d', 1024)
                          };
-        detected.RecordIds = Enumerable.Range(0, 256).Select(offset => recordId + offset).ToList();
+        detected.RecordIds = [.. Enumerable.Range(0, 256).Select(offset => recordId + offset)];
         detected.LineCount = 256;
 
         return detected;

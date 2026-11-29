@@ -54,7 +54,7 @@ public class HistoryChartTests
         Assert.AreEqual("img", host.Attributes["role"], "the host has a role");
         Assert.AreEqual("History chart", host.Attributes["aria-label"], "the host has a label");
         Assert.AreSequenceEqual([640.0], fixture.Widths, "the width is reported once");
-        Assert.AreSequenceEqual(_firstRenderSequence, fixture.Runtime.Calls.Select(call => $"{call.Target}.{call.Identifier}").ToArray(), "one import, the width, then the draw");
+        Assert.AreSequenceEqual(_firstRenderSequence, [.. fixture.Runtime.Calls.Select(call => $"{call.Target}.{call.Identifier}")], "one import, the width, then the draw");
         Assert.IsInstanceOfType<ElementReference>(fixture.Runtime.Calls[1].Arguments[0], "the width is read from the host element");
         Assert.IsInstanceOfType<DotNetObjectReference<HistoryChartEvents>>(fixture.Runtime.Calls[2].Arguments[3], "the draw gets the reference for the callbacks");
     }

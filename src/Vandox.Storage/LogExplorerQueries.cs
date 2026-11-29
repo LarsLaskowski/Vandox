@@ -52,7 +52,7 @@ internal static class LogExplorerQueries
         return new LogContext
                {
                    Line = line,
-                   Before = before.Reverse().ToList(),
+                   Before = [.. before.Reverse()],
                    After = after
                };
     }

@@ -32,7 +32,7 @@ public class StackedLineTests
         Assert.AreSequenceEqual([4.0, null, 1.0], line.Values.ToArray(), "the averages divided by the factor");
         Assert.AreSequenceEqual([2.0, null, 0.5], line.Minimums.ToArray(), "the minimums");
         Assert.AreSequenceEqual([8.0, null, 2.0], line.Maximums.ToArray(), "the maximums");
-        Assert.AreSequenceEqual([false, false, false], line.Bridged.ToArray(), "nothing is bridged, as long as the gaps");
+        Assert.AreSequenceEqual([false, false, false], [.. line.Bridged], "nothing is bridged, as long as the gaps");
     }
 
     /// <summary>

@@ -55,13 +55,13 @@ public class NetworkChartViewTests
         var view = NetworkChartView.StateChart(result);
 
         // Assert
-        Assert.AreSequenceEqual(["ESTABLISHED", "LISTEN", "TIME_WAIT", "UDP"], view.Lines.Select(line => line.Label).ToArray(), "one band per state in the order of the result");
+        Assert.AreSequenceEqual(["ESTABLISHED", "LISTEN", "TIME_WAIT", "UDP"], [.. view.Lines.Select(line => line.Label)], "one band per state in the order of the result");
         Assert.AreSequenceEqual([10.0, 12.0], view.Lines[0].Values.ToArray(), "the averages of the first state");
         Assert.AreSequenceEqual([2.0, 1.0], view.Lines[3].Values.ToArray(), "the averages of UDP");
-        Assert.AreSequenceEqual(["Sockets"], view.Axes.ToArray(), "the axis");
+        Assert.AreSequenceEqual(["Sockets"], [.. view.Axes], "the axis");
         Assert.IsTrue(view.Stacked, "the bands are stacked");
         Assert.HasCount(result.Times.Count, view.Times, "the steps of the result");
-        Assert.AreSequenceEqual([0, 1, 2, 3], view.Lines.Select(line => line.Color).ToArray(), "a color per band");
+        Assert.AreSequenceEqual([0, 1, 2, 3], [.. view.Lines.Select(line => line.Color)], "a color per band");
         Assert.IsTrue(view.Lines.All(line => line.Scale == 0 && line.Dashed == false), "one scale and no dashes up to six bands");
         Assert.IsTrue(view.Lines.All(line => line.Bridged.All(bridged => bridged == false)), "no band is bridged");
         Assert.IsNull(view.Moment, "no moment is marked");
@@ -83,8 +83,8 @@ public class NetworkChartViewTests
         var view = NetworkChartView.StateChart(NetworkSamples.Rollups(HistorySamples.Base, states, []));
 
         // Assert
-        Assert.AreSequenceEqual([0, 1, 2, 3, 4, 5, 0, 1], view.Lines.Select(line => line.Color).ToArray(), "six colors in turn");
-        Assert.AreSequenceEqual([false, false, false, false, false, false, true, true], view.Lines.Select(line => line.Dashed).ToArray(), "dashed from the seventh");
+        Assert.AreSequenceEqual([0, 1, 2, 3, 4, 5, 0, 1], [.. view.Lines.Select(line => line.Color)], "six colors in turn");
+        Assert.AreSequenceEqual([false, false, false, false, false, false, true, true], [.. view.Lines.Select(line => line.Dashed)], "dashed from the seventh");
     }
 
     /// <summary>
@@ -134,15 +134,15 @@ public class NetworkChartViewTests
         var view = NetworkChartView.ProgramChart(result);
 
         // Assert
-        Assert.AreSequenceEqual(["nginx", "mysqld", "Other programs"], view.Lines.Select(line => line.Label).ToArray(), "the programs in rank order, the other programs on top");
+        Assert.AreSequenceEqual(["nginx", "mysqld", "Other programs"], [.. view.Lines.Select(line => line.Label)], "the programs in rank order, the other programs on top");
         Assert.AreSequenceEqual([8.0, 9.0], view.Lines[0].Values.ToArray(), "the first program");
         Assert.AreSequenceEqual([2.0, 3.0], view.Lines[2].Values.ToArray(), "the other programs");
-        Assert.AreSequenceEqual([4.0, 4.5], view.Lines[0].Minimums.Select(value => value ?? 0).Take(2).ToArray(), "a program carries its minimum");
+        Assert.AreSequenceEqual([4.0, 4.5], [.. view.Lines[0].Minimums.Select(value => value ?? 0).Take(2)], "a program carries its minimum");
         Assert.IsEmpty(view.Lines[2].Minimums, "the other programs have no minimum");
         Assert.IsEmpty(view.Lines[2].Maximums, "the other programs have no maximum");
-        Assert.AreSequenceEqual(["Sockets"], view.Axes.ToArray(), "the axis");
+        Assert.AreSequenceEqual(["Sockets"], [.. view.Axes], "the axis");
         Assert.IsTrue(view.Stacked, "the bands are stacked");
-        Assert.AreSequenceEqual([0, 1, 2], view.Lines.Select(line => line.Color).ToArray(), "a color per band");
+        Assert.AreSequenceEqual([0, 1, 2], [.. view.Lines.Select(line => line.Color)], "a color per band");
     }
 
     /// <summary>
@@ -159,7 +159,7 @@ public class NetworkChartViewTests
         var view = NetworkChartView.ProgramChart(result);
 
         // Assert
-        Assert.AreSequenceEqual(["Other programs"], view.Lines.Select(line => line.Label).ToArray(), "one band");
+        Assert.AreSequenceEqual(["Other programs"], [.. view.Lines.Select(line => line.Label)], "one band");
         Assert.AreSequenceEqual([5.0, 6.0], view.Lines[0].Values.ToArray(), "its values");
     }
 
@@ -243,8 +243,8 @@ public class NetworkChartViewTests
         var table = NetworkChartView.AddressTable(few);
 
         // Assert
-        Assert.AreSequenceEqual(["Address", "Average connections", "Highest in one snapshot"], table.Columns.ToArray(), "the columns");
-        Assert.AreSequenceEqual(["203.0.113.7|12.3|40", "198.51.100.2|3.0|5"], table.Rows.Select(NetworkSamples.Cells).ToArray(), "the rows with the average to one decimal");
+        Assert.AreSequenceEqual(["Address", "Average connections", "Highest in one snapshot"], [.. table.Columns], "the columns");
+        Assert.AreSequenceEqual(["203.0.113.7|12.3|40", "198.51.100.2|3.0|5"], [.. table.Rows.Select(NetworkSamples.Cells)], "the rows with the average to one decimal");
         Assert.AreEqual(string.Empty, table.More, "no further addresses");
     }
 
@@ -277,7 +277,7 @@ public class NetworkChartViewTests
         Assert.AreEqual("203.0.113.1|99.0|1", NetworkSamples.Cells(table.Rows[0]), "the highest average first");
         Assert.AreEqual("203.0.113.20|80.0|20", NetworkSamples.Cells(table.Rows[19]), "the twentieth");
         Assert.AreEqual("and 8 more addresses", table.More, "three beyond the cut and five further addresses of the rollups");
-        Assert.AreSequenceEqual(["c.example", "a.example", "b.example"], tied.Rows.Select(row => HistorySamples.Text(row.Cells[0])).ToArray(), "by average descending, then by address");
+        Assert.AreSequenceEqual(["c.example", "a.example", "b.example"], [.. tied.Rows.Select(row => HistorySamples.Text(row.Cells[0]))], "by average descending, then by address");
     }
 
     /// <summary>
@@ -349,9 +349,9 @@ public class NetworkChartViewTests
         var empty = NetworkChartView.AddressTableNotes(new ConnectionAddressResult());
 
         // Assert
-        Assert.AreSequenceEqual([AddressNote], without.ToArray(), "the count note alone");
-        Assert.AreSequenceEqual([AddressNote, CapNote], with.ToArray(), "the count note, then the note of the cap");
-        Assert.AreSequenceEqual([AddressNote], empty.ToArray(), "the count note for an empty result as well");
+        Assert.AreSequenceEqual([AddressNote], [.. without], "the count note alone");
+        Assert.AreSequenceEqual([AddressNote, CapNote], [.. with], "the count note, then the note of the cap");
+        Assert.AreSequenceEqual([AddressNote], [.. empty], "the count note for an empty result as well");
     }
 
     /// <summary>
@@ -370,8 +370,8 @@ public class NetworkChartViewTests
         var some = NetworkChartView.ChartNotes(data, new ProgramSourceList(), _range, _step);
 
         // Assert
-        Assert.AreSequenceEqual([NoDataNote], none.ToArray(), "an empty result gives only the note");
-        Assert.AreSequenceEqual([StepNote], some.ToArray(), "a result with steps has the step note only");
+        Assert.AreSequenceEqual([NoDataNote], [.. none], "an empty result gives only the note");
+        Assert.AreSequenceEqual([StepNote], [.. some], "a result with steps has the step note only");
     }
 
     /// <summary>
@@ -426,8 +426,8 @@ public class NetworkChartViewTests
                                                   _step);
 
         // Assert
-        Assert.AreSequenceEqual([CutListNote, StartsBeforeNote, IncompleteNote, NotFoldedNote, StepNote], all.ToArray(), "every note in order");
-        Assert.AreSequenceEqual([CutListNote, StepNote], cutOnly.ToArray(), "the cut list and the step note");
+        Assert.AreSequenceEqual([CutListNote, StartsBeforeNote, IncompleteNote, NotFoldedNote, StepNote], [.. all], "every note in order");
+        Assert.AreSequenceEqual([CutListNote, StepNote], [.. cutOnly], "the cut list and the step note");
     }
 
     /// <summary>
@@ -449,7 +449,7 @@ public class NetworkChartViewTests
         var notes = NetworkChartView.ChartNotes(result, new ProgramSourceList(), _range, TimeSpan.FromMinutes(minutes));
 
         // Assert
-        Assert.AreSequenceEqual([$"Each point is the average of {text}; the legend shows the minimum and maximum."], notes.ToArray(), "the step note");
+        Assert.AreSequenceEqual([$"Each point is the average of {text}; the legend shows the minimum and maximum."], [.. notes], "the step note");
     }
 
     /// <summary>

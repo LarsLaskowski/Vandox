@@ -90,13 +90,14 @@ internal static class IncidentSamples
                    Data = new ProcessSnapshot
                           {
                               Complete = true,
-                              Programs = programs.Select(entry => new ProgramAggregate
-                                                                  {
-                                                                      Program = entry.Program,
-                                                                      Count = 1,
-                                                                      RssBytes = entry.Rss
-                                                                  })
-                                                 .ToList()
+                              Programs = [
+                                             .. programs.Select(entry => new ProgramAggregate
+                                                                         {
+                                                                             Program = entry.Program,
+                                                                             Count = 1,
+                                                                             RssBytes = entry.Rss
+                                                                         })
+                                         ]
                           }
                };
     }

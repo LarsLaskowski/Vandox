@@ -237,7 +237,7 @@ public class DovecotLogParserTests
 
         // Assert
         Assert.IsNotEmpty(first.Records, "records were emitted");
-        Assert.AreSequenceEqual(first.Records.Select(RecordingEmitter.Describe).ToList(), second.Records.Select(RecordingEmitter.Describe).ToList(), "same records in the same order");
+        Assert.AreSequenceEqual(first.Records.Select(RecordingEmitter.Describe).ToList(), [.. second.Records.Select(RecordingEmitter.Describe)], "same records in the same order");
         Assert.AreSequenceEqual(first.Skips, second.Skips, "same skips");
     }
 

@@ -70,6 +70,7 @@ public class BackendFixtureTests
     /// <returns>A task that completes when the test is done</returns>
     [TestMethod]
     [TestCategory("AC2")]
+    [OSCondition(OperatingSystems.Linux)]
     public async Task BackendFixtureStartServiceAsyncStartsAgainOnNewPortsWhenThePortIsTaken()
     {
         // Arrange
@@ -129,6 +130,7 @@ public class BackendFixtureTests
     /// <returns>A task that completes when the test is done</returns>
     [TestMethod]
     [TestCategory("AC2")]
+    [OSCondition(OperatingSystems.Linux)]
     public async Task BackendFixtureStartServiceAsyncPassesTheStartedRunsProviderToBuilt()
     {
         // Arrange

@@ -129,7 +129,7 @@ internal static partial class ReportPieces
             }
         }
 
-        return slots.Select(slot => slot ?? string.Empty).ToArray();
+        return [.. slots.Select(slot => slot ?? string.Empty)];
     }
 
     /// <summary>

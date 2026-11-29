@@ -74,11 +74,11 @@ public sealed class ChartData
     {
         var columns = new double?[_series.Length + 1][];
 
-        columns[0] = _times.Select(time => (double?)(time.ToUnixTimeMilliseconds() / 1000.0)).ToArray();
+        columns[0] = [.. _times.Select(time => (double?)(time.ToUnixTimeMilliseconds() / 1000.0))];
 
         for (var index = 0; index < _series.Length; index++)
         {
-            columns[index + 1] = _series[index].Values.ToArray();
+            columns[index + 1] = [.. _series[index].Values];
         }
 
         return columns;

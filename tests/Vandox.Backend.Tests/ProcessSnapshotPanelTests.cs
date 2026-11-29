@@ -71,7 +71,7 @@ public class ProcessSnapshotPanelTests
         Assert.Contains("The list is incomplete.", html, "the note of the snapshot");
         Assert.Contains("2 of 9 processes are listed.", html, "the count of the listed processes");
         Assert.Contains("Snapshot before this moment", html, "the button for the snapshot before");
-        Assert.AreSequenceEqual([before], chosen.ToArray(), "the click reports the time of the snapshot before");
+        Assert.AreSequenceEqual([before], [.. chosen], "the click reports the time of the snapshot before");
     }
 
     /// <summary>

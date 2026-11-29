@@ -50,7 +50,7 @@ public sealed class LogLineReader
     /// <summary>
     /// Gets the line <see cref="ReadAsync"/> returned last, without its line ending. It is valid until the next read.
     /// </summary>
-    public ReadOnlyMemory<byte> Line => new ReadOnlyMemory<byte>(_line, 0, _lineLength);
+    public ReadOnlyMemory<byte> Line => new(_line, 0, _lineLength);
 
     /// <summary>
     /// Gets a value indicating whether the last line was cut to <see cref="MaxLineBytes"/>.

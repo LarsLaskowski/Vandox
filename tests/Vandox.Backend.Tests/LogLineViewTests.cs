@@ -110,11 +110,12 @@ public class LogLineViewTests
         var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         var types = new[] { typeof(StoredRecord), typeof(DataRecord), typeof(IPayload), typeof(LogLine) };
 
-        return typeof(LogLineView).GetFields(flags)
-                                  .Where(field => types.Contains(field.FieldType))
-                                  .Select(field => field.Name)
-                                  .Concat(typeof(LogLineView).GetProperties(flags).Where(property => types.Contains(property.PropertyType)).Select(property => property.Name))
-                                  .ToArray();
+        return [
+                   .. typeof(LogLineView).GetFields(flags)
+                                         .Where(field => types.Contains(field.FieldType))
+                                         .Select(field => field.Name),
+                   .. typeof(LogLineView).GetProperties(flags).Where(property => types.Contains(property.PropertyType)).Select(property => property.Name),
+               ];
     }
 
     #endregion // Methods

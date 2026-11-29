@@ -519,7 +519,7 @@ public class ForensicsReporterTests
     {
         var row = output.Split('\n').Single(line => line.StartsWith($"| {ReportText.English.Backup} |", StringComparison.Ordinal));
 
-        return row.Split('|').Skip(2).Take(2).Select(cell => cell.Trim()).ToList();
+        return [.. row.Split('|').Skip(2).Take(2).Select(cell => cell.Trim())];
     }
 
     /// <summary>

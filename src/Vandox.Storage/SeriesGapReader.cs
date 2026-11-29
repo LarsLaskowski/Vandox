@@ -58,7 +58,7 @@ internal static class SeriesGapReader
         if (sorted.Count > TimeSeriesService.MaxGaps)
         {
             bound = SeriesTime.Earlier(bound, sorted[TimeSeriesService.MaxGaps].From);
-            sorted = sorted.Take(TimeSeriesService.MaxGaps).ToList();
+            sorted = [.. sorted.Take(TimeSeriesService.MaxGaps)];
         }
 
         return (sorted, bound);

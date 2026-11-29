@@ -145,7 +145,7 @@ public class RetentionServiceTests
         var removals = store.RemovalTimes;
 
         // Assert
-        Assert.AreSequenceEqual(Enumerable.Range(0, ticks + 1).Select(tick => _start + (tick * _fiveMinutes)).ToList(), store.FoldTimes.ToList(), "one fold at start and one on every 5-minute tick, each with the clock's time");
+        Assert.AreSequenceEqual(Enumerable.Range(0, ticks + 1).Select(tick => _start + (tick * _fiveMinutes)).ToList(), [.. store.FoldTimes], "one fold at start and one on every 5-minute tick, each with the clock's time");
         Assert.IsLessThan(startCalls.IndexOf(ScriptedRetentionStore.Progress), startCalls.IndexOf(ScriptedRetentionStore.Fold), "the start pass folds before the kill scan");
         Assert.IsLessThan(startCalls.IndexOf(ScriptedRetentionStore.Remove), startCalls.IndexOf(ScriptedRetentionStore.Progress), "the kill scan comes before the removal");
         Assert.HasCount(2, removals, "a removal pass at start and one after an hour, none on the ticks in between");
@@ -765,7 +765,7 @@ public class RetentionServiceTests
     /// <returns>The periods</returns>
     private static List<TimeSpan?> Days(params int?[] days)
     {
-        return days.Select(day => day is { } value ? TimeSpan.FromDays(value) : (TimeSpan?)null).ToList();
+        return [.. days.Select(day => day is { } value ? TimeSpan.FromDays(value) : (TimeSpan?)null)];
     }
 
     /// <summary>
@@ -805,7 +805,7 @@ public class RetentionServiceTests
     /// <param name="values">The field names and their values</param>
     private static void AssertValues(IngestLogEntry entry, params (string Name, string Value)[] values)
     {
-        Assert.AreSequenceEqual(values.Select(value => value.Name).Order(StringComparer.Ordinal).ToList(), entry.Values.Keys.Order(StringComparer.Ordinal).ToList(), $"the fields of {entry.Name}");
+        Assert.AreSequenceEqual(values.Select(value => value.Name).Order(StringComparer.Ordinal).ToList(), [.. entry.Values.Keys.Order(StringComparer.Ordinal)], $"the fields of {entry.Name}");
 
         foreach (var (name, value) in values)
         {

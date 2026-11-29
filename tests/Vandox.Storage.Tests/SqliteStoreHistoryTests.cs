@@ -134,7 +134,7 @@ public partial class SqliteStoreHistoryTests
                          };
 
         // Act
-        var plans = await ExplainAsync(statements.Select(statement => (statement.Name, statement.Sql)).ToList());
+        var plans = await ExplainAsync([.. statements.Select(statement => (statement.Name, statement.Sql))]);
 
         // Assert
         foreach (var (name, sql, table) in statements)
@@ -742,11 +742,12 @@ public partial class SqliteStoreHistoryTests
     /// <returns>The names and texts</returns>
     private static List<(string Name, string Sql)> LatestStampStatements()
     {
-        return typeof(HistoryQueries).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-                                     .Where(field => field is { IsLiteral: true } && field.FieldType == typeof(string) && field.Name.Contains("Latest", StringComparison.Ordinal))
-                                     .Select(field => (field.Name, Sql: (string)field.GetRawConstantValue()!))
-                                     .Where(statement => statement.Sql.Contains("FROM records", StringComparison.Ordinal))
-                                     .ToList();
+        return [
+                   .. typeof(HistoryQueries).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                                            .Where(field => field is { IsLiteral: true } && field.FieldType == typeof(string) && field.Name.Contains("Latest", StringComparison.Ordinal))
+                                            .Select(field => (field.Name, Sql: (string)field.GetRawConstantValue()!))
+                                            .Where(statement => statement.Sql.Contains("FROM records", StringComparison.Ordinal))
+               ];
     }
 
     /// <summary>
@@ -755,12 +756,13 @@ public partial class SqliteStoreHistoryTests
     /// <returns>The names and texts</returns>
     private static List<(string Name, string Sql)> SourceStampStatements()
     {
-        return typeof(HistoryQueries).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-                                     .Where(field => field is { IsLiteral: true } && field.FieldType == typeof(string))
-                                     .Select(field => (field.Name, Sql: (string)field.GetRawConstantValue()!))
-                                     .Where(statement => statement.Name.Contains("Latest", StringComparison.Ordinal) == false)
-                                     .Where(statement => statement.Sql.Contains("FROM records", StringComparison.Ordinal) && statement.Sql.Contains("source = $source", StringComparison.Ordinal))
-                                     .ToList();
+        return [
+                   .. typeof(HistoryQueries).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                                            .Where(field => field is { IsLiteral: true } && field.FieldType == typeof(string))
+                                            .Select(field => (field.Name, Sql: (string)field.GetRawConstantValue()!))
+                                            .Where(statement => statement.Name.Contains("Latest", StringComparison.Ordinal) == false)
+                                            .Where(statement => statement.Sql.Contains("FROM records", StringComparison.Ordinal) && statement.Sql.Contains("source = $source", StringComparison.Ordinal))
+               ];
     }
 
     /// <summary>

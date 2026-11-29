@@ -1691,7 +1691,7 @@ public class BatchDecoderTests
             foreach (var pair in jsonObject)
             {
                 path.Add(pair.Key);
-                members.Add(path.ToArray());
+                members.Add([.. path]);
                 CollectPaths(pair.Value, path, members, elements);
                 path.RemoveAt(path.Count - 1);
             }
@@ -1704,7 +1704,7 @@ public class BatchDecoderTests
 
                 if (index == 0 && jsonArray[index] is JsonObject)
                 {
-                    elements.Add(path.ToArray());
+                    elements.Add([.. path]);
                 }
 
                 CollectPaths(jsonArray[index], path, members, elements);
@@ -1919,18 +1919,17 @@ public class BatchDecoderTests
     {
         var metric = BatchBuilder.Metric(1);
 
-        return
-        [
-            ("message", BatchBuilder.Header, LogLine($"a{value}b", 1), 2),
-            ("kind", BatchBuilder.Header, metric.Replace("\"kind\":\"metric\"", $"\"kind\":\"metric{value}\"", StringComparison.Ordinal), 2),
-            ("header agent_id", BatchBuilder.Header.Replace("agent-1", $"agent-1{value}", StringComparison.Ordinal), metric, 1),
-            ("label value", BatchBuilder.Header, metric.Replace("\"value\":1.5", $"\"value\":1.5,\"labels\":{{\"a\":\"{value}\"}}", StringComparison.Ordinal), 2),
-            ("unit", BatchBuilder.Header, metric.Replace("\"value\":1.5", $"\"value\":1.5,\"unit\":\"{value}\"", StringComparison.Ordinal), 2),
-            ("unknown envelope value", BatchBuilder.Header, RecordWithMembers($"\"x\":\"{value}\""), 2),
-            ("unknown payload value in a list", BatchBuilder.Header, metric.Replace("\"value\":1.5", $"\"value\":1.5,\"x\":[\"{value}\"]", StringComparison.Ordinal), 2),
-            ("unknown header value", HeaderWithMembers($"\"x\":\"{value}\""), metric, 1),
-            ("header of major 2", $"{{\"format_major\":2,\"x\":\"{value}\"}}", metric, 1)
-        ];
+        return [
+                   ("message", BatchBuilder.Header, LogLine($"a{value}b", 1), 2),
+                   ("kind", BatchBuilder.Header, metric.Replace("\"kind\":\"metric\"", $"\"kind\":\"metric{value}\"", StringComparison.Ordinal), 2),
+                   ("header agent_id", BatchBuilder.Header.Replace("agent-1", $"agent-1{value}", StringComparison.Ordinal), metric, 1),
+                   ("label value", BatchBuilder.Header, metric.Replace("\"value\":1.5", $"\"value\":1.5,\"labels\":{{\"a\":\"{value}\"}}", StringComparison.Ordinal), 2),
+                   ("unit", BatchBuilder.Header, metric.Replace("\"value\":1.5", $"\"value\":1.5,\"unit\":\"{value}\"", StringComparison.Ordinal), 2),
+                   ("unknown envelope value", BatchBuilder.Header, RecordWithMembers($"\"x\":\"{value}\""), 2),
+                   ("unknown payload value in a list", BatchBuilder.Header, metric.Replace("\"value\":1.5", $"\"value\":1.5,\"x\":[\"{value}\"]", StringComparison.Ordinal), 2),
+                   ("unknown header value", HeaderWithMembers($"\"x\":\"{value}\""), metric, 1),
+                   ("header of major 2", $"{{\"format_major\":2,\"x\":\"{value}\"}}", metric, 1)
+               ];
     }
 
     /// <summary>

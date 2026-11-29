@@ -240,7 +240,7 @@ public class SqliteStoreIncidentBrowserTests
         Assert.IsTrue(full.More, "the 65th is reported as more");
         Assert.AreEqual(1L, full.Notes[0].WrittenFor, "the first number");
         Assert.AreEqual(64L, full.Notes[^1].WrittenFor, "the last number");
-        Assert.AreSequenceEqual(Enumerable.Range(1, 64).Select(number => (long)number).ToArray(), full.Notes.Select(note => note.WrittenFor).ToArray(), "ordered by the number written for");
+        Assert.AreSequenceEqual([.. Enumerable.Range(1, 64).Select(number => (long)number)], [.. full.Notes.Select(note => note.WrittenFor)], "ordered by the number written for");
         Assert.HasCount(StorageLimits.MaxNotesRead, exact.Notes, "64 notes are still 64");
         Assert.IsFalse(exact.More, "exactly 64 notes are no more");
     }
@@ -296,10 +296,10 @@ public class SqliteStoreIncidentBrowserTests
                                                         TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual(new long[] { 5, 4, 3, 2, 1, 6 }, all.Select(summary => summary.Id).ToArray(), "newest start first, equal starts by descending number");
-        Assert.AreSequenceEqual(new long[] { 5, 4 }, first.Select(summary => summary.Id).ToArray(), "the first page");
-        Assert.AreSequenceEqual(new long[] { 3, 2 }, second.Select(summary => summary.Id).ToArray(), "the second page continues across equal starts");
-        Assert.AreSequenceEqual(new long[] { 1, 6 }, third.Select(summary => summary.Id).ToArray(), "the third page");
+        Assert.AreSequenceEqual([5, 4, 3, 2, 1, 6], [.. all.Select(summary => summary.Id)], "newest start first, equal starts by descending number");
+        Assert.AreSequenceEqual([5, 4], [.. first.Select(summary => summary.Id)], "the first page");
+        Assert.AreSequenceEqual([3, 2], [.. second.Select(summary => summary.Id)], "the second page continues across equal starts");
+        Assert.AreSequenceEqual([1, 6], [.. third.Select(summary => summary.Id)], "the third page");
         Assert.IsEmpty(fourth, "nothing is left after the last incident");
         Assert.AreEqual(Hour(12), all[0].Start, "start of the newest incident");
         Assert.AreEqual(Hour(14), all[0].End, "end of the newest incident");

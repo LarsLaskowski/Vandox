@@ -71,7 +71,7 @@ public sealed class TimelineEntry
                    Host = detected.Host,
                    Texts = detected.Texts.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
                    Numbers = detected.Numbers.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
-                   RecordIds = detected.RecordIds.Take(IncidentLimits.MaxRecordIds).ToList(),
+                   RecordIds = [.. detected.RecordIds.Take(IncidentLimits.MaxRecordIds)],
                    LineCount = detected.LineCount
                };
     }

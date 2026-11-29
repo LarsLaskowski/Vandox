@@ -177,24 +177,24 @@ public sealed class IncidentDetailView
                    CreatedAt = stored.CreatedAt,
                    UpdatedAt = stored.UpdatedAt,
                    KillCount = incident.KillCount,
-                   Kills = incident.Kills.Select(Kill).ToList(),
+                   Kills = [.. incident.Kills.Select(Kill)],
                    Growth = growth,
                    GrowthState = IncidentRowView.GrowthText(hypothesis, growth.Count),
-                   Consumers = hypothesis.Consumers.Select(item => Amount(item.Program, IncidentsView.Mib(item.RssBytes))).ToList(),
+                   Consumers = [.. hypothesis.Consumers.Select(item => Amount(item.Program, IncidentsView.Mib(item.RssBytes)))],
                    Backup = IncidentRowView.BackupText(hypothesis),
-                   BackupPrograms = hypothesis.BackupPrograms.Select(name => LogText.Runs(name, LogText.MaxShortChars, IncidentsView.MaxTextRuns)).ToList(),
+                   BackupPrograms = [.. hypothesis.BackupPrograms.Select(name => LogText.Runs(name, LogText.MaxShortChars, IncidentsView.MaxTextRuns))],
                    RecentBootAt = hypothesis.RecentBootAt,
                    SnapshotCount = hypothesis.SnapshotCount,
                    ServiceEvents = hypothesis.ServiceEvents,
-                   Timeline = incident.Timeline.Select(Entry).ToList(),
+                   Timeline = [.. incident.Timeline.Select(Entry)],
                    TimelineOmitted = incident.TimelineOmitted,
                    PeakAt = peak?.At,
                    PeakSockets = peak?.Sockets ?? 0,
                    PeakSnapshots = peak?.Snapshots ?? 0,
                    PeakProcesses = peak?.Processes.Select(process => Amount(process.Command, Number(process.Count))).ToList() ?? [],
-                   Extremes = incident.Metrics.Select(Extreme).ToList(),
-                   NewTemplates = incident.NewTemplates.Select(template => Template(template.Source, template.Program, template.Template, template.FirstSeen, template.Count, string.Empty)).ToList(),
-                   TemplateSpikes = incident.TemplateSpikes.Select(spike => Template(spike.Source, spike.Program, spike.Template, spike.Hour, spike.Count, Number(spike.UsualLevel))).ToList()
+                   Extremes = [.. incident.Metrics.Select(Extreme)],
+                   NewTemplates = [.. incident.NewTemplates.Select(template => Template(template.Source, template.Program, template.Template, template.FirstSeen, template.Count, string.Empty))],
+                   TemplateSpikes = [.. incident.TemplateSpikes.Select(spike => Template(spike.Source, spike.Program, spike.Template, spike.Hour, spike.Count, Number(spike.UsualLevel)))]
                };
     }
 
@@ -284,7 +284,7 @@ public sealed class IncidentDetailView
                    Marker = Marker(entry.Type),
                    Type = LogText.Runs(entry.Type, LogText.MaxShortChars, IncidentsView.MaxTextRuns),
                    Host = LogText.Runs(entry.Host, LogText.MaxShortChars, IncidentsView.MaxTextRuns),
-                   Texts = texts.Select(text => LogText.Runs(text, IncidentsView.MaxTimelineTextChars, IncidentsView.MaxTextRuns)).ToList(),
+                   Texts = [.. texts.Select(text => LogText.Runs(text, IncidentsView.MaxTimelineTextChars, IncidentsView.MaxTextRuns))],
                    LineCount = entry.LineCount
                };
     }

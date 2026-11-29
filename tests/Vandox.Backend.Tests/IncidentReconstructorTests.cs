@@ -581,7 +581,7 @@ public class IncidentReconstructorTests
         var start = _late - _logPeriod;
         var kills = new[] { start, start.AddMinutes(80), start.AddMinutes(160) };
 
-        await IncidentSamples.WriteAsync(store, TestContext.CancellationToken, kills.Select(at => IncidentSamples.Kill(at)).ToArray());
+        await IncidentSamples.WriteAsync(store, TestContext.CancellationToken, [.. kills.Select(at => IncidentSamples.Kill(at))]);
 
         // Act
         var result = await RunRetainedAsync(store);

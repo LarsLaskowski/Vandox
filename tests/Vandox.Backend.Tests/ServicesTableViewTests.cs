@@ -42,10 +42,10 @@ public class ServicesTableViewTests
         var sshd = ServicesSamples.CellTexts(table.Units.Rows.Single(row => HistorySamples.Text(row.Cells[0]) == "sshd.service"));
 
         Assert.AreEqual(ServicesView.ServicesHeading, table.Units.Heading, "the caption of the table");
-        Assert.AreSequenceEqual(["Unit", "Available", "Not available", "Unknown", "Restarts", "Last restart", "Latest state"], table.Units.Columns.ToArray(), "the columns");
-        Assert.AreSequenceEqual([ServicesSamples.Nginx, "99.7 %", "2 h 0 min", "0 s", "0", "none"], nginx.Take(6).ToArray(), "the cells before the latest state");
+        Assert.AreSequenceEqual(["Unit", "Available", "Not available", "Unknown", "Restarts", "Last restart", "Latest state"], [.. table.Units.Columns], "the columns");
+        Assert.AreSequenceEqual([ServicesSamples.Nginx, "99.7 %", "2 h 0 min", "0 s", "0", "none"], [.. nginx.Take(6)], "the cells before the latest state");
         Assert.AreEqual("failed (failed), 2026-10-01 08:00:00 UTC", nginx[6], "the latest state with its sub state and its time");
-        Assert.AreSequenceEqual(["sshd.service", "100.0 %", "0 s", "0 s", "0", "none"], sshd.Take(6).ToArray(), "no time not available reads 100.0 %");
+        Assert.AreSequenceEqual(["sshd.service", "100.0 %", "0 s", "0 s", "0", "none"], [.. sshd.Take(6)], "no time not available reads 100.0 %");
         Assert.StartsWith("active (running), ", sshd[6], "the latest state of the other unit");
         Assert.IsFalse(table.Empty, "units are listed");
     }
@@ -66,7 +66,7 @@ public class ServicesTableViewTests
         // Assert
         var cells = ServicesSamples.CellTexts(table.Units.Rows.Single());
 
-        Assert.AreSequenceEqual(["gone.service", "unknown", "0 s", "30 d 0 h"], cells.Take(4).ToArray(), "no known time: the share is unknown, never a number");
+        Assert.AreSequenceEqual(["gone.service", "unknown", "0 s", "30 d 0 h"], [.. cells.Take(4)], "no known time: the share is unknown, never a number");
     }
 
     /// <summary>
@@ -134,8 +134,8 @@ public class ServicesTableViewTests
         var nginx = ServicesSamples.CellTexts(table.Units.Rows[1]);
 
         Assert.AreEqual(ServicesSamples.PhpFpm, php[0], "the unit with restarts is first");
-        Assert.AreSequenceEqual(["3", "2026-09-30 10:00:05"], php.Skip(4).Take(2).ToArray(), "three restarts and the time of the latest");
-        Assert.AreSequenceEqual(["0", "none"], nginx.Skip(4).Take(2).ToArray(), "no restart");
+        Assert.AreSequenceEqual(["3", "2026-09-30 10:00:05"], [.. php.Skip(4).Take(2)], "three restarts and the time of the latest");
+        Assert.AreSequenceEqual(["0", "none"], [.. nginx.Skip(4).Take(2)], "no restart");
     }
 
     /// <summary>
@@ -161,8 +161,8 @@ public class ServicesTableViewTests
 
         // Assert
         Assert.AreEqual(ServicesView.RestartsHeading, table.Restarts.Heading, "the caption of the list");
-        Assert.AreSequenceEqual(["Time", "Unit"], table.Restarts.Columns.ToArray(), "the columns of the list");
-        Assert.AreSequenceEqual(["2026-09-21 10:00:00|nginx.service", "2026-09-26 10:00:00|php-fpm.service", "2026-09-30 10:00:05|php-fpm.service"], table.Restarts.Rows.Select(ServicesSamples.Cells).ToArray(), "time and unit in time order");
+        Assert.AreSequenceEqual(["Time", "Unit"], [.. table.Restarts.Columns], "the columns of the list");
+        Assert.AreSequenceEqual(["2026-09-21 10:00:00|nginx.service", "2026-09-26 10:00:00|php-fpm.service", "2026-09-30 10:00:05|php-fpm.service"], [.. table.Restarts.Rows.Select(ServicesSamples.Cells)], "time and unit in time order");
     }
 
     /// <summary>
@@ -209,7 +209,7 @@ public class ServicesTableViewTests
         var complete = ServicesTableView.Build(availability, new SeriesMarkerList(), _month);
 
         // Assert
-        Assert.AreSequenceEqual(["Restarts after 2026-09-25 08:30:15 UTC are not counted."], incomplete.Notes.ToArray(), "the note of the cut restarts");
+        Assert.AreSequenceEqual(["Restarts after 2026-09-25 08:30:15 UTC are not counted."], [.. incomplete.Notes], "the note of the cut restarts");
         Assert.IsEmpty(complete.Notes, "a complete read has no note");
     }
 
@@ -306,7 +306,7 @@ public class ServicesTableViewTests
         var none = ServicesTableView.Build(ServicesSamples.Availability(units), new SeriesMarkerList(), _month);
 
         // Assert
-        Assert.AreSequenceEqual(["The systemd collector recorded gaps in this range (it failed, or it refused a unit's state); that time counts as unknown for every unit."], gaps.Notes.ToArray(), "the note of the gaps");
+        Assert.AreSequenceEqual(["The systemd collector recorded gaps in this range (it failed, or it refused a unit's state); that time counts as unknown for every unit."], [.. gaps.Notes], "the note of the gaps");
         Assert.IsEmpty(none.Notes, "no gap, no note");
     }
 
@@ -340,7 +340,7 @@ public class ServicesTableViewTests
                                     "Gaps after 2026-09-10 04:05:06 UTC are not read; the time after it counts as unknown.",
                                     "Restarts after 2026-09-25 08:30:15 UTC are not counted."
                                 ],
-                                table.Notes.ToArray(),
+                                [.. table.Notes],
                                 "the notes in the order of the edge cases");
     }
 

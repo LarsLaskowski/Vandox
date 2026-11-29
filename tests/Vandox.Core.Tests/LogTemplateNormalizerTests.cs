@@ -222,13 +222,19 @@ public class LogTemplateNormalizerTests
     /// <summary>
     /// A lone surrogate becomes U+FFFD and a valid pair stays.
     /// </summary>
-    /// <param name="message">The message</param>
-    /// <param name="expected">The expected template</param>
-    /// <param name="loneSurrogates">The number of lone surrogates the message must hold</param>
+    /// <param name="scenario">The scenario, whose text is built at runtime because a lone surrogate cannot be serialized as test data</param>
     [TestMethod]
-    [DynamicData(nameof(LoneSurrogateCases))]
-    public void LogTemplateNormalizerReplacesLoneSurrogates(string message, string expected, int loneSurrogates)
+    [DataRow("high surrogate between letters")]
+    [DataRow("low surrogate at the end")]
+    [DataRow("two high surrogates")]
+    [DataRow("low surrogate before high surrogate")]
+    [DataRow("high surrogate at the end")]
+    [DataRow("valid pair")]
+    public void LogTemplateNormalizerReplacesLoneSurrogates(string scenario)
     {
+        // Arrange
+        var (message, expected, loneSurrogates) = LoneSurrogateCase(scenario);
+
         // Act
         var template = LogTemplateNormalizer.Normalize(message);
         var roundTrip = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(template));
@@ -436,10 +442,11 @@ public class LogTemplateNormalizerTests
     }
 
     /// <summary>
-    /// Builds the lone-surrogate cases at runtime, because a lone surrogate in an attribute literal is corrupted in the assembly metadata.
+    /// Builds a lone-surrogate case at runtime, because a lone surrogate in an attribute literal is corrupted in the assembly metadata and cannot be serialized as test data.
     /// </summary>
-    /// <returns>The messages, the expected templates and the number of lone surrogates of each message</returns>
-    private static IEnumerable<(string Message, string Expected, int LoneSurrogates)> LoneSurrogateCases()
+    /// <param name="scenario">The scenario</param>
+    /// <returns>The message, the expected template and the number of lone surrogates of the message</returns>
+    private static (string Message, string Expected, int LoneSurrogates) LoneSurrogateCase(string scenario)
     {
         const char highSurrogate = (char)0xD800;
         const char lowSurrogate = (char)0xDC00;
@@ -447,12 +454,37 @@ public class LogTemplateNormalizerTests
         const char emojiLow = (char)0xDE00;
         const char replacement = (char)0xFFFD;
 
-        yield return (string.Concat("a", highSurrogate, "b"), string.Concat("a", replacement, "b"), 1);
-        yield return (string.Concat("a", lowSurrogate), string.Concat("a", replacement), 1);
-        yield return (string.Concat(highSurrogate, highSurrogate), string.Concat(replacement, replacement), 2);
-        yield return (string.Concat(lowSurrogate, highSurrogate), string.Concat(replacement, replacement), 2);
-        yield return (string.Concat("x", emojiHigh), string.Concat("x", replacement), 1);
-        yield return (string.Concat("x", emojiHigh, emojiLow, "y"), string.Concat("x", emojiHigh, emojiLow, "y"), 0);
+        if (scenario == "high surrogate between letters")
+        {
+            return (string.Concat("a", highSurrogate, "b"), string.Concat("a", replacement, "b"), 1);
+        }
+
+        if (scenario == "low surrogate at the end")
+        {
+            return (string.Concat("a", lowSurrogate), string.Concat("a", replacement), 1);
+        }
+
+        if (scenario == "two high surrogates")
+        {
+            return (string.Concat(highSurrogate, highSurrogate), string.Concat(replacement, replacement), 2);
+        }
+
+        if (scenario == "low surrogate before high surrogate")
+        {
+            return (string.Concat(lowSurrogate, highSurrogate), string.Concat(replacement, replacement), 2);
+        }
+
+        if (scenario == "high surrogate at the end")
+        {
+            return (string.Concat("x", emojiHigh), string.Concat("x", replacement), 1);
+        }
+
+        if (scenario == "valid pair")
+        {
+            return (string.Concat("x", emojiHigh, emojiLow, "y"), string.Concat("x", emojiHigh, emojiLow, "y"), 0);
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(scenario), scenario, "unknown scenario");
     }
 
     /// <summary>

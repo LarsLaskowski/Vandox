@@ -749,7 +749,7 @@ public class BuiltInSignaturesTests
 
         // Assert
         Assert.AreSequenceEqual(["mariadb_recovery_start", "mariadb_recovery_end", "mariadb_crash", "mariadb_recovery_start", "mariadb_recovery_end"], events.Select(detected => detected.SignatureId).ToList(), "events in time order");
-        Assert.AreSequenceEqual(withEvent.Select(pair => pair.Id).ToList(), events.Select(detected => detected.RecordIds.Single()).ToList(), "each event has the one ID of its entry");
+        Assert.AreSequenceEqual(withEvent.Select(pair => pair.Id).ToList(), [.. events.Select(detected => detected.RecordIds.Single())], "each event has the one ID of its entry");
         Assert.AreEqual("n:signal=6", SignatureSamples.Fields(events[2]), "signal of the crash");
         Assert.IsTrue(events.All(detected => detected.LineCount == 1), "one line each");
     }
@@ -934,7 +934,7 @@ public class BuiltInSignaturesTests
 
         Assert.IsEmpty(emitter.Skips, $"nothing of {name} is skipped");
 
-        return emitter.Records.Select((record, index) => ((long)idOffset + index + 1, record)).ToList();
+        return [.. emitter.Records.Select((record, index) => ((long)idOffset + index + 1, record))];
     }
 
     /// <summary>

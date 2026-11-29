@@ -223,8 +223,8 @@ public class ServeTests
         Assert.AreEqual(HttpStatusCode.OK, healthy.StatusCode, "healthy");
         Assert.AreEqual(0, code, "the run ends cleanly");
         Assert.IsTrue(broken.StatusCode is HttpStatusCode.OK or HttpStatusCode.ServiceUnavailable, "the check answers after the database file is gone");
-        Assert.AreSequenceEqual(new[] { SecurityHeadersMiddleware.ContentTypeOptions }, HeaderValues(broken, "X-Content-Type-Options"), "exactly one content type options value on the second answer");
-        Assert.AreSequenceEqual(new[] { SecurityHeadersMiddleware.ContentSecurityPolicy }, HeaderValues(broken, "Content-Security-Policy"), "exactly one policy on the second answer");
+        Assert.AreSequenceEqual([SecurityHeadersMiddleware.ContentTypeOptions], HeaderValues(broken, "X-Content-Type-Options"), "exactly one content type options value on the second answer");
+        Assert.AreSequenceEqual([SecurityHeadersMiddleware.ContentSecurityPolicy], HeaderValues(broken, "Content-Security-Policy"), "exactly one policy on the second answer");
     }
 
     /// <summary>
@@ -1573,7 +1573,7 @@ public class ServeTests
     /// <returns>The values</returns>
     private static object?[] FieldValues(object instance)
     {
-        return instance.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).Select(field => field.GetValue(instance)).ToArray();
+        return [.. instance.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).Select(field => field.GetValue(instance))];
     }
 
     /// <summary>
@@ -1599,7 +1599,7 @@ public class ServeTests
     /// <returns>The values, empty when the header is absent</returns>
     private static string[] HeaderValues(HttpResponseMessage response, string name)
     {
-        return response.Headers.TryGetValues(name, out var values) ? values.ToArray() : [];
+        return response.Headers.TryGetValues(name, out var values) ? [.. values] : [];
     }
 
     /// <summary>

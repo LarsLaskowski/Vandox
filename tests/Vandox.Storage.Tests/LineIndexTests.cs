@@ -35,8 +35,8 @@ public class LineIndexTests
         var again = await index.MatchAsync([(1, "other")], "\"ww\"", TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual([1L], phrase.Order().ToArray(), "the phrase is in line 1 only");
-        Assert.AreSequenceEqual([3L], word.Order().ToArray(), "the lines of the first call are not matched again");
+        Assert.AreSequenceEqual([1L], [.. phrase.Order()], "the phrase is in line 1 only");
+        Assert.AreSequenceEqual([3L], [.. word.Order()], "the lines of the first call are not matched again");
         Assert.IsEmpty(again, "an ID of an earlier call can be used with another message");
     }
 
@@ -65,8 +65,8 @@ public class LineIndexTests
 
         // Assert
         Assert.AreSequenceEqual(["message", $"tokenize='{LineIndex.Tokenizer}'"], options, "every option of the stored index but the content table: the column, no detail, no prefix, the tokenizer");
-        Assert.AreSequenceEqual([1L, 2L], matched.Order().ToArray(), "case and diacritics are ignored, a hyphen separates");
-        Assert.AreSequenceEqual([4L, 5L, 6L], dotted.Order().ToArray(), "dots and underscores separate parts");
+        Assert.AreSequenceEqual([1L, 2L], [.. matched.Order()], "case and diacritics are ignored, a hyphen separates");
+        Assert.AreSequenceEqual([4L, 5L, 6L], [.. dotted.Order()], "dots and underscores separate parts");
     }
 
     /// <summary>
@@ -158,7 +158,7 @@ public class LineIndexTests
 
         parts.Add(current.ToString());
 
-        return parts.Select(part => string.Join(' ', part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace(" = ", "=", StringComparison.Ordinal).Replace("= ", "=", StringComparison.Ordinal).Replace(" =", "=", StringComparison.Ordinal)).ToArray();
+        return [.. parts.Select(part => string.Join(' ', part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace(" = ", "=", StringComparison.Ordinal).Replace("= ", "=", StringComparison.Ordinal).Replace(" =", "=", StringComparison.Ordinal))];
     }
 
     /// <summary>

@@ -68,7 +68,7 @@ public partial class HistoryChartInteropTests
         // Assert
         Assert.AreEqual(412.5, width, "the width of the script");
         Assert.AreEqual(412.5, again, "the width of a second read");
-        Assert.AreSequenceEqual(["runtime.import", "module.width", "module.width"], runtime.Calls.Select(call => $"{call.Target}.{call.Identifier}").ToArray(), "one import, then the reads");
+        Assert.AreSequenceEqual(["runtime.import", "module.width", "module.width"], [.. runtime.Calls.Select(call => $"{call.Target}.{call.Identifier}")], "one import, then the reads");
         Assert.AreSequenceEqual<object?>([ChartInterop.ModulePath], runtime.Calls[0].Arguments, "the module path of the other charts");
         Assert.AreEqual(host, runtime.Calls[1].Arguments[0], "the host element");
         Assert.AreEqual(TestContext.CancellationToken, runtime.Calls[1].CancellationToken, "the token");
@@ -100,7 +100,7 @@ public partial class HistoryChartInteropTests
         var marks = setup.GetProperty("marks");
 
         Assert.IsTrue(drawn, "the chart was drawn");
-        Assert.AreSequenceEqual(_firstDrawSequence, runtime.Calls.Select(call => $"{call.Target}.{call.Identifier}").ToArray(), "import, then one draw");
+        Assert.AreSequenceEqual(_firstDrawSequence, [.. runtime.Calls.Select(call => $"{call.Target}.{call.Identifier}")], "import, then one draw");
         Assert.HasCount(4, draw.Arguments, "host, setup, columns and events");
         Assert.AreEqual(host, draw.Arguments[0], "the host element");
         Assert.AreEqual(TestContext.CancellationToken, draw.CancellationToken, "the token");
@@ -115,10 +115,10 @@ public partial class HistoryChartInteropTests
         Assert.AreEqual(1, lines[1].GetProperty("scale").GetInt32(), "the scale of the second line");
         Assert.AreEqual(5, lines[1].GetProperty("color").GetInt32(), "the color of the second line");
         Assert.IsTrue(lines[1].GetProperty("dashed").GetBoolean(), "the second line is dashed");
-        Assert.AreSequenceEqual([2], lines[0].GetProperty("bridges").EnumerateArray().Select(index => index.GetInt32()).ToArray(), "the bridged point of the first line");
+        Assert.AreSequenceEqual([2], [.. lines[0].GetProperty("bridges").EnumerateArray().Select(index => index.GetInt32())], "the bridged point of the first line");
         Assert.AreEqual(0, lines[1].GetProperty("bridges").GetArrayLength(), "the second line bridges nothing");
-        Assert.AreSequenceEqual([1.0, 2.0, 2.5], lines[0].GetProperty("minimums").EnumerateArray().Select(value => value.GetDouble()).ToArray(), "the minimums of the first line at a step");
-        Assert.AreSequenceEqual([3.0, 4.0, 4.5], lines[0].GetProperty("maximums").EnumerateArray().Select(value => value.GetDouble()).ToArray(), "the maximums of the first line at a step");
+        Assert.AreSequenceEqual([1.0, 2.0, 2.5], [.. lines[0].GetProperty("minimums").EnumerateArray().Select(value => value.GetDouble())], "the minimums of the first line at a step");
+        Assert.AreSequenceEqual([3.0, 4.0, 4.5], [.. lines[0].GetProperty("maximums").EnumerateArray().Select(value => value.GetDouble())], "the maximums of the first line at a step");
         Assert.AreEqual(3, marks.GetArrayLength(), "three marks");
         Assert.IsTrue(KindIs(marks[0], MarkerKind.OomKill), "the first mark is a kill");
         Assert.AreEqual(Seconds(_start.AddMinutes(1)), marks[0].GetProperty("at").GetDouble(), "the time of the kill");
@@ -133,7 +133,7 @@ public partial class HistoryChartInteropTests
         var columns = (double?[][])draw.Arguments[2]!;
 
         Assert.HasCount(3, columns, "the times and two lines");
-        Assert.AreSequenceEqual([Seconds(_start), Seconds(_start.AddMinutes(1)), Seconds(_start.AddMinutes(2))], columns[0].Select(time => time!.Value).ToArray(), "the times in Unix seconds");
+        Assert.AreSequenceEqual([Seconds(_start), Seconds(_start.AddMinutes(1)), Seconds(_start.AddMinutes(2))], [.. columns[0].Select(time => time!.Value)], "the times in Unix seconds");
         Assert.AreSequenceEqual<double?>([2.0, 3.0, null], columns[1], "the values of the first line, null for the gap");
         Assert.AreSequenceEqual<double?>([null, 7.0, 8.0], columns[2], "the values of the second line");
     }
@@ -198,7 +198,7 @@ public partial class HistoryChartInteropTests
         await interop.RenderAsync(host, View(), events, TestContext.CancellationToken);
 
         // Assert
-        Assert.AreSequenceEqual(_redrawSequence, runtime.Calls.Select(call => $"{call.Target}.{call.Identifier}").ToArray(), "the old chart is destroyed and disposed before the next draw");
+        Assert.AreSequenceEqual(_redrawSequence, [.. runtime.Calls.Select(call => $"{call.Target}.{call.Identifier}")], "the old chart is destroyed and disposed before the next draw");
     }
 
     /// <summary>
@@ -326,7 +326,7 @@ public partial class HistoryChartInteropTests
         await interop.DisposeAsync();
 
         // Assert
-        Assert.AreSequenceEqual(_disposeSequence, runtime.Calls.Select(call => $"{call.Target}.{call.Identifier}").ToArray(), "the chart is destroyed, then the chart and the module are disposed");
+        Assert.AreSequenceEqual(_disposeSequence, [.. runtime.Calls.Select(call => $"{call.Target}.{call.Identifier}")], "the chart is destroyed, then the chart and the module are disposed");
         Assert.HasCount(after, runtime.Calls, "a second disposal calls nothing");
     }
 
@@ -350,7 +350,7 @@ public partial class HistoryChartInteropTests
         await interop.DisposeAsync();
 
         // Assert
-        Assert.Contains("chart.destroy", runtime.Calls.Select(call => $"{call.Target}.{call.Identifier}").ToArray(), "the chart was to be destroyed");
+        Assert.Contains("chart.destroy", [.. runtime.Calls.Select(call => $"{call.Target}.{call.Identifier}")], "the chart was to be destroyed");
     }
 
     /// <summary>

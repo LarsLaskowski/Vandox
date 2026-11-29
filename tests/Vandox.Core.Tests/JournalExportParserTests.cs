@@ -615,7 +615,7 @@ public class JournalExportParserTests
             builder.Text("__REALTIME_TIMESTAMP", (micros + index).ToString(CultureInfo.InvariantCulture))
                    .Text("SYSLOG_IDENTIFIER", "kernel")
                    .Text("_HOSTNAME", "web-1")
-                   .Text("MESSAGE", Enumerable.Repeat((byte)0xFF, 200).ToArray())
+                   .Text("MESSAGE", [.. Enumerable.Repeat((byte)0xFF, 200)])
                    .End();
         }
 
@@ -652,7 +652,7 @@ public class JournalExportParserTests
 
         // Assert
         Assert.IsNotEmpty(first.Records, "records were emitted");
-        Assert.AreSequenceEqual(first.Records.Select(RecordingEmitter.Describe).ToList(), second.Records.Select(RecordingEmitter.Describe).ToList(), "same records in the same order");
+        Assert.AreSequenceEqual(first.Records.Select(RecordingEmitter.Describe).ToList(), [.. second.Records.Select(RecordingEmitter.Describe)], "same records in the same order");
         Assert.AreSequenceEqual(first.Skips, second.Skips, "same skips");
     }
 
@@ -984,7 +984,7 @@ public class JournalExportParserTests
         // Assert
         Assert.AreEqual(1, emitter.Calls, "the emitter is not called again");
         Assert.HasCount(1, emitter.Records, "only the line of sshd");
-        Assert.AreSequenceEqual(complete.Records.Take(1).Select(RecordingEmitter.Describe).ToList(), emitter.Records.Select(RecordingEmitter.Describe).ToList(), "a prefix of the complete parse");
+        Assert.AreSequenceEqual(complete.Records.Take(1).Select(RecordingEmitter.Describe).ToList(), [.. emitter.Records.Select(RecordingEmitter.Describe)], "a prefix of the complete parse");
         Assert.HasCount(2, complete.Records, "the complete parse has the line of sshd and the entry");
     }
 
@@ -1028,7 +1028,7 @@ public class JournalExportParserTests
 
         // Assert
         Assert.IsNotEmpty(first.Records, "records were emitted");
-        Assert.AreSequenceEqual(first.Records.Select(RecordingEmitter.Describe).ToList(), second.Records.Select(RecordingEmitter.Describe).ToList(), "same records in the same order");
+        Assert.AreSequenceEqual(first.Records.Select(RecordingEmitter.Describe).ToList(), [.. second.Records.Select(RecordingEmitter.Describe)], "same records in the same order");
     }
 
     /// <summary>

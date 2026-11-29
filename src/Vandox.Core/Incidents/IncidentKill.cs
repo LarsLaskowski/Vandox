@@ -78,7 +78,7 @@ public sealed class IncidentKill
                    VictimCommand = detected.Texts.GetValueOrDefault("victim_command", string.Empty),
                    AnonRssBytes = Number(detected, "anon_rss_bytes"),
                    OomScoreAdj = Number(detected, "oom_score_adj"),
-                   RecordIds = detected.RecordIds.Take(IncidentLimits.MaxRecordIds).ToList(),
+                   RecordIds = [.. detected.RecordIds.Take(IncidentLimits.MaxRecordIds)],
                    LineCount = detected.LineCount
                };
     }

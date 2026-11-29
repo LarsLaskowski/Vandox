@@ -80,8 +80,8 @@ public class NetworkPageTests
         var text = harness.Text();
         var notes = harness.Renderer.Elements(NetworkPageHarness.RootId).Where(element => element.Tag == "p" && element.Classes.Contains("note") && element.Text == NetworkView.ProgramNoteText).ToArray();
 
-        Assert.AreSequenceEqual([StatesChart, ProgramsChart, AddressesHeading, ListenersHeading], harness.Headings().ToArray(), "the headings of the four sections");
-        Assert.AreSequenceEqual([StatesChart, ProgramsChart], harness.WithClass("history-chart").Select(host => host.Attributes["aria-label"]).ToArray(), "the names of the charts are their headings");
+        Assert.AreSequenceEqual([StatesChart, ProgramsChart, AddressesHeading, ListenersHeading], [.. harness.Headings()], "the headings of the four sections");
+        Assert.AreSequenceEqual([StatesChart, ProgramsChart], [.. harness.WithClass("history-chart").Select(host => host.Attributes["aria-label"])], "the names of the charts are their headings");
         Assert.HasCount(1, notes, "the note about the sockets per holding process is shown once");
         Assert.IsLessThan(text.IndexOf(NetworkView.ProgramNoteText, StringComparison.Ordinal), text.IndexOf(ProgramsChart, StringComparison.Ordinal), "the note below the heading of the program chart");
         Assert.IsLessThan(text.IndexOf(AddressesHeading, StringComparison.Ordinal), text.IndexOf(NetworkView.ProgramNoteText, StringComparison.Ordinal), "the note above the table of the addresses");
@@ -210,14 +210,14 @@ public class NetworkPageTests
         var address = harness.Rollups.Queries[1];
 
         Assert.AreSequenceEqual(["Sources"], whileHeld, "the table is not read while the charts are read");
-        Assert.AreSequenceEqual(["Sources", "Rollups", "Addresses"], harness.Rollups.Sequence.ToArray(), "the sources, the rollups and then the addresses");
+        Assert.AreSequenceEqual(["Sources", "Rollups", "Addresses"], [.. harness.Rollups.Sequence], "the sources, the rollups and then the addresses");
         Assert.AreEqual(Agent, address.Source, "the source of the charts");
         Assert.AreEqual(chart.From, address.From, "the start of the charts");
         Assert.AreEqual(chart.To, address.To, "the end of the charts");
         Assert.AreEqual(chart.Step, address.Step, "the step of the charts");
         Assert.AreNotEqual(TimeSpan.Zero, address.Step, "the step is the one of the charts");
         Assert.IsEmpty(whileLoading, "no row while the table is read");
-        Assert.AreSequenceEqual([NetworkPageHarness.FirstAddress + "|4.5|9"], TableRows(harness, AddressesHeading).ToArray(), "the row of the address with its average and its highest count");
+        Assert.AreSequenceEqual([NetworkPageHarness.FirstAddress + "|4.5|9"], [.. TableRows(harness, AddressesHeading)], "the row of the address with its average and its highest count");
         Assert.Contains(NetworkView.AddressNoteText, harness.Text(), "the note of the table");
     }
 
@@ -694,7 +694,7 @@ public class NetworkPageTests
         Assert.HasCount(1, harness.AddressReads, "the table is read once");
         Assert.DoesNotContain(NetworkView.FailedText, text, "the deadline is not a failure");
         Assert.AreEqual(1, CountOf(text, NetworkView.DeadlineText), "one text of the deadline, in place of the table");
-        Assert.AreSequenceEqual([StatesChart, ProgramsChart, AddressesHeading, ListenersHeading], harness.Headings().ToArray(), "the charts and the panel are kept");
+        Assert.AreSequenceEqual([StatesChart, ProgramsChart, AddressesHeading, ListenersHeading], [.. harness.Headings()], "the charts and the panel are kept");
         Assert.HasCount(2, harness.Drawn, "the charts are drawn");
         Assert.Contains(NetworkView.ProgramNoteText, text, "the note of the program chart is kept");
         Assert.Contains($"Listeners of {LogsView.ShowSeconds(NetworkPageHarness.Now.AddMinutes(-5))} UTC (agent)", text, "the panel is kept");
@@ -833,7 +833,7 @@ public class NetworkPageTests
         var labels = harness.Drawn.SelectMany(LabelsOf).ToArray();
         var expected = LogText.Escape(evil, HistoryView.LabelChars);
 
-        Assert.AreSequenceEqual(new[] { "ESTABLISHED", expected, NetworkView.OtherPrograms }.Order(StringComparer.Ordinal).ToArray(), labels.Order(StringComparer.Ordinal).ToArray(), "the state, the escaped program and the other programs");
+        Assert.AreSequenceEqual([.. new[] { "ESTABLISHED", expected, NetworkView.OtherPrograms }.Order(StringComparer.Ordinal)], [.. labels.Order(StringComparer.Ordinal)], "the state, the escaped program and the other programs");
         Assert.DoesNotContain(HoldsControl, labels, "no direction or format character in a label");
         Assert.DoesNotContain(new string('x', 100), expected, "the label is capped");
     }
