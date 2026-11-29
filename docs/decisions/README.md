@@ -270,4 +270,6 @@ once in the [area document](../areas/README.md) of the record's area, and the re
 | 0226 | The network view stacks connection rollups and marks listeners new against an inventory a day older | Accepted | 2026-11-24 |
 | 0227 | Availability is the time a recorded state holds, up to a cap, and gap time is unknown | Accepted | 2026-11-25 |
 | 0228 | MariaDB status members are kept in a covering partial index and folded on the time-series step axis | Accepted | 2026-11-25 |
+| 0229 | The service builds incidents from the agent records stored since its last pass and marks each live or detected after the fact | Proposed | 2026-11-29 |
+| 0230 | The reconstruction reads the agent's kernel events as kills and boots joined with their log copies, and its gap records into the timeline | Proposed | 2026-11-29 |
 <!-- project:end index -->

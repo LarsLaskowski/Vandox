@@ -1,7 +1,7 @@
 # Spec: Live incidents
 
 Source: Issue #53
-Status: Draft
+Status: Approved by Lead
 
 ## Problem
 
@@ -47,9 +47,10 @@ to come (#56) need. The reconstruction also ignores the agent's `kernel_event` a
 - E2: The store fails or is busy (another process holds the lock): the service logs a warning and tries again at its next pass; no batch
   is refused or delayed, no stored record missed.
 - E3: The service stops or crashes after a batch was committed and before its incident was built: after the next start the service
-  builds it within 1 minute, from the records stored meanwhile. The progress of a pass is saved with the pass's work, and a record stored
-  after a pass, whatever its record ID or capture time, is caught by the next one (record IDs may be reused after a removal).
-- E4: A kill dated in the future: the incident is built; the overview says ` dated in the future` as today.
+  builds it within 1 minute, from the records stored meanwhile. The progress of a pass is saved after its work, a pass repeated after a
+  crash changes nothing twice, and a record stored after a pass, whatever its capture time, is caught by the next one, also after a
+  retention removal (IDs are never reused).
+- E4: A kill dated in the future is built; the overview says ` dated in the future`.
 - E5: A backfilled kill whose window starts before the log period follows the re-run rule of
   [Incidents](../../docs/areas/incidents.md) (*Re-running*).
 - E6: `vandoxd incidents` beside the service: both save through the store's overlap rules, so no incident is stored twice and no note
@@ -59,7 +60,7 @@ to come (#56) need. The reconstruction also ignores the agent's `kernel_event` a
 - E8: The copies of one kill (S6) arrive some live and some backfilled: one kill, which counts as live.
 - E10: An agent `gap` record captured after a window but whose span overlaps it (the agent stopped inside the window and recorded the
   gap at its restart): it touches that incident, which is rebuilt with the `gap` entry.
-- E9: An incident stored by an earlier version (no mark) shows as after the fact until a rebuild sets its mark.
+- E9: An incident stored without a mark shows as after the fact until a rebuild sets it.
 
 ## Non-functional requirements
 
@@ -92,8 +93,8 @@ to come (#56) need. The reconstruction also ignores the agent's `kernel_event` a
   stored live, decided while the kills are clustered, else **detected after the fact**: a
   backfilled kill without an overlapping incident creates an incident marked after the fact, and an imported-only incident and one stored
   without a mark read as after the fact (S4, S5, S9, E8, E9, N4, N5).
-- AC4: The incident list shows the mark of each incident as `live` or `after the fact`, and the incident page's header says `Detected
-  live` or `Detected after the fact` (S4, S5).
+- AC4: The incident list shows the mark of each incident as `live` or `after the fact`, and the incident page's header has the entry
+  `Detected` with `live` or `after the fact` (S4, S5).
 - AC5: A kill stored as its agent `kernel_event` and as `log_line` copies (the journal's kernel report and a line of a shipped file) within
   the 60 seconds of [Log signatures](../../docs/areas/log-signatures.md) (*Events and merging*), in one batch or in several, counts as one
   kill of one incident (S6, E8).
@@ -104,7 +105,7 @@ to come (#56) need. The reconstruction also ignores the agent's `kernel_event` a
   build of it — and run beside the service stores no incident twice (S8, E5, E6).
 - AC8: A refused incident is skipped and logged at most once per pass that touches it, a store failure is logged and retried at the next
   pass, and neither changes an ingest answer; after a restart the service builds the incidents of records stored before it stopped within
-  1 minute, and a record stored after a pass is caught by the next one even when its record ID was used before (E1, E2, E3, N2, N6).
+  1 minute, and a record stored after a pass is caught by the next one, also after a retention removal (E1, E2, E3, N2, N6).
 - AC9: A pass reacts only to agent records stored since the previous pass, reads the windows of the incidents they touch, holds one
   incident build at a time within the sub-command's caps, never overlaps another pass, and the first pass after an upgrade starts at the
   service's start (S9, S10, E7, N3); a flood test asserts these, not N1's minute.
