@@ -12,7 +12,7 @@ public class IncidentSignaturesTests
     #region Methods
 
     /// <summary>
-    /// Every ID that incidents are built from names a signature of the built-in catalog, and no other ID is defined.
+    /// Every ID that incidents are built from names a signature of the built-in catalog, except the type of the gap entry, and no other ID is defined.
     /// </summary>
     [TestMethod]
     public void IncidentSignaturesNameBuiltInSignatures()
@@ -28,9 +28,9 @@ public class IncidentSignaturesTests
                                              .ToList();
 
         // Assert
-        Assert.AreSequenceEqual(["boot", "oom_kill", "service_failed", "service_start", "service_stop"], used, "the IDs incidents are built from");
+        Assert.AreSequenceEqual(["boot", "gap", "oom_kill", "service_failed", "service_start", "service_stop"], used, "the IDs incidents are built from");
 
-        foreach (var id in used)
+        foreach (var id in used.Where(id => id != IncidentSignatures.Gap))
         {
             Assert.Contains(id, ids, $"signature {id} is in the built-in catalog");
         }

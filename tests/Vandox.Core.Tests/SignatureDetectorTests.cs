@@ -695,6 +695,281 @@ public class SignatureDetectorTests
     }
 
     /// <summary>
+    /// An agent kernel event of an OOM kill and the journal's copy of it as a log line are one event with the fields of the catalog's kill.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC5")]
+    public void SignatureDetectorKernelKillAndJournalReportAreOneEvent()
+    {
+        // Arrange
+        var detector = new SignatureDetector(BuiltInSignatures.Catalog);
+        var events = new List<DetectedEvent>();
+
+        // Act
+        detector.Add(1, KernelKill(0), true, events);
+        detector.Add(2, KillLine(1, "journal"), true, events);
+        detector.Complete(events);
+
+        // Assert
+        Assert.HasCount(1, events, "one event");
+        Assert.AreEqual("oom_kill", events[0].SignatureId, "signature");
+        Assert.AreEqual(2L, events[0].LineCount, "both records are counted");
+        Assert.AreSequenceEqual([1, 2], events[0].RecordIds.ToList(), "record IDs in input order");
+        Assert.AreEqual(SignatureSamples.Base, events[0].CapturedAt, "time of the first record");
+        Assert.AreEqual(SignatureSamples.Expected("n:victim_pid=4242\nt:victim_command=mariadbd\nn:anon_rss_bytes=7577600000\nn:oom_score_adj=0"), SignatureSamples.Fields(events[0]), "fields of the kill");
+        Assert.IsTrue(events[0].HasAgentRecord, "an agent record joined");
+        Assert.IsTrue(events[0].HasLiveRecord, "a live record joined");
+    }
+
+    /// <summary>
+    /// A kernel event after the copy of its kill in a shipped file joins that event, whichever of the two was stored live.
+    /// </summary>
+    /// <param name="lineLive">Whether the file line was stored live</param>
+    /// <param name="eventLive">Whether the kernel event was stored live</param>
+    /// <param name="expectedLive">Whether the event counts as live</param>
+    [TestMethod]
+    [TestCategory("AC5")]
+    [DataRow(false, true, true)]
+    [DataRow(true, false, true)]
+    [DataRow(false, false, false)]
+    public void SignatureDetectorKernelKillAfterFileLineIsOneEvent(bool lineLive, bool eventLive, bool expectedLive)
+    {
+        // Arrange
+        var detector = new SignatureDetector(BuiltInSignatures.Catalog);
+        var events = new List<DetectedEvent>();
+
+        // Act
+        detector.Add(7, KillLine(0, "syslog"), lineLive, events);
+        detector.Add(8, KernelKill(2), eventLive, events);
+        detector.Complete(events);
+
+        // Assert
+        Assert.HasCount(1, events, "one event");
+        Assert.AreSequenceEqual([7, 8], events[0].RecordIds.ToList(), "the line opened the event, the kernel event joined");
+        Assert.AreEqual(2L, events[0].LineCount, "both records are counted");
+        Assert.AreEqual(expectedLive, events[0].HasLiveRecord, "live when any joined record was stored live");
+        Assert.IsTrue(events[0].HasAgentRecord, "both records are agent records");
+    }
+
+    /// <summary>
+    /// A kernel event whose resident size is missing, or whose victim is unnamed, joins the log line of its kill in either order.
+    /// </summary>
+    /// <param name="kernelFirst">Whether the kernel event comes first</param>
+    /// <param name="withRss">Whether the kernel event carries the resident size</param>
+    /// <param name="eventCommand">The victim of the kernel event</param>
+    /// <param name="lineCommand">The victim in the log line</param>
+    [TestMethod]
+    [TestCategory("AC5")]
+    [DataRow(true, false, "mariadbd", "mariadbd")]
+    [DataRow(false, false, "mariadbd", "mariadbd")]
+    [DataRow(true, true, "(unnamed)", "")]
+    [DataRow(false, true, "(unnamed)", "")]
+    public void SignatureDetectorKernelKillWithoutAnonRssJoinsLine(bool kernelFirst, bool withRss, string eventCommand, string lineCommand)
+    {
+        // Arrange
+        var detector = new SignatureDetector(BuiltInSignatures.Catalog);
+        var events = new List<DetectedEvent>();
+        var kernel = KernelKill(kernelFirst ? 0 : 1, command: eventCommand, rss: withRss ? 7577600000UL : null);
+        var line = KillLine(kernelFirst ? 1 : 0, "syslog", command: lineCommand);
+
+        // Act
+        detector.Add(1, kernelFirst ? kernel : line, true, events);
+        detector.Add(2, kernelFirst ? line : kernel, true, events);
+        detector.Complete(events);
+
+        // Assert
+        Assert.HasCount(1, events, "one event");
+        Assert.AreEqual("oom_kill", events[0].SignatureId, "signature");
+        Assert.AreEqual(2L, events[0].LineCount, "both records are counted");
+        Assert.AreSequenceEqual([1, 2], events[0].RecordIds.ToList(), "record IDs in input order");
+    }
+
+    /// <summary>
+    /// A kernel event and a line of kills of different processes are two events.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC5")]
+    public void SignatureDetectorKernelKillOfOtherPidStaysApart()
+    {
+        // Arrange
+        var detector = new SignatureDetector(BuiltInSignatures.Catalog);
+        var events = new List<DetectedEvent>();
+
+        // Act
+        detector.Add(1, KernelKill(0), true, events);
+        detector.Add(2, KillLine(1, "journal", pid: 4243), true, events);
+        detector.Complete(events);
+
+        // Assert
+        Assert.HasCount(2, events, "two events");
+        Assert.AreEqual(4242L, events[0].Numbers["victim_pid"], "process of the kernel event");
+        Assert.AreEqual(4243L, events[1].Numbers["victim_pid"], "process of the line");
+        Assert.AreEqual(1L, events[0].LineCount, "the kernel event is alone");
+        Assert.AreEqual(1L, events[1].LineCount, "the line is alone");
+    }
+
+    /// <summary>
+    /// A copy joins up to 60 seconds after the first record of the kill, a tick later it is a second event, whichever record comes first.
+    /// </summary>
+    /// <param name="kernelFirst">Whether the kernel event comes first</param>
+    /// <param name="extraTicks">The ticks added to the 60 seconds</param>
+    /// <param name="expectedEvents">The expected number of events</param>
+    [TestMethod]
+    [TestCategory("AC5")]
+    [DataRow(true, 0L, 1)]
+    [DataRow(true, 1L, 2)]
+    [DataRow(false, 0L, 1)]
+    [DataRow(false, 1L, 2)]
+    public void SignatureDetectorKernelKillAfterSixtySecondsStaysApart(bool kernelFirst, long extraTicks, int expectedEvents)
+    {
+        // Arrange
+        var detector = new SignatureDetector(BuiltInSignatures.Catalog);
+        var events = new List<DetectedEvent>();
+        var kernel = KernelKill(kernelFirst ? 0 : 60);
+        var line = KillLine(kernelFirst ? 60 : 0, "journal");
+
+        (kernelFirst ? line : kernel).CapturedAt = (kernelFirst ? line : kernel).CapturedAt.AddTicks(extraTicks);
+
+        // Act
+        detector.Add(1, kernelFirst ? kernel : line, true, events);
+        detector.Add(2, kernelFirst ? line : kernel, true, events);
+        detector.Complete(events);
+
+        // Assert
+        Assert.HasCount(expectedEvents, events, "events");
+    }
+
+    /// <summary>
+    /// Kernel kills spaced more than 60 seconds apart keep no closed event: the detector holds a bounded amount of memory.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC5")]
+    public void SignatureDetectorManySpacedKernelKillsKeepKernelListBounded()
+    {
+        // Arrange
+        const int kills = 30000;
+
+        var warmUp = new SignatureDetector(BuiltInSignatures.Catalog);
+        var discarded = new DiscardingEventCollection();
+
+        warmUp.Add(1, KernelKill(0), false, discarded);
+        warmUp.Complete(discarded);
+
+        var detector = new SignatureDetector(BuiltInSignatures.Catalog);
+        var closed = new DiscardingEventCollection();
+        var before = RetainedBytes();
+
+        // Act
+        for (var index = 0; index < kills; index++)
+        {
+            detector.Add(index + 1, KernelKill(index * 61, pid: index + 1), false, closed);
+        }
+
+        var retained = RetainedBytes() - before;
+
+        GC.KeepAlive(detector);
+
+        // Assert
+        Assert.AreEqual(kills - 1, closed.Added, "every kill but the last was closed by the next one");
+        Assert.IsLessThan(3 * 1024 * 1024, retained, "retained bytes after the last kill; keeping the closed events in a list of the kernel events would be at least 6 MiB");
+    }
+
+    /// <summary>
+    /// A kernel event of a boot with its boot time and the kernel's first line of the boot are one boot event; alone it is a boot without a field.
+    /// </summary>
+    /// <param name="withLine">Whether the boot line follows</param>
+    [TestMethod]
+    [TestCategory("AC6")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void SignatureDetectorKernelBootJoinsBootLine(bool withLine)
+    {
+        // Arrange
+        var detector = new SignatureDetector(BuiltInSignatures.Catalog);
+        var events = new List<DetectedEvent>();
+        var bootLine = SignatureSamples.Line("[    0.000000] Linux version 5.15.0-91-generic (buildd@lcy02) #101-Ubuntu SMP", "journal", "kernel", capturedAt: SignatureSamples.Base.AddSeconds(2));
+
+        bootLine.Origin = RecordOrigin.Agent;
+
+        // Act
+        detector.Add(1, KernelBoot(SignatureSamples.Base, SignatureSamples.Base), true, events);
+
+        if (withLine)
+        {
+            detector.Add(2, bootLine, true, events);
+        }
+
+        detector.Complete(events);
+
+        // Assert
+        Assert.HasCount(1, events, "one event");
+        Assert.AreEqual("boot", events[0].SignatureId, "signature");
+        Assert.AreEqual(withLine ? 2L : 1L, events[0].LineCount, "records of the boot");
+        Assert.AreEqual(SignatureSamples.Base, events[0].CapturedAt, "time of the first record");
+        Assert.IsTrue(events[0].HasAgentRecord, "the kernel event is an agent record");
+        Assert.IsTrue(events[0].HasLiveRecord, "stored live");
+    }
+
+    /// <summary>
+    /// A kernel event of a boot without a boot time is no boot: its capture time is the start of the agent.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public void SignatureDetectorKernelBootWithoutBootTimeIsNoBoot()
+    {
+        // Arrange
+        var detector = new SignatureDetector(BuiltInSignatures.Catalog);
+        var events = new List<DetectedEvent>();
+
+        // Act
+        detector.Add(1, KernelBoot(SignatureSamples.Base, null), true, events);
+        detector.Complete(events);
+
+        // Assert
+        Assert.IsEmpty(events, "no event");
+    }
+
+    /// <summary>
+    /// An event carries whether any joined record is not an import and whether any was stored live, in any order of the records.
+    /// </summary>
+    /// <param name="firstOrigin">The origin of the first record</param>
+    /// <param name="firstLive">Whether the first record was stored live</param>
+    /// <param name="secondOrigin">The origin of the second record</param>
+    /// <param name="secondLive">Whether the second record was stored live</param>
+    /// <param name="expectedAgent">The expected agent flag</param>
+    /// <param name="expectedLive">The expected live flag</param>
+    [TestMethod]
+    [TestCategory("AC3")]
+    [DataRow(RecordOrigin.Import, false, RecordOrigin.Import, false, false, false)]
+    [DataRow(RecordOrigin.Import, false, RecordOrigin.Agent, true, true, true)]
+    [DataRow(RecordOrigin.Agent, true, RecordOrigin.Import, false, true, true)]
+    [DataRow(RecordOrigin.Agent, false, RecordOrigin.Import, false, true, false)]
+    [DataRow(RecordOrigin.Import, true, RecordOrigin.Import, false, false, true)]
+    [DataRow(RecordOrigin.Backend, false, RecordOrigin.Agent, false, true, false)]
+    public void SignatureDetectorEventCarriesAgentAndLiveOfEveryJoinedRecord(string firstOrigin, bool firstLive, string secondOrigin, bool secondLive, bool expectedAgent, bool expectedLive)
+    {
+        // Arrange
+        var detector = new SignatureDetector(EventCatalog());
+        var events = new List<DetectedEvent>();
+        var first = Event(0);
+        var second = Event(5);
+
+        first.Origin = firstOrigin;
+        second.Origin = secondOrigin;
+
+        // Act
+        detector.Add(1, first, firstLive, events);
+        detector.Add(2, second, secondLive, events);
+        detector.Complete(events);
+
+        // Assert
+        Assert.HasCount(1, events, "one event");
+        Assert.AreEqual(2L, events[0].LineCount, "both lines joined");
+        Assert.AreEqual(expectedAgent, events[0].HasAgentRecord, "agent flag");
+        Assert.AreEqual(expectedLive, events[0].HasLiveRecord, "live flag");
+    }
+
+    /// <summary>
     /// Gets captured texts that are no number for any numeric field type.
     /// </summary>
     /// <returns>The cases</returns>
@@ -724,6 +999,78 @@ public class SignatureDetectorTests
     private static DataRecord Flood(int number)
     {
         return SignatureSamples.Line($"{number:D8}{new string('a', 16000 - 8)};{new string('b', 16380 - 16001)}");
+    }
+
+    /// <summary>
+    /// Creates the agent record of the kernel event of an OOM kill, stored by the agent's kernel reader.
+    /// </summary>
+    /// <param name="seconds">The seconds after the base time</param>
+    /// <param name="pid">The victim's process ID</param>
+    /// <param name="command">The victim's command</param>
+    /// <param name="rss">The victim's resident size in bytes, or <c>null</c></param>
+    /// <returns>The record</returns>
+    private static DataRecord KernelKill(int seconds, int pid = 4242, string command = "mariadbd", ulong? rss = 7577600000UL)
+    {
+        return new DataRecord
+               {
+                   Origin = RecordOrigin.Agent,
+                   Source = "kernel",
+                   CapturedAt = SignatureSamples.Base.AddSeconds(seconds),
+                   Data = new KernelEvent
+                          {
+                              Type = KernelEvent.TypeOomKill,
+                              OomKill = new OomKill
+                                        {
+                                            VictimPid = pid,
+                                            VictimCommand = command,
+                                            AnonRssBytes = rss,
+                                            OomScoreAdj = 0
+                                        }
+                          }
+               };
+    }
+
+    /// <summary>
+    /// Creates the agent record of the kernel event of a boot.
+    /// </summary>
+    /// <param name="capturedAt">The capture time</param>
+    /// <param name="bootedAt">The boot time, or <c>null</c></param>
+    /// <returns>The record</returns>
+    private static DataRecord KernelBoot(DateTimeOffset capturedAt, DateTimeOffset? bootedAt)
+    {
+        return new DataRecord
+               {
+                   Origin = RecordOrigin.Agent,
+                   Source = "kernel",
+                   CapturedAt = capturedAt,
+                   Data = new KernelEvent
+                          {
+                              Type = KernelEvent.TypeBoot,
+                              Boot = new Boot
+                                     {
+                                         BootedAt = bootedAt
+                                     }
+                          }
+               };
+    }
+
+    /// <summary>
+    /// Creates the agent record of a kernel line that reports the kill of a process, as the journal or a shipped file holds it.
+    /// 7,400,000 kB of anonymous memory are 7,577,600,000 bytes.
+    /// </summary>
+    /// <param name="seconds">The seconds after the base time</param>
+    /// <param name="source">The source of the record</param>
+    /// <param name="pid">The victim's process ID</param>
+    /// <param name="command">The victim's command</param>
+    /// <returns>The record</returns>
+    private static DataRecord KillLine(int seconds, string source, int pid = 4242, string command = "mariadbd")
+    {
+        var message = $"Out of memory: Killed process {pid} ({command}) total-vm:8400000kB, anon-rss:7400000kB, file-rss:0kB, shmem-rss:0kB, UID:110 pgtables:14600kB oom_score_adj:0";
+        var record = SignatureSamples.Line(message, source, "kernel", capturedAt: SignatureSamples.Base.AddSeconds(seconds));
+
+        record.Origin = RecordOrigin.Agent;
+
+        return record;
     }
 
     /// <summary>
