@@ -252,6 +252,7 @@ internal static class IncidentRepository
                    FirstVictim = data.Kills.Count > 0 ? data.Kills[0].VictimCommand : string.Empty,
                    Hypothesis = data.Hypothesis,
                    HasNotes = reader.GetInt64(8) != 0,
+                   DetectedLive = data.DetectedLive,
                    CreatedAt = StorageTime.FromNanoseconds(reader.GetInt64(5)),
                    UpdatedAt = StorageTime.FromNanoseconds(reader.GetInt64(6))
                };

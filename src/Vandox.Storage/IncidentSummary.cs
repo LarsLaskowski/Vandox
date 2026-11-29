@@ -55,6 +55,11 @@ public sealed class IncidentSummary
     public bool HasNotes { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the incident was detected live.
+    /// </summary>
+    public bool DetectedLive { get; set; }
+
+    /// <summary>
     /// Gets or sets the time it was created.
     /// </summary>
     public DateTimeOffset CreatedAt { get; set; }
