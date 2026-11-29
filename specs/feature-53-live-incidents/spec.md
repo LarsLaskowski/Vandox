@@ -29,7 +29,7 @@ to come (#56) need. The reconstruction also ignores the agent's `kernel_event` a
   line, the lines of a shipped `syslog` or `kern.log` file), when they are stored (in one batch or in several), then the incident counts
   it as one kill.
 - S7: An agent `kernel_event` boot in the lookback counts like a boot line (snapshot period, last boot, timeline), and an agent `gap`
-  record whose span overlaps the window is a timeline entry `gap` with its collector, cause and span.
+  record whose span overlaps the window is a timeline entry `gap` with its collector, cause and span (AC6 bounds both).
 - S8: Given the same stored data, when `vandoxd incidents` runs, then it builds the same incidents as the service, the `kernel_event`
   kills, boots, gaps and the marks included, and its numbers and notes follow the existing re-run rules. The templates may differ when a
   line captured before a window was stored after the service's last build of it; the sub-command then brings them up to date.
@@ -58,8 +58,8 @@ to come (#56) need. The reconstruction also ignores the agent's `kernel_event` a
 - E7: A flood of kills: kills close together merge into one incident within its caps; kills spaced apart make one incident each. Passes
   never overlap, what one pass does not finish waits for the next, memory stays bounded (N3), and N1 may then be missed.
 - E8: The copies of one kill (S6) arrive some live and some backfilled: one kill, which counts as live.
-- E10: An agent `gap` record captured after a window but whose span overlaps it (the agent stopped inside the window and recorded the
-  gap at its restart): it touches that incident, which is rebuilt with the `gap` entry.
+- E10: An agent `gap` record captured after a window but whose span overlaps it (the agent stopped inside the window and recorded it at
+  its restart, within 7 days): it touches that incident, which is rebuilt with the `gap` entry.
 - E9: An incident stored without a mark shows as after the fact until a rebuild sets it.
 
 ## Non-functional requirements
@@ -72,9 +72,10 @@ to come (#56) need. The reconstruction also ignores the agent's `kernel_event` a
 - N3: **Bounds in the service.** A pass reads the records stored since the previous pass and the windows they touch, never every stored
   line; it builds one incident at a time within the caps of [Incidents](../../docs/areas/incidents.md) (*Limits and errors*), so its
   memory does not grow with the stored data, the kills or the incidents, inside the service's 512 MiB container. A record **touches** an
-  incident when its capture time lies in the window or, for a `gap` record, its span overlaps it. The bound covers the service's build
+  incident when its capture time lies in the window or, for a `gap` record captured from 1 hour before to 7 days after the window, its
+  span overlaps it. The bound covers the service's build
   plus one `vandoxd incidents` build beside it on data of this version (snapshots of at most 16 MiB of JSON); for a larger snapshot of an
-  earlier build the plan measures the combined peak and serializes the builds or states the residual.
+  earlier build the plan measures the combined peak and serializes or states the residual.
 - N4: **Compatibility.** No new configuration option: the windows are `incidents.window_before` and `incidents.window_after`. Incidents,
   numbers and notes stored by earlier versions stay; the mark of an incident without one reads as after the fact (E9).
 - N5: **Guarantee.** Backfilled data never raises an alert by itself (`.squad/project.md`, *Guarantees*): nothing alerts; the mark comes
@@ -98,8 +99,9 @@ to come (#56) need. The reconstruction also ignores the agent's `kernel_event` a
 - AC5: A kill stored as its agent `kernel_event` and as `log_line` copies (the journal's kernel report and a line of a shipped file) within
   the 60 seconds of [Log signatures](../../docs/areas/log-signatures.md) (*Events and merging*), in one batch or in several, counts as one
   kill of one incident (S6, E8).
-- AC6: An agent `kernel_event` boot in the lookback counts as a boot like a boot line, and an agent `gap` record whose span overlaps the
-  window is a timeline entry `gap` with its collector, cause and span (S7).
+- AC6: An agent `kernel_event` boot with its boot time in the lookback counts as a boot like a boot line, and an agent `gap` record
+  captured from 1 hour before to 7 days after the window whose span overlaps it is a timeline entry `gap` with its collector, cause and
+  span (S7).
 - AC7: `vandoxd incidents` on the same stored data builds the same incidents as the service, kills, boots, gaps and marks included, also
   under the re-run rule of an old window — the templates too when no line captured before a window was stored after the service's last
   build of it — and run beside the service stores no incident twice (S8, E5, E6).
@@ -127,9 +129,7 @@ to come (#56) need. The reconstruction also ignores the agent's `kernel_event` a
   both (S8); the forged-line residual is record 0096's.
 - What "detected after the fact" means: Answered: (Lead) no counted kill stored live (AC3), from the stored classification, so a
   re-run reproduces it and backfill never removes the live mark.
-- How soon is "continuously": Answered: (Lead) within 1 minute under normal load (N1).
-- Whether #23 and #41 are in: Answered: (code) both closed; `IncidentReconstructor` and `StoredRecord.Live` exist, and `ServeCommand`
-  hosts only the retention job.
+- Whether #23 and #41 are in: Answered: (code) both closed.
 
 ## Area documents
 
@@ -164,4 +164,10 @@ Spec challenge by the Devil's Advocate, answered by the Lead.
   the older-database case to a measurement in the plan, which either serializes the builds or states the residual.
 - Minor 8 (the mark over all counted kills): accepted. AC3: every counted kill, decided while clustering.
 - Minor 9 (repeated warnings of a refused incident): accepted. E1 and AC8: at most once per pass that touches it.
+
+Plan challenge and Security plan review, as far as they change the spec (Lead):
+
+- Gap spans (plan M3, Security B1): a gap touches a window only when captured from 1 hour before to 7 days after it, the timeline
+  read's bound (record 0230); N3, E10 and AC6 say so.
+- Boots without a boot time (plan minor 4): not counted (AC6).
 
