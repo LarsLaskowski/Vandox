@@ -389,6 +389,38 @@ public class SqliteStoreIncidentBrowserTests
     }
 
     /// <summary>
+    /// The summary carries the mark: a saved live incident reads live, one saved without the mark reads after the fact.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC3")]
+    public async Task SqliteStoreIncidentSummaryCarriesMark()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var saved = Samples.Base.AddDays(1);
+        var live = Sample(0, 2);
+        var afterTheFact = Sample(5, 7);
+
+        live.DetectedLive = true;
+
+        await store.SaveIncidentAsync(live, saved, TestContext.CancellationToken);
+        await store.SaveIncidentAsync(afterTheFact, saved.AddMinutes(1), TestContext.CancellationToken);
+
+        // Act
+        var summaries = await store.IncidentSummariesAsync(new IncidentListQuery
+                                                           {
+                                                               Limit = 10
+                                                           },
+                                                           TestContext.CancellationToken);
+
+        // Assert
+        Assert.IsTrue(summaries.Single(summary => summary.Id == 1).DetectedLive, "the live incident reads live");
+        Assert.IsFalse(summaries.Single(summary => summary.Id == 2).DetectedLive, "the incident without the mark reads after the fact");
+    }
+
+    /// <summary>
     /// A list query that breaks a rule, an incident number that is not positive and an absent query are refused with the exact text.
     /// </summary>
     /// <param name="kind">The kind of the invalid call</param>
