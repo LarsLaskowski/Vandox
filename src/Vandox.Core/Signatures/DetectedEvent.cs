@@ -42,5 +42,15 @@ public sealed class DetectedEvent
     /// </summary>
     public long LineCount { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the origin of a joined record is not an import.
+    /// </summary>
+    public bool HasAgentRecord { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a joined record was stored live.
+    /// </summary>
+    public bool HasLiveRecord { get; set; }
+
     #endregion // Properties
 }

@@ -62,6 +62,21 @@ public sealed class SignatureDetector
     #region Methods
 
     /// <summary>
+    /// Takes the next record, with its stored live flag, and adds the events that are closed by it.
+    /// </summary>
+    /// <param name="recordId">The ID of the record</param>
+    /// <param name="record">The record</param>
+    /// <param name="live">Whether the record was stored live</param>
+    /// <param name="closed">Receives the closed events</param>
+    /// <exception cref="NotImplementedException">Always, in the skeleton</exception>
+#pragma warning disable S1172, RH2003, S2325, CA1822 // Skeleton: removed with the implementation
+    public void Add(long recordId, DataRecord record, bool live, ICollection<DetectedEvent> closed)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore S1172, RH2003, S2325, CA1822 // Skeleton: removed with the implementation
+
+    /// <summary>
     /// Takes the next record and adds the events that are closed by it.
     /// </summary>
     /// <param name="recordId">The ID of the record</param>
@@ -268,7 +283,7 @@ public sealed class SignatureDetector
 
             if (target is not null)
             {
-                target.Join(host, recordId);
+                target.Join(host, recordId, false, false);
 
                 return;
             }
@@ -279,7 +294,7 @@ public sealed class SignatureDetector
             CloseOldest(closed);
         }
 
-        var opened = new OpenEvent(key, host, capturedAt, recordId);
+        var opened = new OpenEvent(key, host, capturedAt, recordId, false, false);
 
         _open.Enqueue(opened);
 

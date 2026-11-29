@@ -31,5 +31,19 @@ public static class StorableTime
         return instant.UtcTicks >= Min.UtcTicks && instant.UtcTicks <= Max.UtcTicks;
     }
 
+    /// <summary>
+    /// Adds a span to an instant and clamps the result to the storable range.
+    /// </summary>
+    /// <param name="instant">The instant</param>
+    /// <param name="span">The span, negative to go back</param>
+    /// <returns>The instant moved by the span, within <see cref="Min"/> and <see cref="Max"/></returns>
+    /// <exception cref="NotImplementedException">Always, in the skeleton</exception>
+#pragma warning disable S1172, RH2003 // Skeleton: removed with the implementation
+    public static DateTimeOffset Add(DateTimeOffset instant, TimeSpan span)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore S1172, RH2003 // Skeleton: removed with the implementation
+
     #endregion // Methods
 }

@@ -161,6 +161,19 @@ public sealed class IncidentBuilder
     }
 
     /// <summary>
+    /// Adds a gap of the agent's data that overlaps the window as a timeline entry.
+    /// </summary>
+    /// <param name="recordId">The ID of the gap record</param>
+    /// <param name="gap">The gap</param>
+    /// <exception cref="NotImplementedException">Always, in the skeleton</exception>
+#pragma warning disable S1172, RH2003, S2325, CA1822 // Skeleton: removed with the implementation
+    public void AddGap(long recordId, Gap gap)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore S1172, RH2003, S2325, CA1822 // Skeleton: removed with the implementation
+
+    /// <summary>
     /// Adds a new log template of the window; only the first 20 are kept.
     /// </summary>
     /// <param name="template">The template</param>
