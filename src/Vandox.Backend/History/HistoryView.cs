@@ -68,6 +68,11 @@ public static class HistoryView
     public const string CutEventsFormat = "Events after {0} UTC are not shown.";
 
     /// <summary>
+    /// The format of the note on a cut gap list; the argument is the time.
+    /// </summary>
+    public const string CutGapsFormat = "Gaps after {0} UTC are not shown.";
+
+    /// <summary>
     /// The text without a process snapshot.
     /// </summary>
     public const string NoProcessSnapshotText = "No process snapshot was stored within 10 minutes of this moment.";
@@ -318,6 +323,30 @@ public static class HistoryView
 
         return [.. list.Metrics.Where(HistoryAddress.IsValidMetric)];
     }
+
+    // Skeleton: removed with the implementation
+#pragma warning disable RH2003, S1172
+    /// <summary>
+    /// Gives the text of the cause of a gap.
+    /// </summary>
+    /// <param name="cause">The stored cause</param>
+    /// <returns>The text; <c>Unknown cause</c> for a cause that is not listed</returns>
+    public static string GapCauseText(string cause)
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Gives the text of the state of a gap.
+    /// </summary>
+    /// <param name="state">The stored state</param>
+    /// <returns>The text</returns>
+    public static string GapStateText(string state)
+    {
+        throw new NotImplementedException();
+    }
+
+#pragma warning restore RH2003, S1172
 
     /// <summary>
     /// Gives the link of the history view for an address.

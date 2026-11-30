@@ -47,6 +47,11 @@ public sealed class HistoryChartView
     public IReadOnlyList<HistoryEventRow> Events { get; init; } = [];
 
     /// <summary>
+    /// Gets the gap rows in the order of the query.
+    /// </summary>
+    public IReadOnlyList<HistoryGapRow> Gaps { get; init; } = [];
+
+    /// <summary>
     /// Gets the notes in the order of the spec.
     /// </summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
