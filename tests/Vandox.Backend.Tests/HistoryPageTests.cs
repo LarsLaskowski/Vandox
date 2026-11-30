@@ -713,6 +713,29 @@ public partial class HistoryPageTests
     }
 
     /// <summary>
+    /// A range without a gap has neither the gap table nor its heading, while the events keep theirs.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC1")]
+    public async Task HistoryPageWithoutGapsHasNoGapsTable()
+    {
+        // Arrange
+        await using var harness = Started(OneMetric);
+
+        harness.Series.Kernel.Add(ScriptedTimeSeriesReader.Kill(1, _killAt, "mysqld", 42));
+
+        // Act
+        await harness.AddAsync();
+        await harness.WaitForDrawsAsync(1);
+
+        // Assert
+        Assert.IsEmpty(harness.WithClass("history-gaps"), "no gap table");
+        Assert.DoesNotContain("<h2>Gaps</h2>", harness.Html(), "no gaps heading");
+        Assert.Contains("<h2>Events</h2>", harness.Html(), "the events heading stays");
+    }
+
+    /// <summary>
     /// The collector of a gap is shown as external text: a control character is written as an escape, never as the character.
     /// </summary>
     /// <returns>A task that completes when the test is done</returns>
