@@ -1,6 +1,6 @@
 # 0230: The reconstruction reads the agent's kernel events as kills and boots joined with their log copies, and its gap records into the timeline
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Area:** Incidents
 - **Source:** Issue #53

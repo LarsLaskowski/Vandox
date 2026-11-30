@@ -1,6 +1,6 @@
 # 0229: The service builds incidents from the agent records stored since its last pass and marks each live or detected after the fact
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-29
 - **Area:** Incidents
 - **Source:** Issue #53
