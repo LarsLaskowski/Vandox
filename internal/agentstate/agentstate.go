@@ -300,6 +300,12 @@ func (s *Store) SetBarrier(b func(ctx context.Context) error) {
 	s.barrier = b
 }
 
+// FlushUptime refreshes the saved boot to the wall time now when the boot ID of proc is the saved one, marks the state dirty and
+// saves it like Flush, so the saved end of the boot is the time of the last save.
+func (s *Store) FlushUptime(now time.Time, proc fs.FS) error {
+	return errors.New("not implemented")
+}
+
 // Flush saves the state now if it has changed since the last save, waiting at most 5 s for a save that is running. It gives up with
 // a warning and an error when that save does not end, and it logs a failed save itself.
 func (s *Store) Flush(now time.Time) error {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"regexp"
@@ -19,6 +20,7 @@ import (
 	"github.com/LarsLaskowski/Vandox/internal/kernevents"
 	"github.com/LarsLaskowski/Vandox/internal/logship"
 	"github.com/LarsLaskowski/Vandox/internal/mariadb"
+	"github.com/LarsLaskowski/Vandox/internal/model"
 	"github.com/LarsLaskowski/Vandox/internal/procstats"
 	"github.com/LarsLaskowski/Vandox/internal/scheduler"
 	"github.com/LarsLaskowski/Vandox/internal/sdnotify"
@@ -193,6 +195,22 @@ func Run(ctx context.Context, opts Options) int {
 	closeSpool(sp, log)
 	log.Info("agent stopped")
 	return 0
+}
+
+// recordDowntime puts the downtime gap between the end of the saved boot and now into sink when there is one, and logs a failed put
+// without stopping the agent.
+func recordDowntime(ctx context.Context, sink scheduler.Putter, saved *agentstate.Boot, now time.Time, log *slog.Logger) {
+}
+
+// downtimeGap returns the record of the gap with the cause agent_not_running from the end of the saved boot to now, and false when
+// there is no saved boot, its boot time is zero or its end does not lie before now.
+func downtimeGap(saved *agentstate.Boot, now time.Time) (model.Record, bool) {
+	return model.Record{}, false
+}
+
+// kernelProc returns the /proc the kernel collector and the state saver read: opts.Kernel.Proc, else the host's /proc.
+func kernelProc(opts Options) fs.FS {
+	return nil
 }
 
 // newSender returns the sender of the spool sp, or nil when there is no spool (opts.Sink is set). Its transport is
