@@ -115,6 +115,28 @@ internal static class ServeCommand
     }
 
     /// <summary>
+    /// Creates the reconstructor of one live incident pass: the built-in catalog, the configured windows, the store's holds and, with a finite
+    /// log period, its start counted back from the time of the pass.
+    /// </summary>
+    /// <param name="store">The store</param>
+    /// <param name="config">The configuration</param>
+    /// <param name="clock">The clock that stamps the saved incidents</param>
+    /// <param name="logger">The logger of skipped incidents</param>
+    /// <param name="now">The time of the pass</param>
+    /// <returns>The reconstructor</returns>
+    internal static IncidentReconstructor CreateLiveReconstructor(SqliteStore store, BackendConfig config, TimeProvider clock, ILogger logger, DateTimeOffset now)
+    {
+        var logs = RetentionService.CreatePolicy(config).Logs;
+
+        return new IncidentReconstructor(store, store, store, BuiltInSignatures.Catalog, config.Incidents.GetWindowBefore(), config.Incidents.GetWindowAfter(), clock)
+               {
+                   Logger = logger,
+                   LogPeriodStart = logs is { } period ? now - period : null,
+                   Holds = store
+               };
+    }
+
+    /// <summary>
     /// Checks that the web password hash is set and in the accepted form.
     /// </summary>
     /// <param name="config">The configuration</param>
@@ -352,15 +374,9 @@ internal static class ServeCommand
     /// <returns>The service</returns>
     private static LiveIncidentService CreateLiveIncidentService(SqliteStore store, BackendConfig config, TimeProvider clock, ILoggerFactory loggerFactory)
     {
-        var logs = RetentionService.CreatePolicy(config).Logs;
         var logger = loggerFactory.CreateLogger("live incidents");
         var pass = new LiveIncidentPass(store,
-                                        now => new IncidentReconstructor(store, store, store, BuiltInSignatures.Catalog, config.Incidents.GetWindowBefore(), config.Incidents.GetWindowAfter(), clock)
-                                               {
-                                                   Logger = logger,
-                                                   LogPeriodStart = logs is { } period ? now - period : null,
-                                                   Holds = store
-                                               },
+                                        now => CreateLiveReconstructor(store, config, clock, logger, now),
                                         config.Incidents.GetWindowBefore(),
                                         config.Incidents.GetWindowAfter(),
                                         clock,
