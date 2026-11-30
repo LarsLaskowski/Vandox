@@ -95,6 +95,29 @@ public class IncidentRowViewTests
     }
 
     /// <summary>
+    /// The row shows the mark of the incident: live, or after the fact.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public void IncidentRowViewShowsDetectedText()
+    {
+        // Arrange
+        var live = Summary(1, "mariadbd", 1, TimeSpan.Zero);
+        var late = Summary(2, "mariadbd", 1, TimeSpan.Zero);
+
+        live.DetectedLive = true;
+        late.DetectedLive = false;
+
+        // Act
+        var liveRow = IncidentRowView.From(live);
+        var lateRow = IncidentRowView.From(late);
+
+        // Assert
+        Assert.AreEqual("live", liveRow.Detected, "an incident detected live");
+        Assert.AreEqual("after the fact", lateRow.Detected, "an incident detected after the fact");
+    }
+
+    /// <summary>
     /// The victim and the programs that grew of a row are built with at most 16 runs each, and the characters shown are those of the escaped text.
     /// </summary>
     [TestMethod]

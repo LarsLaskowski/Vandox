@@ -32,5 +32,10 @@ public static class IncidentSignatures
     /// </summary>
     public const string ServiceFailed = "service_failed";
 
+    /// <summary>
+    /// The gap of the agent's data, the type of its timeline entry.
+    /// </summary>
+    public const string Gap = "gap";
+
     #endregion // Constants
 }

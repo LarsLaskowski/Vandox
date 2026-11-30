@@ -21,13 +21,17 @@ internal sealed class OpenEvent
     /// <param name="host">The host of the line</param>
     /// <param name="capturedAt">The capture time of the line</param>
     /// <param name="recordId">The record ID of the line</param>
-    internal OpenEvent(SignatureKey key, string host, DateTimeOffset capturedAt, long recordId)
+    /// <param name="agentRecord"><c>true</c> when the origin of the record is not an import</param>
+    /// <param name="live"><c>true</c> when the record was stored live</param>
+    internal OpenEvent(SignatureKey key, string host, DateTimeOffset capturedAt, long recordId, bool agentRecord, bool live)
     {
         Key = key;
         Host = host;
         CapturedAt = capturedAt;
         _recordIds.Add(recordId);
         LineCount = 1;
+        HasAgentRecord = agentRecord;
+        HasLiveRecord = live;
     }
 
     #endregion // Constructors
@@ -54,6 +58,16 @@ internal sealed class OpenEvent
     /// </summary>
     internal long LineCount { get; private set; }
 
+    /// <summary>
+    /// Gets a value indicating whether a joined record's origin is not an import.
+    /// </summary>
+    internal bool HasAgentRecord { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a joined record was stored live.
+    /// </summary>
+    internal bool HasLiveRecord { get; private set; }
+
     #endregion // Properties
 
     #region Methods
@@ -73,8 +87,13 @@ internal sealed class OpenEvent
     /// </summary>
     /// <param name="host">The host of the line</param>
     /// <param name="recordId">The record ID of the line</param>
-    internal void Join(string host, long recordId)
+    /// <param name="agentRecord"><c>true</c> when the origin of the record is not an import</param>
+    /// <param name="live"><c>true</c> when the record was stored live</param>
+    internal void Join(string host, long recordId, bool agentRecord, bool live)
     {
+        HasAgentRecord |= agentRecord;
+        HasLiveRecord |= live;
+
         if (Host.Length == 0)
         {
             Host = host;
@@ -120,7 +139,9 @@ internal sealed class OpenEvent
                    Texts = texts,
                    Numbers = numbers,
                    RecordIds = Array.AsReadOnly(_recordIds.ToArray()),
-                   LineCount = LineCount
+                   LineCount = LineCount,
+                   HasAgentRecord = HasAgentRecord,
+                   HasLiveRecord = HasLiveRecord
                };
     }
 

@@ -284,6 +284,16 @@ public static class IncidentsView
     }
 
     /// <summary>
+    /// Gets the text of the mark of an incident.
+    /// </summary>
+    /// <param name="live">Whether the incident was detected live</param>
+    /// <returns>The text</returns>
+    public static string DetectedText(bool live)
+    {
+        return live ? "live" : "after the fact";
+    }
+
+    /// <summary>
     /// Converts bytes to whole MiB, rounded half away from zero.
     /// </summary>
     /// <param name="bytes">The bytes</param>

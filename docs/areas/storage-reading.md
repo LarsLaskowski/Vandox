@@ -2,7 +2,7 @@
 
 ## Scope
 
-How stored data is read from the backend's database ([Storage](storage.md)): record series and kinds, incidents and their notes,
+How stored data is read from the backend's database ([Storage](storage.md)): record series and kinds, incidents and their notes, the reads of the live incident pass,
 template statistics, rollups, the time-series reads, listener history, the agent timeline (live flag, gaps, clock), the reads of the overview page, the reads of the history view (the stored metrics and the snapshot closest to a moment), the per-program and the connection rollups, the reads of the services view (service availability, MariaDB status steps, thread snapshots); the log search and exploration of the logs view are in [Log search and exploration](log-exploration.md). `vandoxd incidents`, `vandoxd report` and the web UI's views rely on it. Every read runs on
 a reader connection and is interrupted by a cancelled token or a passed deadline ([Storage](storage.md), *Database file and connections*).
 
@@ -85,7 +85,8 @@ The reads of the time-series query ([Time-series queries](time-series-query.md))
 - **Summaries** return incidents newest first (window start descending, then number descending), at most a limit of 1 to 100 per call,
   continuing after a position (a start and a number: a row follows when its start is earlier, or equal and its number lower, so equal
   starts neither repeat nor skip). A summary carries the columns (number, window, first and last kill, number of kills, created and
-  updated), the first victim, the hypothesis and whether the incident has notes. The first victim, last kill and hypothesis are read from
+  updated), the first victim, the hypothesis, whether the incident was detected live (`detected_live`; an incident stored without it reads false)
+  and whether the incident has notes. The first victim, last kill, hypothesis and mark are read from
   the document by a projection that skips every other member (timeline, metrics, templates), one row's bytes at a time, so a page holds
   one document's bytes at once. Exact errors: `store: invalid query: limit must be between 1 and 100`, `before must be within the
   storable range`, `before id must be positive`; undecodable data is `store: reading incidents: decoding incident data`.
@@ -93,6 +94,26 @@ The reads of the time-series query ([Time-series queries](time-series-query.md))
   is `store: invalid query: incident ID must be positive`.
 - **Notes** return the notes that belong to an incident, by `written_for`, at most **64**, with a flag set when a 65th exists; the same
   rule for the incident ID.
+
+### Live incident reads
+
+The reads of the live incident pass ([Incidents](incidents.md), *When incidents are built*), on a reader connection like every read; the
+cursor write is in [Storage writing](storage-writing.md), *Live incident progress*.
+
+- **Progress** (`LiveIncidentProgressAsync`) returns the cursor, the `meta` value `live_incident_after_id` (none when the key is missing
+  or is not a whole number of digits only), and the highest record ID (0 for an empty table).
+- **Touches** (`IncidentTouchesAsync`) return, for the records of origin `agent` whose ID is above `AboveId` and at most `AtMostId`, ordered
+  by ID (a primary-key range read), at most `Limit` of 1 to 1000 (`store: invalid query: limit must be between 1 and 1000`): the ID, the
+  span and whether the record may be a kill. The span of a record is its capture time to one tick later. That of a `gap` is its own
+  `from` and `to`, read from its document, cut to the band from 7 days before to 1 hour and a tick after its capture time (the band of
+  the timeline's gap read, [Incidents](incidents.md), *Content*); a span that cannot be read as two instants or that has no overlap
+  with the band falls back to the capture time. Every instant the read computes is clamped to the storable range, so a record captured at
+  its first or last instant, or a gap spanning years 1 to 9999, is read. *May be a kill* is true for a `kernel_event` of type `oom_kill` and
+  for a `log_line` of program `kernel` whose message contains `Killed process ` (a superset of the catalog's `oom_kill`: its program
+  `kernel` and its pattern, [Log signatures](log-signatures.md)).
+- **Windows** (`IncidentWindowsAsync`) return the number, start and end of the incidents that overlap a range (`started_at < to` and
+  `ended_at > from`, ordered by start, then number), at most the limit of the record query's window rules; no document is read.
+- A database error is a `store: reading incidents` error as for the other incident reads.
 
 ### Template statistics
 
@@ -231,6 +252,8 @@ storable range`, `store: invalid query: at must be within the storable range`; e
 - [0228](../decisions/0228-mariadb-status-members-are-indexed-and-folded-on-the-time-series-step-axis.md) — why the status members are read through a covering index and the thread rows through the data model's type.
 - [0224](../decisions/0224-the-processes-view-stacks-program-rollups-on-the-history-chart-and-compares-programs-of-one-source.md) — why the snapshot stamp read can be narrowed to one source.
 - [0107](../decisions/0107-incidents-view-summaries-notes-per-incident-number-time-links-to-the-logs.md) — why the incidents view reads summaries.
+- [0229](../decisions/0229-the-service-builds-incidents-from-the-agent-records-of-each-pass-and-marks-them-live-or-after-the-fact.md) — why the pass reads touches above a cursor up to the highest ID.
+- [0230](../decisions/0230-the-reconstruction-reads-the-agents-kernel-events-as-kills-and-boots-and-its-gap-records-into-the-timeline.md) — why a gap touches only within a band of its capture time.
 - [0116](../decisions/0116-listeners-across-agent-starts-compared-when-stored.md) — why the listener history reads the narrow derived
   tables.
 - [0180](../decisions/0180-sequence-and-time-gaps-are-stateful-rows-that-become-final-after-a-quiet-wait.md) — why gaps are read from
@@ -249,7 +272,7 @@ storable range`, `store: invalid query: at must be within the storable range`; e
 
 `Vandox.Storage`: `SqliteStore` implements the interfaces the callers depend on (`IRecordReader` with `RecordQuery.AfterId`,
 `ILogTemplateReader`, `IIncidentBrowser` with `IncidentSummariesAsync`, `IncidentAsync` and
-`IncidentNotesAsync`, `ITimeSeriesReader` (the reads above, with `TimeSeriesQueries`), `IOverviewReader` (`OverviewQueries`, `LabelSetTally`), `IProgramRollupReader` (`ProgramRollupQueries`), `IConnectionRollupReader` (`ConnectionRollupQueries`), `IHistoryReader` (`HistoryQueries`, `SkipCursor`; `StoredMetricList`, `SnapshotQuery`, `SnapshotStamp`, `SnapshotSide`), `IServiceHistoryReader` (`ServiceHistoryQueries`, `ServiceAvailabilityFolder`) and `IMariaDbHistoryReader` (`MariaDbHistoryQueries`, `MariaDbStatusFolder`; with `CollectorGapReader`, `GapSpanSet`, `UnknownSpans`), `IListenerHistoryReader` with `ListenerTalliesAsync` and `ListenerFindingsAsync` (kinds `AgentStart`, `Agent`,
+`IncidentNotesAsync`, `ILiveIncidentStore` (`LiveIncidentQueries`; `LiveIncidentProgress`, `IncidentTouch`, `IncidentWindow`), `ITimeSeriesReader` (the reads above, with `TimeSeriesQueries`), `IOverviewReader` (`OverviewQueries`, `LabelSetTally`), `IProgramRollupReader` (`ProgramRollupQueries`), `IConnectionRollupReader` (`ConnectionRollupQueries`), `IHistoryReader` (`HistoryQueries`, `SkipCursor`; `StoredMetricList`, `SnapshotQuery`, `SnapshotStamp`, `SnapshotSide`), `IServiceHistoryReader` (`ServiceHistoryQueries`, `ServiceAvailabilityFolder`) and `IMariaDbHistoryReader` (`MariaDbHistoryQueries`, `MariaDbStatusFolder`; with `CollectorGapReader`, `GapSpanSet`, `UnknownSpans`), `IListenerHistoryReader` with `ListenerTalliesAsync` and `ListenerFindingsAsync` (kinds `AgentStart`, `Agent`,
 `AgentUidChanges`), `IAgentTimelineReader` with `GapsAsync` and `ClockAsync`, and the record writer, incident store and import tracker of
 [Storage writing](storage-writing.md)). The reads are `ReaderQuery`, `TemplateQueries`, `ListenerQueries`, `AgentTimelineQueries`, `IncidentRepository` and `IncidentNoteRepository`. A
 broken rule is an `InvalidQueryException`, a cancellation an `OperationCanceledException`, a missing string an `ArgumentNullException`.

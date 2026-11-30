@@ -39,6 +39,11 @@ public sealed class IncidentDetailView
     public string Duration { get; init; } = string.Empty;
 
     /// <summary>
+    /// Gets the text of the mark: live or after the fact.
+    /// </summary>
+    public string Detected { get; init; } = string.Empty;
+
+    /// <summary>
     /// Gets the time the incident was first stored.
     /// </summary>
     public DateTimeOffset CreatedAt { get; init; }
@@ -169,6 +174,7 @@ public sealed class IncidentDetailView
         return new IncidentDetailView
                {
                    Id = stored.Id,
+                   Detected = IncidentsView.DetectedText(incident.DetectedLive),
                    Start = incident.Start,
                    End = incident.End,
                    FirstKillAt = incident.FirstKillAt,

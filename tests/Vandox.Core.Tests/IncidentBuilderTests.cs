@@ -154,6 +154,103 @@ public class IncidentBuilderTests
     }
 
     /// <summary>
+    /// A gap of the agent's data in the window is a timeline entry of type gap with its cause, collector, span, sequence numbers and record.
+    /// </summary>
+    /// <param name="collector">The collector of the gap, empty for none</param>
+    /// <param name="firstSeq">The first missing sequence number, 0 for none</param>
+    /// <param name="lastSeq">The last missing sequence number, 0 for none</param>
+    [TestMethod]
+    [TestCategory("AC6")]
+    [DataRow("mariadb", 5UL, 9UL)]
+    [DataRow("", 0UL, 0UL)]
+    public void IncidentBuilderGapAddsTimelineEntry(string collector, ulong firstSeq, ulong lastSeq)
+    {
+        // Arrange
+        var builder = IncidentSamples.Builder(IncidentSamples.Base);
+        var from = At(-30).AddTicks(7);
+        var to = At(-10).AddTicks(3);
+
+        // Act
+        builder.AddGap(77, GapOf(from, to, collector, firstSeq, lastSeq));
+
+        var incident = builder.Build();
+
+        // Assert
+        Assert.HasCount(1, incident.Timeline, "one entry");
+
+        var entry = incident.Timeline[0];
+
+        Assert.AreEqual(IncidentSignatures.Gap, entry.Type, "type");
+        Assert.AreEqual(from, entry.At, "the entry starts with the gap");
+        Assert.AreSequenceEqual([77L], entry.RecordIds, "the gap record");
+        Assert.AreEqual(1L, entry.LineCount, "one line");
+        Assert.AreEqual(GapCause.CollectorTimeout, entry.Texts["cause"], "cause");
+        Assert.AreEqual(from.ToString("O", CultureInfo.InvariantCulture), entry.Texts["from"], "start in the round-trip format");
+        Assert.AreEqual(to.ToString("O", CultureInfo.InvariantCulture), entry.Texts["to"], "end in the round-trip format");
+        Assert.AreEqual(collector.Length > 0, entry.Texts.ContainsKey("collector"), "the collector only when there is one");
+        Assert.AreEqual(collector.Length > 0 ? collector : null, entry.Texts.GetValueOrDefault("collector"), "collector");
+        Assert.AreEqual(firstSeq > 0, entry.Numbers.ContainsKey("first_seq"), "the first sequence number only when above 0");
+        Assert.AreEqual(lastSeq > 0, entry.Numbers.ContainsKey("last_seq"), "the last sequence number only when above 0");
+        Assert.AreEqual((long)firstSeq, entry.Numbers.GetValueOrDefault("first_seq"), "first sequence number");
+        Assert.AreEqual((long)lastSeq, entry.Numbers.GetValueOrDefault("last_seq"), "last sequence number");
+        Assert.AreEqual(0L, incident.TimelineOmitted, "nothing omitted");
+    }
+
+    /// <summary>
+    /// A gap that began before the window starts its entry at the window start and keeps its own start as a text.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public void IncidentBuilderGapStartsAtWindowStart()
+    {
+        // Arrange
+        var builder = IncidentSamples.Builder(IncidentSamples.Base);
+        var from = At(-600);
+        var to = At(-30);
+
+        builder.AddEvent(IncidentSamples.ServiceStart(At(-55), 5));
+
+        // Act
+        builder.AddGap(78, GapOf(from, to, string.Empty, 0, 0));
+
+        var incident = builder.Build();
+
+        // Assert
+        Assert.AreEqual("-60:gap:78,-55:service_start:5", Describe(incident), "the gap entry starts at the window start, before the event");
+        Assert.AreEqual(from.ToString("O", CultureInfo.InvariantCulture), incident.Timeline[0].Texts["from"], "the text keeps the start of the gap");
+        Assert.AreEqual(to.ToString("O", CultureInfo.InvariantCulture), incident.Timeline[0].Texts["to"], "the text keeps the end of the gap");
+    }
+
+    /// <summary>
+    /// Gaps come after the events under the same budget: a full timeline drops gaps, never events, and counts them as omitted.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public void IncidentBuilderGapsPastBudgetKeepEventsAndCountOmitted()
+    {
+        // Arrange
+        var builder = IncidentSamples.Builder(IncidentSamples.Base);
+
+        for (var index = 0; index < 999; index++)
+        {
+            builder.AddEvent(IncidentSamples.ServiceStart(At(-55).AddSeconds(index), index + 1));
+        }
+
+        // Act
+        builder.AddGap(2001, GapOf(At(-20), At(-10), string.Empty, 0, 0));
+        builder.AddGap(2002, GapOf(At(-9), At(-8), string.Empty, 0, 0));
+        builder.AddGap(2003, GapOf(At(-7), At(-6), string.Empty, 0, 0));
+
+        var incident = builder.Build();
+
+        // Assert
+        Assert.HasCount(1000, incident.Timeline, "kept entries");
+        Assert.AreEqual(999, incident.Timeline.Count(entry => entry.Type == IncidentSignatures.ServiceStart), "every event is kept");
+        Assert.AreSequenceEqual([2001L], incident.Timeline.Where(entry => entry.Type == IncidentSignatures.Gap).Select(entry => entry.RecordIds[0]), "only the first gap fits");
+        Assert.AreEqual(2L, incident.TimelineOmitted, "the two gaps that did not fit are counted");
+    }
+
+    /// <summary>
     /// The growth candidates are the three programs that grew most from the first to the last snapshot, the consumers the three largest of the last.
     /// </summary>
     [TestMethod]
@@ -570,6 +667,28 @@ public class IncidentBuilderTests
         Assert.AreEqual(eventCount - IncidentLimits.MaxTimelineEvents, incident.TimelineOmitted, "omitted events are counted");
         Assert.AreEqual((long)snapshotCount, incident.Hypothesis.SnapshotCount, "snapshots counted");
         Assert.HasCount(IncidentLimits.MaxCandidates, incident.Hypothesis.Consumers, "consumers");
+    }
+
+    /// <summary>
+    /// Creates a gap of the agent's data.
+    /// </summary>
+    /// <param name="from">The start</param>
+    /// <param name="to">The end</param>
+    /// <param name="collector">The collector, empty for none</param>
+    /// <param name="firstSeq">The first missing sequence number</param>
+    /// <param name="lastSeq">The last missing sequence number</param>
+    /// <returns>The gap</returns>
+    private static Gap GapOf(DateTimeOffset from, DateTimeOffset to, string collector, ulong firstSeq, ulong lastSeq)
+    {
+        return new Gap
+               {
+                   From = from,
+                   To = to,
+                   Cause = GapCause.CollectorTimeout,
+                   Collector = collector,
+                   FirstSeq = firstSeq,
+                   LastSeq = lastSeq
+               };
     }
 
     /// <summary>

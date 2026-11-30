@@ -29,5 +29,11 @@ internal sealed class IncidentSummaryData
     [JsonPropertyName("hypothesis")]
     public IncidentHypothesis Hypothesis { get; set; } = new();
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the incident was detected live.
+    /// </summary>
+    [JsonPropertyName("detected_live")]
+    public bool DetectedLive { get; set; }
+
     #endregion // Properties
 }

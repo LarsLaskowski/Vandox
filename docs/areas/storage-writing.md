@@ -178,6 +178,16 @@ the agent's gaps, clock samples, sample times and stream row.
   kill, kill count and data are equal, the row is left untouched (`unchanged`, `updated_at` too); else every column but `id` and
   `created_at` is replaced. An update and an unchanged save keep the notes of the incident.
 
+### Live incident progress
+
+- Saving the cursor of the live incident pass (`SaveLiveIncidentProgressAsync`) takes the writer lock and one immediate transaction that
+  writes the `meta` key `live_incident_after_id` (the `meta` table needs no migration); the value is the record ID in decimal digits. A
+  database error is `store: saving live incident progress: …`. The pass saves it once, after its work ([Incidents](incidents.md), *When
+  incidents are built*); how it is read: [Storage reading](storage-reading.md), *Live incident reads*.
+- The saved incident document carries `detected_live`, the mark of the incident ([Incidents](incidents.md), *Content*). It is part of the
+  document, so an incident rebuilt with another mark and otherwise equal content is an update, not unchanged; a document without it
+  decodes as not live.
+
 ### Incident notes
 
 - Saving a note takes the writer lock and one immediate transaction; it is the first write of the web UI
@@ -229,5 +239,5 @@ The limits and exact error texts are stated with each rule above. A refused batc
 `Vandox.Storage`: `SqliteStore` (`WriteBatchAsync`, `RebuildTemplatesAsync`, `SaveIncidentNoteAsync`), `BatchWriter`, `BatchValidator`,
 `TemplateTally`, `TemplateRebuilder`, `ListenerMarkWriter` (comparison by `ListenerComparer` of `Vandox.Core`; the decode count is checked by the test
 `PayloadDecodes`), `AgentTimeline`, `LiveRules`, `ClockEstimator`, `IncidentRepository` (`InvalidIncidentException`),
-`IncidentNoteRepository` (`InvalidNoteException`), `StorageLimits.MaxPayloadBytes`, `PayloadJson` and `BoundedBufferWriter`; both
+`IncidentNoteRepository` (`InvalidNoteException`), `SaveLiveIncidentProgressAsync`, `StorageLimits.MaxPayloadBytes`, `PayloadJson` and `BoundedBufferWriter`; both
 validation exceptions are `StoreException`s.

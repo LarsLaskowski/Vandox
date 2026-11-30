@@ -33,9 +33,7 @@ internal static class SeriesTime
     /// <returns>The clamped instant</returns>
     internal static DateTimeOffset Add(DateTimeOffset instant, TimeSpan span)
     {
-        var ticks = Math.Clamp(instant.UtcTicks + span.Ticks, StorableTime.Min.UtcTicks, StorableTime.Max.UtcTicks);
-
-        return new DateTimeOffset(ticks, TimeSpan.Zero);
+        return StorableTime.Add(instant, span);
     }
 
     /// <summary>

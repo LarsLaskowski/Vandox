@@ -31,5 +31,18 @@ public static class StorableTime
         return instant.UtcTicks >= Min.UtcTicks && instant.UtcTicks <= Max.UtcTicks;
     }
 
+    /// <summary>
+    /// Adds a span to an instant and clamps the result to the storable range.
+    /// </summary>
+    /// <param name="instant">The instant</param>
+    /// <param name="span">The span, negative to go back</param>
+    /// <returns>The instant moved by the span, in the offset of <paramref name="instant"/>, within <see cref="Min"/> and <see cref="Max"/></returns>
+    public static DateTimeOffset Add(DateTimeOffset instant, TimeSpan span)
+    {
+        var ticks = (long)Int128.Clamp((Int128)instant.UtcTicks + span.Ticks, Min.UtcTicks, Max.UtcTicks);
+
+        return new DateTimeOffset(ticks, TimeSpan.Zero).ToOffset(instant.Offset);
+    }
+
     #endregion // Methods
 }

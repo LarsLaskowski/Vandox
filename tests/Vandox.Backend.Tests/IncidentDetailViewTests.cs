@@ -148,6 +148,29 @@ public class IncidentDetailViewTests
     }
 
     /// <summary>
+    /// The detail shows the mark of the incident: live, or after the fact.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public void IncidentDetailViewShowsDetectedText()
+    {
+        // Arrange
+        var live = IncidentViewSamples.Full();
+        var late = IncidentViewSamples.Full();
+
+        live.Incident.DetectedLive = true;
+        late.Incident.DetectedLive = false;
+
+        // Act
+        var liveView = IncidentDetailView.From(live);
+        var lateView = IncidentDetailView.From(late);
+
+        // Assert
+        Assert.AreEqual("live", liveView.Detected, "an incident detected live");
+        Assert.AreEqual("after the fact", lateView.Detected, "an incident detected after the fact");
+    }
+
+    /// <summary>
     /// Builds a stored incident whose every external text is the given one.
     /// </summary>
     /// <param name="text">The text</param>

@@ -651,5 +651,40 @@ internal static partial class BackendLog
     [LoggerMessage(EventId = 82, Level = LogLevel.Error, Message = "services view: reading failed")]
     internal static partial void ServicesReadFailed(this ILogger logger, Exception exception);
 
+    /// <summary>
+    /// Logs the counts of a live incident pass.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="records">The touches read</param>
+    /// <param name="created">The incidents created</param>
+    /// <param name="updated">The incidents updated</param>
+    /// <param name="unchanged">The incidents left unchanged</param>
+    /// <param name="skipped">The incidents skipped</param>
+    [LoggerMessage(EventId = 83, Level = LogLevel.Information, Message = "live incidents pass {Records} {Created} {Updated} {Unchanged} {Skipped}")]
+    internal static partial void LiveIncidentsPass(this ILogger logger, long records, long created, long updated, long unchanged, long skipped);
+
+    /// <summary>
+    /// Logs that a live incident pass found the database busy.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    [LoggerMessage(EventId = 84, Level = LogLevel.Warning, Message = "live incidents pass busy")]
+    internal static partial void LiveIncidentsBusy(this ILogger logger);
+
+    /// <summary>
+    /// Logs that a live incident pass failed.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="error">The store's message or the type name of the exception</param>
+    [LoggerMessage(EventId = 85, Level = LogLevel.Error, Message = "live incidents pass failed {Error}")]
+    internal static partial void LiveIncidentsFailed(this ILogger logger, string error);
+
+    /// <summary>
+    /// Logs the first live incident pass, which sets the cursor.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="afterId">The cursor</param>
+    [LoggerMessage(EventId = 86, Level = LogLevel.Information, Message = "live incidents start {AfterId}")]
+    internal static partial void LiveIncidentsStarted(this ILogger logger, long afterId);
+
     #endregion // Methods
 }

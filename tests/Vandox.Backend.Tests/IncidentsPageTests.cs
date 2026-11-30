@@ -73,6 +73,7 @@ public class IncidentsPageTests
         await withNote.AddAsync<IncidentsPage>();
         await withoutNote.AddAsync<IncidentsPage>();
 
+        // The test renderer shows the markup of a header row as escaped text.
         var html = harness.Html();
         var elements = harness.Elements();
 
@@ -102,6 +103,45 @@ public class IncidentsPageTests
         Assert.Contains(IncidentsView.BackupNotRunning, html, "no backup");
         Assert.Contains(IncidentsView.Unknown, html, "an unknown hypothesis");
         Assert.AreNotEqual(withoutNote.Html(), withNote.Html(), "an incident with a note is marked");
+    }
+
+    /// <summary>
+    /// The list has the column Detected after Backup and before Note, and each row shows its mark.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public async Task IncidentsPageShowsDetectedColumn()
+    {
+        // Arrange
+        await using var harness = new IncidentPageHarness(Address);
+
+        var live = IncidentViewSamples.Summary(9);
+        var late = IncidentViewSamples.Summary(8);
+
+        live.DetectedLive = true;
+        late.DetectedLive = false;
+        harness.Browser.Summaries = [live, late];
+
+        // Act
+        await harness.AddAsync<IncidentsPage>();
+
+        var cells = harness.Elements().Where(element => element.Tag == "td").Select(element => element.Text.Trim()).ToList();
+
+        // Assert
+        var html = harness.Html();
+        var backup = html.IndexOf("&lt;th&gt;Backup&lt;/th&gt;", StringComparison.Ordinal);
+        var detected = html.IndexOf("&lt;th&gt;Detected&lt;/th&gt;", StringComparison.Ordinal);
+        var note = html.IndexOf("&lt;th&gt;Note&lt;/th&gt;", StringComparison.Ordinal);
+
+        Assert.IsGreaterThan(-1, backup, "the header Backup is found");
+        Assert.IsGreaterThan(backup, detected, "the column follows Backup");
+        Assert.IsGreaterThan(detected, note, "and comes before Note");
+        Assert.DoesNotContain("&lt;th", html[(backup + 1)..detected], "no other column lies between Backup and Detected");
+        Assert.DoesNotContain("&lt;th", html[(detected + 1)..note], "and none between Detected and Note");
+        Assert.ContainsSingle(cell => cell == "live", cells, "one incident is live");
+        Assert.ContainsSingle(cell => cell == "after the fact", cells, "one incident was detected after the fact");
+        Assert.IsLessThan(cells.IndexOf("after the fact"), cells.IndexOf("live"), "the rows are in the order of the store");
     }
 
     /// <summary>

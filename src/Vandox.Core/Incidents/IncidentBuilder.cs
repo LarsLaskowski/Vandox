@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Vandox.Core.Model;
 using Vandox.Core.Signatures;
 
@@ -82,7 +84,7 @@ public sealed class IncidentBuilder
             CountLookbackEvent(detected);
         }
 
-        AddToTimeline(detected);
+        AddToTimeline(TimelineEntry.From(detected));
     }
 
     /// <summary>
@@ -158,6 +160,50 @@ public sealed class IncidentBuilder
         {
             tracker.Add(source, capturedAt, metric);
         }
+    }
+
+    /// <summary>
+    /// Adds a gap of the agent's data that overlaps the window as a timeline entry.
+    /// </summary>
+    /// <param name="recordId">The ID of the gap record</param>
+    /// <param name="gap">The gap</param>
+    public void AddGap(long recordId, Gap gap)
+    {
+        ArgumentNullException.ThrowIfNull(gap);
+
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["cause"] = gap.Cause
+                    };
+        var numbers = new Dictionary<string, long>(StringComparer.Ordinal);
+
+        if (gap.Collector.Length > 0)
+        {
+            texts["collector"] = gap.Collector;
+        }
+
+        texts["from"] = gap.From.ToString("O", CultureInfo.InvariantCulture);
+        texts["to"] = gap.To.ToString("O", CultureInfo.InvariantCulture);
+
+        if (gap.FirstSeq > 0)
+        {
+            numbers["first_seq"] = (long)Math.Min(gap.FirstSeq, long.MaxValue);
+        }
+
+        if (gap.LastSeq > 0)
+        {
+            numbers["last_seq"] = (long)Math.Min(gap.LastSeq, long.MaxValue);
+        }
+
+        AddToTimeline(new TimelineEntry
+                      {
+                          At = gap.From > _cluster.Start ? gap.From : _cluster.Start,
+                          Type = IncidentSignatures.Gap,
+                          Texts = texts,
+                          Numbers = numbers,
+                          RecordIds = [recordId],
+                          LineCount = 1
+                      });
     }
 
     /// <summary>
@@ -322,11 +368,11 @@ public sealed class IncidentBuilder
     }
 
     /// <summary>
-    /// Adds an event to the timeline unless a cap is reached; after the first event that does not fit, every later one is
+    /// Adds an entry to the timeline unless a cap is reached; after the first entry that does not fit, every later one is
     /// omitted too.
     /// </summary>
-    /// <param name="detected">The event</param>
-    private void AddToTimeline(DetectedEvent detected)
+    /// <param name="entry">The entry</param>
+    private void AddToTimeline(TimelineEntry entry)
     {
         if (_timelineClosed)
         {
@@ -335,7 +381,6 @@ public sealed class IncidentBuilder
             return;
         }
 
-        var entry = TimelineEntry.From(detected);
         var bytes = IncidentJson.Utf8Length(entry);
 
         if (_timeline.Count >= IncidentLimits.MaxTimelineEvents || _timelineBytes + bytes > IncidentLimits.MaxTimelineBytes)

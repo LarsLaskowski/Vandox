@@ -11,7 +11,7 @@ namespace Vandox.Storage;
 /// bounded number of query-only readers, so a committed batch is durable and reads (and the health check) do not wait for
 /// a write.
 /// </summary>
-public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, ILogTemplateReader, ILogExplorer, IIncidentStore, IIncidentBrowser, IListenerHistoryReader, IAgentTimelineReader, IImportTracker, IRetentionStore, IRollupReader, IProgramRollupReader, IConnectionRollupReader, ITimeSeriesReader, IOverviewReader, IHistoryReader, IServiceHistoryReader, IMariaDbHistoryReader, IAsyncDisposable
+public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, ILogTemplateReader, ILogExplorer, IIncidentStore, ILiveIncidentStore, IIncidentBrowser, IListenerHistoryReader, IAgentTimelineReader, IImportTracker, IRetentionStore, IRollupReader, IProgramRollupReader, IConnectionRollupReader, ITimeSeriesReader, IOverviewReader, IHistoryReader, IServiceHistoryReader, IMariaDbHistoryReader, IAsyncDisposable
 {
     #region Constants
 
@@ -890,6 +890,75 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     }
 
     #endregion // IIncidentStore
+
+    #region ILiveIncidentStore
+
+    /// <inheritdoc />
+    public async Task<LiveIncidentProgress> LiveIncidentProgressAsync(CancellationToken cancellationToken)
+    {
+        var key = new Dictionary<string, object>
+                  {
+                      ["$key"] = LiveIncidentQueries.CursorKey
+                  };
+        var after = await QueryAsync(RetentionQueries.ReadMeta, key, reader => reader.GetString(0), IncidentsContext, cancellationToken).ConfigureAwait(false);
+        var highest = await QueryAsync(RetentionQueries.HighestId, [], reader => reader.GetInt64(0), IncidentsContext, cancellationToken).ConfigureAwait(false);
+        long? afterId = null;
+
+        if (after.Count > 0 && long.TryParse(after[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+        {
+            afterId = parsed;
+        }
+
+        return new LiveIncidentProgress
+               {
+                   AfterId = afterId,
+                   HighestId = highest.Count > 0 ? highest[0] : 0
+               };
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<IncidentTouch>> IncidentTouchesAsync(IncidentTouchQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        LiveIncidentQueries.Validate(query);
+
+        return await QueryAsync(LiveIncidentQueries.ReadTouches, LiveIncidentQueries.TouchParameters(query), LiveIncidentQueries.ReadTouch, IncidentsContext, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task SaveLiveIncidentProgressAsync(long afterId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await RunWriteAsync(async (transaction, token) =>
+                                {
+                                    using var command = _writer.CreateCommand();
+
+                                    command.Transaction = transaction;
+                                    command.CommandText = RetentionQueries.WriteMeta;
+                                    command.Parameters.AddWithValue("$key", LiveIncidentQueries.CursorKey);
+                                    command.Parameters.AddWithValue("$value", afterId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+                                    return await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+                                },
+                                cancellationToken).ConfigureAwait(false);
+        }
+        catch (SqliteException exception)
+        {
+            throw new StoreException($"store: saving live incident progress: {exception.Message}", exception);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<IncidentWindow>> IncidentWindowsAsync(IncidentQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        RecordQueries.ValidateWindow(query.From, query.To, query.Limit);
+
+        return await QueryAsync(LiveIncidentQueries.ReadWindows, LiveIncidentQueries.WindowParameters(query), LiveIncidentQueries.ReadWindow, IncidentsContext, cancellationToken).ConfigureAwait(false);
+    }
+
+    #endregion // ILiveIncidentStore
 
     #region IIncidentBrowser
 

@@ -58,6 +58,12 @@ public sealed class Incident
     public List<IncidentKill> Kills { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets a value indicating whether the incident was detected live.
+    /// </summary>
+    [JsonPropertyName("detected_live")]
+    public bool DetectedLive { get; set; }
+
+    /// <summary>
     /// Gets or sets the timeline.
     /// </summary>
     [JsonPropertyName("timeline")]

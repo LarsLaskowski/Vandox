@@ -97,7 +97,7 @@ first non-empty host of its lines) and a capture time at most **60 seconds** aft
 the oldest takes the line. Otherwise the line opens an event.
 
 The detector takes the records in capture order (the order the store returns them: capture time, then ID). A log line earlier than the
-previous one is an error; records that hold no log line are ignored. An event is emitted when a later line is more than 60 seconds
+previous one is an error; records that hold no log line are ignored, except that a caller of the incident reconstruction also passes the agent's `kernel_event` records of an OOM kill or a boot, which join an event under a lenient rule ([Incidents](incidents.md), *Kills and windows*). An event is emitted when a later line is more than 60 seconds
 after its first line, oldest first, and the rest are emitted in opening order when the input is complete; the events one line opens
 are in catalog order.
 
