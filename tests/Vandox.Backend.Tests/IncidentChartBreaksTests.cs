@@ -78,6 +78,24 @@ public class IncidentChartBreaksTests
     }
 
     /// <summary>
+    /// Two points one tick apart have no time between them: a gap over the interval adds no break, because the midpoint is the earlier point.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC7")]
+    public void IncidentChartBreaksAddNoTimeBetweenPointsOneTickApart()
+    {
+        // Arrange
+        var chart = new ChartData([At(0), At(0).AddTicks(1)], [new ChartSeries("a", [1.0, 2.0])]);
+        var gaps = new[] { Gap(0, 10, string.Empty) };
+
+        // Act
+        var result = IncidentChartBreaks.Insert(chart, gaps, "processes", null, _start.AddHours(1));
+
+        // Assert
+        Assert.AreSame(chart, result, "the midpoint of two points one tick apart is the earlier point, so nothing is inserted");
+    }
+
+    /// <summary>
     /// A break holds no value in any series and no bridge, and the points around it keep their values.
     /// </summary>
     [TestMethod]

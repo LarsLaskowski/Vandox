@@ -353,6 +353,26 @@ public class IncidentWindowReaderTests
     }
 
     /// <summary>
+    /// A window that is empty (its start is not before its end) reads no gaps.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC7")]
+    public async Task IncidentWindowReaderReadsNoGapsOfAnEmptyWindow()
+    {
+        // Arrange
+        var series = new ScriptedTimeSeriesReader();
+        var incident = Window(TimeSpan.Zero);
+
+        // Act
+        var data = await new IncidentWindowReader(new ScriptedRecordReader(), GapSeries(series)).ReadAsync(incident, TestContext.CancellationToken);
+
+        // Assert
+        Assert.DoesNotContain(call => call.Name == nameof(ITimeSeriesReader.GapsInRangeAsync), series.Calls, "an empty window reads no gaps");
+        Assert.IsNull(data.Memory, "no memory chart without data");
+    }
+
+    /// <summary>
     /// Creates the records of a window with two points in each chart, at the start and 20 minutes later.
     /// </summary>
     /// <param name="incident">The incident of the window</param>
