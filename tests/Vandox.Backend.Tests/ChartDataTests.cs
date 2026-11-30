@@ -106,6 +106,31 @@ public class ChartDataTests
     }
 
     /// <summary>
+    /// A stacked chart accepts a point where no series has a value, and still refuses a series without a value where another series has one.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC7")]
+    public void ChartDataStackedAcceptsAPointWhereEverySeriesLacksAValue()
+    {
+        // Arrange
+        var times = new[] { _start, _start.AddSeconds(1), _start.AddSeconds(2) };
+        var first = new ChartSeries("first", [1.0, null, 3.0]);
+        var second = new ChartSeries("second", [4.0, null, 6.0]);
+        var partial = new ChartSeries("partial", [4.0, 5.0, 6.0]);
+
+        // Act
+        var data = new ChartData(times, [first, second], true);
+        var exception = Assert.ThrowsExactly<ArgumentException>(() => new ChartData(times, [first, partial], true), "one series has a value where the other has none");
+        var columns = data.ToColumns();
+
+        // Assert
+        Assert.IsTrue(data.Stacked, "the chart is stacked");
+        Assert.AreSequenceEqual([1.0, null, 3.0], columns[1], "the first series keeps its break");
+        Assert.AreSequenceEqual([4.0, null, 6.0], columns[2], "the second series keeps its break");
+        Assert.StartsWith("The stacked series 'first' has no value at point 1.", exception.Message, "the message names the series and the point");
+    }
+
+    /// <summary>
     /// A series with a bridged point that has a value is refused, and the message names the series and the point; a bridged point without a value is accepted.
     /// </summary>
     [TestMethod]

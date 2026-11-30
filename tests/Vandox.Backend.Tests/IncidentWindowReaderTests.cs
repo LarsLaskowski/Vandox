@@ -290,6 +290,122 @@ public class IncidentWindowReaderTests
     }
 
     /// <summary>
+    /// The window reader reads the gaps of the window once and breaks only the chart of the collector a gap concerns: processes the memory chart, system the available memory and swap, connections the connections.
+    /// </summary>
+    /// <param name="collector">The collector of the gap</param>
+    /// <param name="memory">The expected number of points of the memory chart</param>
+    /// <param name="memoryAndSwap">The expected number of points of the available memory and swap chart</param>
+    /// <param name="connections">The expected number of points of the connections chart</param>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC7")]
+    [DataRow("processes", 3, 2, 2)]
+    [DataRow("system", 2, 3, 2)]
+    [DataRow("connections", 2, 2, 3)]
+    [DataRow("", 3, 3, 3)]
+    [DataRow("mariadb", 2, 2, 2)]
+    public async Task IncidentWindowReaderBreaksTheChartOfTheCollectorOfAGap(string collector, int memory, int memoryAndSwap, int connections)
+    {
+        // Arrange
+        var records = ScriptedWindow(out var incident);
+        var series = new ScriptedTimeSeriesReader();
+
+        series.GapRecords.Add(GapRecord(collector));
+
+        // Act
+        var data = await new IncidentWindowReader(records, GapSeries(series)).ReadAsync(incident, TestContext.CancellationToken);
+
+        // Assert
+        Assert.IsNotNull(data.Memory, "the memory chart");
+        Assert.IsNotNull(data.MemoryAndSwap, "the memory and swap chart");
+        Assert.IsNotNull(data.Connections, "the connections chart");
+        Assert.HasCount(memory, data.Memory.Times, "points of the memory chart");
+        Assert.HasCount(memoryAndSwap, data.MemoryAndSwap.Times, "points of the memory and swap chart");
+        Assert.HasCount(connections, data.Connections.Times, "points of the connections chart");
+    }
+
+    /// <summary>
+    /// The gaps are read once, for the window, and a break in the chart is the start of the gap with no value in any series.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC7")]
+    public async Task IncidentWindowReaderReadsTheGapsOfTheWindowOnce()
+    {
+        // Arrange
+        var records = ScriptedWindow(out var incident);
+        var series = new ScriptedTimeSeriesReader();
+
+        series.GapRecords.Add(GapRecord(string.Empty));
+
+        // Act
+        var data = await new IncidentWindowReader(records, GapSeries(series)).ReadAsync(incident, TestContext.CancellationToken);
+
+        // Assert
+        var reads = series.Calls.Where(call => call.Name == nameof(ITimeSeriesReader.GapsInRangeAsync)).Select(call => (TimeRangeQuery)call.Argument!).ToArray();
+
+        Assert.HasCount(1, reads, "one gap read");
+        Assert.AreEqual(incident.Start, reads[0].From, "from the start of the window");
+        Assert.AreEqual(incident.End, reads[0].To, "to the end of the window");
+        Assert.IsNotNull(data.Memory, "the memory chart");
+        Assert.AreSequenceEqual([_start, _start.AddMinutes(5), _start.AddMinutes(20)], [.. data.Memory.Times], "the break is the start of the gap");
+        Assert.IsTrue(data.Memory.Series.All(item => item.Values[1] is null), "the break is no value in any series, never 0");
+    }
+
+    /// <summary>
+    /// Creates the records of a window with two points in each chart, at the start and 20 minutes later.
+    /// </summary>
+    /// <param name="incident">The incident of the window</param>
+    /// <returns>The records</returns>
+    private static ScriptedRecordReader ScriptedWindow(out Incident incident)
+    {
+        var records = new ScriptedRecordReader();
+
+        incident = Window(TimeSpan.FromHours(1));
+        incident.Metrics.Add(Extreme("mem_available_bytes", MemInfo));
+        incident.Metrics.Add(Extreme("swap_used_bytes", MemInfo));
+
+        foreach (var minute in new[] { 0, 20 })
+        {
+            AddSeven(records, Legacy, _start.AddMinutes(minute), 1);
+            records.AddMetric(MemInfo, _start.AddMinutes(minute), "mem_available_bytes", 100d * Mib);
+            records.AddMetric(MemInfo, _start.AddMinutes(minute), "swap_used_bytes", 10d * Mib);
+            records.AddConnections(Net, _start.AddMinutes(minute), 2, 3);
+        }
+
+        return records;
+    }
+
+    /// <summary>
+    /// Creates the record of a gap between five and ten minutes after the start of the window.
+    /// </summary>
+    /// <param name="collector">The collector of the gap</param>
+    /// <returns>The row</returns>
+    private static GapRecordRow GapRecord(string collector)
+    {
+        return new GapRecordRow
+               {
+                   Id = 1,
+                   AgentId = "agent-1",
+                   Cause = GapCause.NoData,
+                   Collector = collector,
+                   SpanFrom = _start.AddMinutes(5).ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                   SpanTo = _start.AddMinutes(10).ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                   CapturedAt = _start.AddMinutes(10)
+               };
+    }
+
+    /// <summary>
+    /// Creates a time-series query over a reader, with a clock after the window.
+    /// </summary>
+    /// <param name="reader">The reader</param>
+    /// <returns>The query</returns>
+    private static TimeSeriesService GapSeries(ScriptedTimeSeriesReader reader)
+    {
+        return new TimeSeriesService(reader, HistoryPageHarness.Policy(), new Microsoft.Extensions.Time.Testing.FakeTimeProvider(_start.AddDays(1)));
+    }
+
+    /// <summary>
     /// Creates a time-series query that holds no gaps.
     /// </summary>
     /// <returns>The query</returns>
