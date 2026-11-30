@@ -38,6 +38,14 @@ RUN env -u VERSION -u COMMIT -u DATE \
       -p:UseAppHost=false -p:DebugType=none \
       -p:VandoxVersion="${VERSION}" -p:VandoxCommit="${COMMIT}" -p:VandoxDate="${DATE}"
 
+# The service runs workstation GC without background GC (Vandox.Backend.csproj), so its heap fits the compose file's mem_limit.
+# The build stops when the published runtime configuration says otherwise: a misspelled property once let the Web SDK's default of
+# server GC through (issue #511).
+RUN if ! grep -Eq '"System\.GC\.Server"[[:space:]]*:[[:space:]]*false' /out/vandoxd.runtimeconfig.json \
+      || ! grep -Eq '"System\.GC\.Concurrent"[[:space:]]*:[[:space:]]*false' /out/vandoxd.runtimeconfig.json; then \
+      echo "vandoxd.runtimeconfig.json must set System.GC.Server and System.GC.Concurrent to false" >&2; exit 1; \
+    fi
+
 # Empty data directory, staged as /rootfs/data and copied into the runtime image as the seed of the data
 # volume (record 0059). It is staged inside a root tree so that /data is itself a copied entry, which keeps
 # its mode 0700; COPY of a directory only copies its contents into a new destination directory with 0755.

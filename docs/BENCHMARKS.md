@@ -999,3 +999,4 @@ The `--backfill` scenario of the storage benchmark has no criterion of its own, 
 **Backend (observation).** The backend's `docker stats` (30 s sampling) during the first backfill and the clean one: 70 % CPU and 322 MiB of 512 MiB right after the first backfill, and 185.8 MiB with 0.05 % CPU at 10:57 on
 2026-11-08; on 2026-11-09 16:12:47 0.05 % and 231.7 MiB of 512 MiB, 16:13:24 0.04 % and 231.7 MiB, 16:13:56 (during the clean backfill) 59.25 % and 269.3 MiB. Idle memory was 185.8 MiB (2026-11-08 10:57),
 199.4 MiB (2026-11-09 at about 09:20, 2.79 % CPU) and 231.7 MiB (2026-11-09 16:12). The Product Manager considers this not too much. It is an observation, not a finding, and no target or verdict applies.
+The image ran server GC then (a misspelled build property, issue #511); the idle memory with workstation GC is to be re-measured (issue #516).
