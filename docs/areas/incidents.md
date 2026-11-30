@@ -13,8 +13,8 @@ of the window, every time linked to the logs of that moment, and a note per inci
 
 - **The service** builds the incidents the agent's records touch: a hosted service (`LiveIncidentService`, beside the retention job,
   [Backend host](backend-host.md)) runs a **pass** at start and every **30 seconds**, at once again after a pass that stopped at its
-  record cap, and never two at a time. It runs off the request path and takes the writer lock for one incident save at a time, so no
-  ingest batch waits for it or fails with it.
+  record cap, and never two at a time. It runs off the request path and takes the writer lock for one incident save at a time, as a
+  retention step does, so an ingest batch waits for at most one save and never fails with it.
 - **`vandoxd incidents`** ([Backend host](backend-host.md), *Command line and exit codes*) **rebuilds from everything stored**. It is
   still needed after each import (a pass reacts to records of origin `agent` only) and for data stored before the service's first start
   of this version.
@@ -185,7 +185,8 @@ connection snapshot gives no peak (`connections` null).
   budget ([Ingest endpoint](ingest-endpoint.md)), under 512 MiB. One run alone peaked at 153 to 160 MiB of resident memory, the idle
   service at 97 MiB of usage (40 MiB resident). A pass that rebuilt the window while one run was repeated beside it peaked at 305 and
   334 MiB of usage (213 and 244 MiB resident). Three builds at once (a pass and two runs) are not covered: they peaked at 414 and
-  444 MiB of usage (315 and 343 MiB resident) before ingest's budget. A database of an earlier build that holds a process snapshot
+  444 MiB of usage (315 and 343 MiB resident), 542 and 572 MiB of usage (443 and 471 MiB resident) with ingest's 128 MiB budget, which is
+  more than the container's 512 MiB when page cache is counted. A database of an earlier build that holds a process snapshot
   over 16 MiB of JSON can exceed the container while two builds run (record 0229); the earlier residual of the re-run, the IDs of the
   agent lines of the last 2 minutes (record 0210, issue #457), is gone: the two flags of an open event replace them.
 - **Time** of the sub-command grows with all stored log lines and kernel events and, per incident, with the data of its window, so forged

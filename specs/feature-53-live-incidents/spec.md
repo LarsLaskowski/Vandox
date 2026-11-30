@@ -170,4 +170,3 @@ Plan challenge and Security plan review, as far as they change the spec (Lead):
 - Gap spans (plan M3, Security B1): a gap touches a window only when captured from 1 hour before to 7 days after it, the timeline
   read's bound (record 0230); N3, E10 and AC6 say so.
 - Boots without a boot time (plan minor 4): not counted (AC6).
-
