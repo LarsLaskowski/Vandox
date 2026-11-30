@@ -95,6 +95,9 @@ public sealed class TimeSeriesService
                     };
         var data = await SeriesLineReader.ReadAsync(_reader, _policy, series, range, query.StepsOnly, cancellationToken).ConfigureAwait(false);
         var gaps = await SeriesGapReader.ReadAsync(_reader, range, cancellationToken).ConfigureAwait(false);
+        var (listed, listedUntil) = SeriesGapCover.Apply(gaps.Gaps);
+
+        var gapsCompleteUntil = SeriesTime.Earlier(gaps.CompleteUntil, listedUntil);
         (List<SeriesMarker> Markers, DateTimeOffset? CompleteUntil) markers = ([], null);
 
         if (query.SkipMarkers == false)
@@ -115,9 +118,9 @@ public sealed class TimeSeriesService
                        Lines = lines,
                        CutSeries = data.Cut,
                        StartsBeforeRollups = startsBefore,
-                       GapsCompleteUntil = gaps.CompleteUntil,
+                       GapsCompleteUntil = gapsCompleteUntil,
                        MarkersCompleteUntil = markers.CompleteUntil,
-                       Gaps = gaps.Gaps,
+                       Gaps = listed,
                        Markers = markers.Markers
                    };
         }
@@ -131,9 +134,9 @@ public sealed class TimeSeriesService
                    CutSeries = data.Cut,
                    StartsBeforeRollups = startsBefore,
                    CompleteUntil = data.CompleteUntil,
-                   GapsCompleteUntil = gaps.CompleteUntil,
+                   GapsCompleteUntil = gapsCompleteUntil,
                    MarkersCompleteUntil = markers.CompleteUntil,
-                   Gaps = gaps.Gaps,
+                   Gaps = listed,
                    Markers = markers.Markers
                };
     }
@@ -177,8 +180,6 @@ public sealed class TimeSeriesService
                };
     }
 
-    // Skeleton: removed with the implementation
-#pragma warning disable RH2003, S2325
     /// <summary>
     /// Reads the gaps of a range with the cut of the gap list, without a series.
     /// </summary>
@@ -189,12 +190,35 @@ public sealed class TimeSeriesService
     /// <exception cref="InvalidQueryException">The range breaks a rule; nothing was read</exception>
     /// <exception cref="StoreException">A store read fails</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled</exception>
-    public Task<SeriesGapList> GapsAsync(DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken)
+    public async Task<SeriesGapList> GapsAsync(DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
-    }
+        RecordQueries.Require(start < end, "from must be before to");
+        RecordQueries.Require(StorageTime.InStorableRange(start) && StorageTime.InStorableRange(end), "from and to must be within the storable range");
+        cancellationToken.ThrowIfCancellationRequested();
 
-#pragma warning restore RH2003, S2325
+        var now = _clock.GetUtcNow();
+
+        if (start >= now)
+        {
+            return new SeriesGapList();
+        }
+
+        var range = new SeriesRange
+                    {
+                        From = start,
+                        End = end < now ? end : now,
+                        Now = now,
+                        Target = 1
+                    };
+        var gaps = await SeriesGapReader.ReadAsync(_reader, range, cancellationToken).ConfigureAwait(false);
+        var (listed, listedUntil) = SeriesGapCover.Apply(gaps.Gaps);
+
+        return new SeriesGapList
+               {
+                   Gaps = listed,
+                   CompleteUntil = SeriesTime.Earlier(gaps.CompleteUntil, listedUntil)
+               };
+    }
 
     /// <summary>
     /// Checks a query against the rules of the plan and returns its distinct series.
