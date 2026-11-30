@@ -56,6 +56,16 @@ internal sealed class ScriptedTimeSeriesReader : ITimeSeriesReader, IDisposable
     internal List<KernelEventRow> Kernel { get; } = [];
 
     /// <summary>
+    /// Gets the scripted gap rows of the backend that the gap read chooses from.
+    /// </summary>
+    internal List<AgentGap> Gaps { get; } = [];
+
+    /// <summary>
+    /// Gets the scripted gap records of the agents that the gap read chooses from.
+    /// </summary>
+    internal List<GapRecordRow> GapRecords { get; } = [];
+
+    /// <summary>
     /// Gets the service state records the reads of the service changes answer from, in the range of the query and in the order of their capture.
     /// </summary>
     internal List<ServiceStateRow> Services { get; } = [];
@@ -247,7 +257,7 @@ internal sealed class ScriptedTimeSeriesReader : ITimeSeriesReader, IDisposable
     /// <inheritdoc />
     public Task<IReadOnlyList<AgentGap>> GapsInRangeAsync(TimeRangeQuery query, CancellationToken cancellationToken)
     {
-        return RunAsync<IReadOnlyList<AgentGap>>(nameof(GapsInRangeAsync), query, () => [], cancellationToken);
+        return RunAsync<IReadOnlyList<AgentGap>>(nameof(GapsInRangeAsync), query, () => [.. Gaps.Where(row => row.To >= query.From && row.From <= query.To).OrderBy(row => row.From).ThenBy(row => row.Id)], cancellationToken);
     }
 
     /// <inheritdoc />
@@ -277,7 +287,7 @@ internal sealed class ScriptedTimeSeriesReader : ITimeSeriesReader, IDisposable
     /// <inheritdoc />
     public Task<IReadOnlyList<GapRecordRow>> GapRecordsAsync(TimeRangeQuery query, CancellationToken cancellationToken)
     {
-        return RunAsync<IReadOnlyList<GapRecordRow>>(nameof(GapRecordsAsync), query, () => [], cancellationToken);
+        return RunAsync<IReadOnlyList<GapRecordRow>>(nameof(GapRecordsAsync), query, () => [.. GapRecords.Where(row => row.CapturedAt >= query.From && row.CapturedAt <= query.To).OrderBy(row => row.CapturedAt).ThenBy(row => row.Id)], cancellationToken);
     }
 
     /// <inheritdoc />

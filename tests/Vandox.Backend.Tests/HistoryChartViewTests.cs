@@ -377,6 +377,129 @@ public class HistoryChartViewTests
     }
 
     /// <summary>
+    /// The gap rows follow the list of the query in its order, with the start and end, the texts of the cause and the state, and the collector as text runs.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC1")]
+    public void FromGapsListsRowsInOrderWithTexts()
+    {
+        // Arrange
+        var gaps = new[]
+                   {
+                       Gap(5, 15, GapCause.AgentNotRunning, GapState.Final, string.Empty),
+                       Gap(20, 30, GapCause.SequenceMissing, GapState.Open, string.Empty),
+                       Gap(25, 26, GapCause.CollectorTimeout, GapState.Final, "logs")
+                   };
+
+        // Act
+        var view = HistoryChartView.From(Result(Raw([Line(_cpu, string.Empty, 1, 2, 3)]), gaps: gaps), [_cpu], _range, null);
+
+        // Assert
+        Assert.HasCount(3, view.Gaps, "one row per gap");
+        Assert.AreEqual("5-15|Agent not running|Final|", Describe(view.Gaps[0]), "the first row");
+        Assert.AreEqual("20-30|Records did not arrive|Data may still arrive|", Describe(view.Gaps[1]), "the second row");
+        Assert.AreEqual("25-26|Collector timed out|Final|logs", Describe(view.Gaps[2]), "the third row names its collector");
+        Assert.IsEmpty(view.Gaps[0].Collector, "no collector gives no runs");
+        Assert.IsEmpty(view.Notes, "the gaps add no note while the list is complete");
+    }
+
+    /// <summary>
+    /// A gap with a cause this version does not list reads <c>Unknown cause</c>.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC1")]
+    public void FromGapWithUnlistedCauseReadsUnknownCause()
+    {
+        // Arrange
+        var gaps = new[] { Gap(5, 15, "from_a_later_version", "later", string.Empty) };
+
+        // Act
+        var view = HistoryChartView.From(Result(Raw([Line(_cpu, string.Empty, 1, 2, 3)]), gaps: gaps), [_cpu], _range, null);
+
+        // Assert
+        Assert.AreEqual("5-15|Unknown cause|Final|", Describe(view.Gaps[0]), "the cause is unknown and a state other than open is final");
+    }
+
+    /// <summary>
+    /// The collector of a gap is capped at 256 characters in at most 16 runs and its control characters are escaped, as the display caps it.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC1")]
+    public void FromCapsGapCollector()
+    {
+        // Arrange
+        var collector = string.Concat(Enumerable.Repeat("a\u202E", 150));
+        var gaps = new[] { Gap(5, 15, GapCause.NoData, GapState.Final, collector) };
+
+        // Act
+        var runs = HistoryChartView.From(Result(Raw([Line(_cpu, string.Empty, 1, 2, 3)]), gaps: gaps), [_cpu], _range, null).Gaps[0].Collector;
+
+        // Assert
+        var expected = LogText.Runs(collector, HistoryView.TextChars, HistoryView.TextRuns);
+
+        Assert.IsLessThanOrEqualTo(HistoryView.TextRuns, runs.Count, "at most 16 runs");
+        Assert.HasCount(expected.Count, runs, "the runs of the display");
+        Assert.AreEqual(string.Join('|', expected.Select(run => $"{run.Escaped}:{run.Text}")), string.Join('|', runs.Select(run => $"{run.Escaped}:{run.Text}")), "the same runs as the display builds");
+        Assert.DoesNotContain("\u202E", string.Concat(runs.Where(run => run.Escaped == false).Select(run => run.Text)), "the control character is only in escaped form");
+    }
+
+    /// <summary>
+    /// When the gap list is complete only up to a time before the end of the range, the note names that time, after the note on the events and before the step text.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public void FromGapsCompleteUntilAddsCutNote()
+    {
+        // Arrange
+        var cut = Result(Raw([Line(_cpu, string.Empty, 1, 2, 3)]), markersCompleteUntil: Base(50), gaps: [Gap(5, 15, GapCause.NoData, GapState.Final, string.Empty)], gapsCompleteUntil: Base(40));
+        var complete = Result(Raw([Line(_cpu, string.Empty, 1, 2, 3)]), gapsCompleteUntil: _range.End);
+
+        // Act
+        var view = HistoryChartView.From(cut, [_cpu], _range, null);
+        var untouched = HistoryChartView.From(complete, [_cpu], _range, null);
+
+        // Assert
+        Assert.AreEqual("Events after 2026-10-01 10:50:00 UTC are not shown.|Gaps after 2026-10-01 10:40:00 UTC are not shown.", string.Join('|', view.Notes), "the gap note follows the note on the events");
+        Assert.IsEmpty(untouched.Notes, "no note when the gaps are complete to the end of the range");
+    }
+
+    /// <summary>
+    /// The note follows the completeness time of the query, also when it lists far fewer than 1,000 gaps, as after a cut or when the gap reads ran out of pages.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public void FromGapsCompleteUntilWithFewGapsAddsCutNote()
+    {
+        // Arrange
+        var result = Result(Raw([Line(_cpu, string.Empty, 1, 2, 3)]), gapsCompleteUntil: Base(12));
+
+        // Act
+        var view = HistoryChartView.From(result, [_cpu], _range, null);
+
+        // Assert
+        Assert.IsEmpty(view.Gaps, "no gap is listed");
+        Assert.AreEqual("Gaps after 2026-10-01 10:12:00 UTC are not shown.", string.Join('|', view.Notes), "the note names the completeness time");
+    }
+
+    /// <summary>
+    /// A view with another moment keeps the gap rows.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC1")]
+    public void WithMomentKeepsGaps()
+    {
+        // Arrange
+        var view = HistoryChartView.From(Result(Raw([Line(_cpu, string.Empty, 1, 2, 3)]), gaps: [Gap(5, 15, GapCause.NoData, GapState.Final, string.Empty)]), [_cpu], _range, null);
+
+        // Act
+        var moved = view.WithMoment(Base(10), _range);
+
+        // Assert
+        Assert.HasCount(1, moved.Gaps, "the gap rows are shared with the view");
+        Assert.AreEqual(Base(10), moved.Moment, "the moment moved");
+    }
+
+    /// <summary>
     /// A chosen metric without a line gets the no-values note, and one the query cut does not.
     /// </summary>
     [TestMethod]
@@ -605,6 +728,39 @@ public class HistoryChartViewTests
     }
 
     /// <summary>
+    /// Creates a gap between two minutes after the base.
+    /// </summary>
+    /// <param name="from">The start in minutes</param>
+    /// <param name="to">The end in minutes</param>
+    /// <param name="cause">The cause</param>
+    /// <param name="state">The state</param>
+    /// <param name="collector">The collector</param>
+    /// <returns>The gap</returns>
+    private static SeriesGap Gap(int from, int to, string cause, string state, string collector)
+    {
+        return new SeriesGap
+               {
+                   AgentId = "agent-1",
+                   Kind = GapKind.Time,
+                   Cause = cause,
+                   State = state,
+                   Collector = collector,
+                   From = Base(from),
+                   To = Base(to)
+               };
+    }
+
+    /// <summary>
+    /// Describes a gap row by span in minutes after the base, cause text, state text and collector text.
+    /// </summary>
+    /// <param name="row">The row</param>
+    /// <returns>The description</returns>
+    private static string Describe(HistoryGapRow row)
+    {
+        return $"{(row.Start - HistorySamples.Base).TotalMinutes:0}-{(row.End - HistorySamples.Base).TotalMinutes:0}|{row.Cause}|{row.State}|{string.Concat(row.Collector.Select(run => run.Text))}";
+    }
+
+    /// <summary>
     /// Creates a time-series result of three times.
     /// </summary>
     /// <param name="lines">The lines</param>
@@ -613,8 +769,10 @@ public class HistoryChartViewTests
     /// <param name="startsBeforeRollups">Whether the range starts before the kept rollups</param>
     /// <param name="completeUntil">The completeness time of the values</param>
     /// <param name="markersCompleteUntil">The completeness time of the markers</param>
+    /// <param name="gaps">The gaps</param>
+    /// <param name="gapsCompleteUntil">The completeness time of the gaps</param>
     /// <returns>The result</returns>
-    private static TimeSeriesResult Result(IReadOnlyList<SeriesLine> lines, IReadOnlyList<SeriesMarker>? markers = null, IReadOnlyList<SeriesKey>? cut = null, bool startsBeforeRollups = false, DateTimeOffset? completeUntil = null, DateTimeOffset? markersCompleteUntil = null)
+    private static TimeSeriesResult Result(IReadOnlyList<SeriesLine> lines, IReadOnlyList<SeriesMarker>? markers = null, IReadOnlyList<SeriesKey>? cut = null, bool startsBeforeRollups = false, DateTimeOffset? completeUntil = null, DateTimeOffset? markersCompleteUntil = null, IReadOnlyList<SeriesGap>? gaps = null, DateTimeOffset? gapsCompleteUntil = null)
     {
         return new TimeSeriesResult
                {
@@ -625,7 +783,9 @@ public class HistoryChartViewTests
                    CutSeries = cut ?? [],
                    StartsBeforeRollups = startsBeforeRollups,
                    CompleteUntil = completeUntil,
-                   MarkersCompleteUntil = markersCompleteUntil
+                   MarkersCompleteUntil = markersCompleteUntil,
+                   Gaps = gaps ?? [],
+                   GapsCompleteUntil = gapsCompleteUntil
                };
     }
 
