@@ -2814,5 +2814,67 @@ func TestRun_RecordsDowntimeGapFirst(t *testing.T) {
 	})
 }
 
-// TestRun_FailedSchedulerPutsNoDowntimeGap: newScheduler cannot be made to fail through Run's inputs (the configuration check refuses
-// what newLogs would refuse and the collector names are fixed), so the case is deferred to mode coverage.
+// TestRun_FailedSchedulerPutsNoDowntimeGap replaces buildScheduler with a failing one (newScheduler cannot be made to fail through
+// Run's inputs) and checks that Run exits with 1 before the downtime gap is put.
+func TestRun_FailedSchedulerPutsNoDowntimeGap(t *testing.T) {
+	t.Run("AC3 a scheduler that cannot be built puts no downtime gap and stops the agent", func(t *testing.T) {
+		orig := buildScheduler
+		t.Cleanup(func() { buildScheduler = orig })
+		buildScheduler = func(Options, *config.Agent, *agentstate.Store, scheduler.Putter, *slog.Logger, ...func(bool)) (*scheduler.Scheduler, error) {
+			return nil, errors.New("scheduler build failed")
+		}
+		opts := lowMemoryOptions(t, 0)
+		opts.ConfigPath = writeConfig(t, validConfig)
+		opts.Environ = []string{"VANDOX_AGENT_TOKEN=" + testToken}
+		opts.Kernel = newKernelWorld().sources()
+		opts.Logs = fixtureLogs()
+		sink := &recordSink{}
+		opts.Sink = sink
+		seedBoot(t, opts.StateDir, agentstate.Boot{ID: kernelBootRaw, Uptime: time.Hour, BootedAt: time.Now().Add(-3 * time.Hour)})
+
+		code := Run(context.Background(), opts)
+
+		if code != 1 {
+			t.Errorf("Run() = %d, want 1 for a scheduler that cannot be built", code)
+		}
+		if got := sink.all(); len(got) != 0 {
+			t.Errorf("the sink received %d records, want none (no downtime gap before the scheduler exists)", len(got))
+		}
+	})
+}
+
+// failingSink is a Putter whose Put always fails.
+type failingSink struct{}
+
+func (failingSink) Put(context.Context, []model.Record) error {
+	return errors.New("sink full")
+}
+
+func TestRecordDowntime(t *testing.T) {
+	now := downtimeNow
+	boot := &agentstate.Boot{ID: kernelBootRaw, Uptime: time.Hour, BootedAt: now.Add(-3 * time.Hour)}
+
+	t.Run("AC3 a failed put is logged as a warning with the error only", func(t *testing.T) {
+		var buf bytes.Buffer
+		log := slog.New(slog.NewTextHandler(&buf, nil))
+
+		recordDowntime(context.Background(), failingSink{}, boot, now, log)
+
+		out := buf.String()
+		for _, want := range []string{"level=WARN", `msg="downtime gap not recorded"`, `err="sink full"`} {
+			if !strings.Contains(out, want) {
+				t.Errorf("log = %q, want it to contain %q", out, want)
+			}
+		}
+	})
+	t.Run("AC3 a successful put logs nothing", func(t *testing.T) {
+		var buf bytes.Buffer
+		sink := &recordSink{}
+
+		recordDowntime(context.Background(), sink, boot, now, slog.New(slog.NewTextHandler(&buf, nil)))
+
+		if buf.Len() != 0 || len(sink.all()) != 1 {
+			t.Errorf("log = %q and %d records, want no log and one record", buf.String(), len(sink.all()))
+		}
+	})
+}
