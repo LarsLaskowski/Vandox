@@ -33,5 +33,6 @@ are in [Time-series queries](../areas/time-series-query.md) (*Gaps*).
 
 ## Consequences
 
-- A cut is computed over the at most 1,000 gaps kept; the completeness time is unchanged, so the list may hold fewer than 1,000.
+- A cut is computed over the at most 1,000 gaps kept. Rests can outnumber the input, so the cut keeps at most 1,000 rows and lowers the
+  completeness time to the start of the first one it drops; the list may also hold fewer than 1,000.
 - A covering gap beyond the read windows is not seen; the backend gap then shows with its own cause, never hidden.

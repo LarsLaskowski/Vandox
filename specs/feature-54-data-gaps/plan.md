@@ -2,7 +2,7 @@
 
 Source: Issue #54 | [spec.md](spec.md)
 Tier: standard — a behavior change in the agent, the time-series query and two pages that creates or changes no security control.
-Security areas touched: 3 Web UI login (`HistoryPage`, `IncidentPage` under `Components/Pages/`; gate and login unchanged), 9 File writes (`internal/agentstate`: the last save refreshes the uptime, same save path), 12 Logging and display of external data (the gap's collector on `/history`, one new agent log line)
+Security areas touched: 3 Web UI login (`HistoryPage`, `IncidentPage` under `Components/Pages/`; gate and login unchanged), 9 File writes (`internal/agentstate`: the last save refreshes the uptime, same save path), 10 Parsing of external input (agent-controlled gap spans and capture times feed the cut and the page), 12 Logging and display of external data (the gap's collector on `/history`, one new agent log line)
 
 ## Problem / root cause
 
@@ -14,7 +14,7 @@ See [spec.md](spec.md), *Problem*.
 | - | ----- | -------- | ------ |
 | 1 | No agent code emits `agent_not_running` | `grep GapAgentNotRunning` outside tests: only `internal/model/gap.go:12,47` | confirmed |
 | 2 | The state file holds the last boot with its uptime, refreshed every 50 s by the `state` job (10 s grid) | `internal/agentstate/agentstate.go:44,729-778`; `internal/agent/agent.go:288` | confirmed |
-| 3 | The last save at a stop does not refresh the uptime | `Store.Flush`, `agentstate.go:305-330`; `Run`, `agent.go:192` | confirmed |
+| 3 | The last save at a stop does not refresh the uptime; only the uptime is refreshed by a save, the saved `BootedAt` is written once per boot, so a clock step moves `BootedAt + Uptime` away from the save's wall time | `Store.Flush`, `agentstate.go:305-330`; `Run`, `agent.go:192`; `agentstate.go:761-778`; `kernevents/boot.go:45,61,73` | confirmed |
 | 4 | The kernel collector always runs and saves a new boot with its uptime | `agent.go:272-275`; `internal/kernevents/boot.go:59-75` | confirmed |
 | 5 | An agent `gap` with no collector and no numbers is valid on both sides | `internal/model/gap.go:47-62`; `wire-format-records.md:251`; `Vandox.Core/Model/Gap.cs:74` | confirmed |
 | 6 | A sequence gap spans the capture time of the highest stored record to that of the record that opened it; a time gap is more than 2 minutes without a metric | `storage-writing.md:115-117`; `TimelineLimits.TimeGapSpan`; `detection-and-reports.md:60` | confirmed |
@@ -27,6 +27,9 @@ See [spec.md](spec.md), *Problem*.
 | 13 | The incidents stacked chart and the history chart's stacked mode use the same uPlot band setup (fill per series, `bands` pairs, no `spanGaps`), so `stackGaps` data breaks the bands the same way | `charts.js:94-121` against `286-312,438-444`; [Web UI](../../docs/areas/web-ui.md) *Charts* (stacked mode breaks every band) | confirmed |
 | 14 | uPlot breaks a line at `null` | `charts.js:123-124` | confirmed |
 | 15 | Record 0224 is unreleased | not in `v0.2.0` (`git cat-file -e`); latest tag `v0.2.0` | confirmed |
+| 16 | The saved `BootedAt` has no reader but the state file's own checks | `grep BootedAt internal/`: `kernevents/boot.go` writes it, `agentstate.go:509,590,620` decode, check and encode it | confirmed |
+| 17 | A shrunk sequence gap keeps its first `from_at`/`to_at` | `AgentTimeline.cs` (sequence gap removal, 449-474) sets neither | confirmed |
+| 18 | The wire encoder refuses a time with a non-UTC offset | `internal/model/model.go:261-268` (`checkTime`) | confirmed |
 
 ## Tests per criterion
 
@@ -34,10 +37,10 @@ See [spec.md](spec.md), *Problem*.
 | -- | ------- | --------- |
 | AC1 | `FromGapsListsRowsInOrderWithTexts`, `FromGapWithUnlistedCauseReadsUnknownCause`; `GapCauseTextMapsEveryStoredCause`, `GapStateTextMapsOpenAndFinal`; `PageGapsTableLiesBetweenChartAndEvents`, `PageWithoutGapsHasNoGapsTable`, `PageGapCollectorIsExternalText`, `PageGapOfCollectorWithoutMetricIsListed` | `tests/Vandox.Backend.Tests/HistoryChartViewTests.cs`; `HistoryViewTests.cs`; `HistoryPageTests.cs` |
 | AC2 | `QueryAsyncBackfilledSpanListsNoGapAndLinesRunThrough`, `QueryAsyncMissingSpanListedOpenAndBreaksLines` (batches written through the store) | `tests/Vandox.Storage.Tests/TimeSeriesServiceTests.cs` |
-| AC3 | Go `TestDowntimeGap` (`t.Run("AC3 …")`: no saved boot, zero boot time, end before start, end at or after start), `TestRun_RecordsDowntimeGapFirst`; `TestStore_FlushUptimeRefreshesTheSavedBoot`; C# `QueryAsyncCleanStopListsOnlyAgentNotRunning`, `QueryAsyncCrashWithNumberJumpListsOnlyAgentNotRunning` (written through the store) | `internal/agent/agent_test.go`; `internal/agentstate/agentstate_test.go`; `TimeSeriesServiceTests.cs` |
+| AC3 | Go `TestDowntimeGap` (`t.Run("AC3 …")`: no saved boot, zero boot time, end before start, end at or after start, a non-UTC now whose record still passes `wire.MarshalRecord`), `TestRun_RecordsDowntimeGapFirst`, `TestRun_FailedSchedulerPutsNoDowntimeGap`; `TestStore_FlushUptimeRefreshesTheSavedBoot`, `TestSaver_ClockStepMovesSavedEndToSaveTime` (heartbeat and `FlushUptime` both rebase `BootedAt`); C# `QueryAsyncCleanStopListsOnlyAgentNotRunning`, `QueryAsyncCrashWithNumberJumpListsOnlyAgentNotRunning` (written through the store; the sequence gap's `from_at` lies at or after the downtime gap's start, commented as the residual of fact 17) | `internal/agent/agent_test.go`; `internal/agentstate/agentstate_test.go`; `TimeSeriesServiceTests.cs` |
 | AC4 | `QueryAsyncSpoolDropListsOneDroppedGap` (written through the store) | `TimeSeriesServiceTests.cs` |
-| AC5 | `ApplyAgentGapCutsSequenceAndNoDataOfSameAgent`, `ApplySequenceGapCutsNoData`, `ApplyGapOfOtherAgentCutsNothing`, `ApplyCollectorGapCutsNothing`, `ApplyShortNoDataRestIsDropped`, `ApplyLongerRestKeepsCauseAndState`; `QueryAsyncCutGapStillBreaksLines`, `GapsAsyncAppliesCut` | `tests/Vandox.Storage.Tests/SeriesGapCoverTests.cs`; `TimeSeriesServiceTests.cs` |
-| AC6 | `FromGapsCompleteUntilAddsCutNote`, `FromGapsCompleteUntilWithFewGapsAddsCutNote`; `QueryAsyncGapRecordPagesRunOutSetGapsCompleteUntil` | `HistoryChartViewTests.cs`; `TimeSeriesServiceTests.cs` |
+| AC5 | `ApplyAgentGapCutsSequenceAndNoDataOfSameAgent`, `ApplySequenceGapCutsNoData`, `ApplyGapOfOtherAgentCutsNothing`, `ApplyCollectorGapCutsNothing`, `ApplyShortNoDataRestIsDropped`, `ApplyLongerRestKeepsCauseAndState`, `ApplySplitRestsStayWithinMaxGaps` (500 overlapping long `sequence_missing` and 500 short no-collector `unknown` gaps of one agent: at most 1,000 rows, the completeness time the start of the first dropped rest); `QueryAsyncCutGapStillBreaksLines`, `GapsAsyncAppliesCut` | `tests/Vandox.Storage.Tests/SeriesGapCoverTests.cs`; `TimeSeriesServiceTests.cs` |
+| AC6 | `FromGapsCompleteUntilAddsCutNote`, `FromGapsCompleteUntilWithFewGapsAddsCutNote`; `QueryAsyncGapRecordPagesRunOutSetGapsCompleteUntil`, `QueryAsyncCutOverMaxGapsLowersGapsCompleteUntil` | `HistoryChartViewTests.cs`; `TimeSeriesServiceTests.cs` |
 | AC7 | `ReadAsyncProcessesGapBreaksOnlyMemoryPerProgram`, `ReadAsyncSystemGapBreaksOnlyMemoryAndSwap`, `ReadAsyncConnectionsGapBreaksOnlyConnections`, `ReadAsyncGapWithoutCollectorBreaksAllThree`, `ReadAsyncCutGapListBreaksAfterCompleteUntil`; `InsertBreakAtGapStartInsideInterval`, `InsertBreakAtMidpointWhenGapStartsEarlier`, `InsertOneBreakPerInterval`; `ConstructorStackedAcceptsPointEverySeriesLacks` | `tests/Vandox.Backend.Tests/IncidentWindowReaderTests.cs`; `IncidentChartBreaksTests.cs`; `ChartDataTests.cs` |
 
 `charts.js` has no test runner: the Reviewer reads the `stack` → `stackGaps` change against fact 13 (step 8).
@@ -46,20 +49,26 @@ See [spec.md](spec.md), *Problem*.
 
 Early draft PR: no
 
-**Agent (G1).** At start, after the sink is set and before `newScheduler`, `Run` reads `store.State().Boot` and calls
-`recordDowntime`: with a saved boot whose `BootedAt` is not zero and whose end (`BootedAt + Uptime`) lies before now, it puts one record
-(origin agent, source `scheduler.Source`, captured now) holding `Gap{From: end, To: now, Cause: agent_not_running}` without collector
-or numbers; a failed `Put` logs `downtime gap not recorded` (warn, the error only) and the agent goes on. At the stop,
-`store.FlushUptime(time.Now(), proc)` replaces `store.Flush`: it sets the saved boot's uptime from `proc` when `proc`'s boot ID is the
-saved one, marks the state dirty and flushes. `Saver.currentUptime` moves into a package function both use (one home). `proc` comes
+**Agent (G1).** After `newScheduler` returned without error and before `sched.Run` starts (a start that fails earlier records
+nothing, so a unit restarting every 30 s adds no overlapping gaps), `Run` reads `store.State().Boot` and calls `recordDowntime` with
+`time.Now().UTC()`: with a saved boot whose `BootedAt` is not zero and whose end (`BootedAt + Uptime`, in UTC) lies before now, it puts
+one record (origin agent, source `scheduler.Source`, captured now) holding `Gap{From: end, To: now, Cause: agent_not_running}` without
+collector or numbers; a failed `Put` logs `downtime gap not recorded` (warn, the error only) and the agent goes on. The saved end is the
+wall time of the last save: every save that refreshes the uptime (the heartbeat in `Saver.prepare` and `FlushUptime`) also sets the
+saved `BootedAt` to the save's wall time (UTC) minus that uptime, so a clock step or a paused VM never moves the end; no new key (the
+state file is decoded strictly). At the stop, `store.FlushUptime(time.Now(), proc)` replaces `store.Flush`: it refreshes the saved
+boot this way when `proc`'s boot ID is the saved one, marks the state dirty and flushes. `Saver.currentUptime` moves into a package function both use (one home). `proc` comes
 from one helper `kernelProc(opts)` that `jobs` and `Run` share.
 
 **Cut (G2, record 0232).** `SeriesGapCover.Apply` runs on the capped, sorted list in `TimeSeriesService.QueryAsync` (after
 `SeriesAssembler`, which keeps the uncut list) and in the new `GapsAsync`. Per agent ID: *specific* gaps have no collector and a cause
 other than `sequence_missing` and `no_data`; a `sequence_missing` gap is cut by the union of the specific spans, a `no_data` gap by that
 union plus the `sequence_missing` spans (before their own cut). Each rest keeps every field but `From`/`To`; a rest of a `no_data` gap that
-was cut and lasts at most `TimelineLimits.TimeGapSpan` is dropped; the list is sorted by start again (stable). `GapsCompleteUntil` is
-unchanged. `GapsAsync(start, end)` validates like `RestartsAsync` (same error texts), clamps the end to now, returns an empty list for a
+was cut and lasts at most `TimelineLimits.TimeGapSpan` is dropped; the list is sorted by start again (stable). Rests can outnumber the
+input (m covering spans split a gap into up to m+1), so after the sort `Apply` keeps at most `TimeSeriesService.MaxGaps` rows and returns
+the start of the first dropped row; the callers set `GapsCompleteUntil` and `SeriesGapList.CompleteUntil` to the earlier of the reader's
+bound and that time, so note 6 and the incident breaks after the completeness time stay true. Residual (fact 17, record 0231): a
+shrunk sequence gap keeps its first `from_at`, so a `sequence_missing` rest may still be listed; follow-up issue. `GapsAsync(start, end)` validates like `RestartsAsync` (same error texts), clamps the end to now, returns an empty list for a
 range not before now, else `SeriesGapReader.ReadAsync` plus the cut.
 
 **History view (G3).** `HistoryChartView.From` builds `Gaps` from `result.Gaps` in list order. Layout: below the chart and above
@@ -79,14 +88,15 @@ equals `t1`). A break holds `null` in every series and `false` bridge flags wher
 value only when another series has a value at that point (same text). `charts.js`: `createChart` stacks with `stackGaps`; `stack` is
 removed. The breaks do not count toward the 300-snapshot cut.
 
-**Resource bounds.** No new cap: the cut is linear-times-agents over at most 1,000 gaps; the history rows (≤ 1,000, a collector of at most
+**Resource bounds.** The cut reads at most 1,000 gaps and returns at most `TimeSeriesService.MaxGaps` (1,000) rows, so neither the
+history table nor `IncidentChartBreaks.Insert` (synchronous, no cancellation) sees more; covering spans per agent are merged once, so the
+work is the input times the merged spans of its agent, at most 1,000 x 1,000 comparisons; the history rows (≤ 1,000, a collector of at most
 256 characters in 16 runs) add well under 1 MiB per circuit; the incident page adds one gap read (one 1,001-row read and at most ten pages
 of 1,001 gap records) through the same gate and its existing deadline.
 
 ## Options considered
 
-- Mechanism for `Agent not running`: backend relabelling of `no_data`, a stop marker, the spool's newest record — rejected in record
-  0231 (a guess shown as a cause; nothing after a crash; nothing after acknowledged segments are removed).
+- Mechanism for `Agent not running`: backend relabelling of `no_data`, a stop marker, the spool's newest record — rejected in record 0231.
 - Where the cut runs: for the lines too, in the view, stored in the rows — rejected in record 0232.
 - Incident charts: drawn with the history chart, or broken by point spacing — rejected in record 0233.
 - Where the list lives: a page of its own — rejected in the spec (*Open questions*): the history query already returns the gaps.
@@ -96,7 +106,7 @@ of 1,001 gap records) through the same gate and its existing deadline.
 | Project | Type / file | Change |
 | ------- | ----------- | ------ |
 | agent (Go) | `internal/agent/agent.go` | `recordDowntime`, `kernelProc`, stop calls `FlushUptime` |
-| agent (Go) | `internal/agentstate/agentstate.go` | `FlushUptime`, shared uptime function |
+| agent (Go) | `internal/agentstate/agentstate.go` | `FlushUptime`, shared uptime function, `BootedAt` rebased at every uptime refresh |
 | Vandox.Storage | `SeriesGapCover.cs` (new), `SeriesGapList.cs` (new), `TimeSeriesService.cs` | cut, `GapsAsync` |
 | Vandox.Backend | `History/HistoryGapRow.cs` (new), `HistoryChartView.cs`, `HistoryView.cs`, `Components/Pages/HistoryPage.razor`, `wwwroot/app.css` | gap table, texts, note |
 | Vandox.Backend | `Incidents/IncidentChartBreaks.cs` (new), `IncidentWindowReader.cs`, `Components/Charts/ChartData.cs`, `Hosting/ServeCommand.cs`, `wwwroot/js/charts.js` | breaks, wiring |
@@ -111,7 +121,7 @@ Go:
 C# (public sealed classes unless said; init-only properties, lists defaulting to empty, strings to empty):
 - `SeriesGapList` with `SeriesGapList.Gaps` (list of SeriesGap) and `SeriesGapList.CompleteUntil` (nullable DateTimeOffset)
 - `Task<SeriesGapList> GapsAsync(DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken)` on TimeSeriesService
-- `SeriesGapCover` (internal static) with `List<SeriesGap> Apply(IReadOnlyList<SeriesGap> gaps)` (internal)
+- `SeriesGapCover` (internal static) with `(List<SeriesGap> Gaps, DateTimeOffset? CompleteUntil) Apply(IReadOnlyList<SeriesGap> gaps)` (internal; the time is the start of the first row past `MaxGaps`, `null` when none was dropped)
 - `HistoryGapRow` with `HistoryGapRow.Start`, `HistoryGapRow.End` (DateTimeOffset), `HistoryGapRow.Cause`, `HistoryGapRow.State`
   (string) and `HistoryGapRow.Collector` (list of TextRun)
 - `HistoryChartView.Gaps` (list of HistoryGapRow)
@@ -143,11 +153,11 @@ in review. Both are static web assets: the Dev runs the *Image build check* (`.s
 ## Areas
 
 - `docs/areas/web-ui-history-view.md (+260 words)`: section *Gaps* (layout, texts, order), note 6, memory, *Not here* without the list, implementation.
-- `docs/areas/time-series-query.md (+160 words)`: *Gaps* — the cut (list only) and `GapsAsync`; implementation.
+- `docs/areas/time-series-query.md (+220 words)`: *Gaps* — the cut (list only, its cap and completeness time), `GapsAsync`, the residual of a shrunk sequence gap's `from_at`; implementation.
 - `docs/areas/web-ui-incidents-view.md (+120 words)`: the breaks per chart (E8) and after the completeness time.
 - `docs/areas/web-ui.md (+30 words)`: *Charts* — the stacked chart accepts a point every series lacks (lines 82, 102).
 - `docs/areas/web-ui-processes-view.md (+5 words)`: line 95, the incidents chart's narrowed refusal.
-- `docs/areas/agent.md (+120 words)`: *Gaps* (the downtime gap, its start after a crash) and *Agent state* (the uptime refresh at stop).
+- `docs/areas/agent.md (+150 words)`: *Gaps* (the downtime gap, recorded only after a successful start, its start after a crash) and *Agent state* (`booted_at` is rebased to the save's wall time minus the uptime at each refresh; the refresh at stop).
 - `docs/areas/detection-and-reports.md (+30 words)`: *Time gaps* — the agent's `agent_not_running` names a stop the time gap cannot.
 - `docs/areas/wire-format-records.md (+20 words)`: *`gap`* — `agent_not_running` is sent once at start.
 
@@ -181,4 +191,23 @@ before the scheduler through the spool's bounded `Put`. *Backfilled data never a
 
 ## Out of scope / follow-ups
 
-See the spec. Follow-up issue: "[Web] Mark template-chart hours partly covered by a log shipping gap".
+See the spec. Follow-up issues: "[Web] Mark template-chart hours partly covered by a log shipping gap"; "[Backend] Narrow a sequence
+gap's time span when backfilled records shrink it" (see the Lead's result).
+
+## Challenge
+
+- Major 1 (`BootedAt + Uptime` is not the wall time of the last save): accepted. Every uptime refresh (heartbeat and `FlushUptime`)
+  rebases the saved `BootedAt` to the save's wall time minus the uptime, no new key (fact 16: no other reader); test
+  `TestSaver_ClockStepMovesSavedEndToSaveTime`; record 0231 and the *Agent* area line updated.
+- Minor 1 (record only after `newScheduler` succeeded): accepted; *Approach*, test `TestRun_FailedSchedulerPutsNoDowntimeGap`.
+- Minor 2 (a shrunk sequence gap keeps its `from_at`): accepted as a stated residual (fact 17), no change to the write path; the AC3
+  crash fixture places `from_at` at or after the downtime start with a comment; the Dev adds the residual to *Time-series queries*,
+  *Gaps*. Follow-up issue below.
+
+## Security review
+
+- Blocking 1 (the cut multiplies rows past the cap): accepted. `Apply` caps its output at `MaxGaps` and returns the start of the first
+  dropped row; the callers lower the completeness time to it; *Resource bounds* names the cap; tests `ApplySplitRestsStayWithinMaxGaps`
+  and `QueryAsyncCutOverMaxGapsLowersGapsCompleteUntil`; area 10 added to *Security areas touched*.
+- Non-blocking 2 (non-UTC times): fixed now. `Run` passes `time.Now().UTC()`, the gap's `From` is the saved end in UTC; `TestDowntimeGap`
+  has a non-UTC case that passes `wire.MarshalRecord`.
