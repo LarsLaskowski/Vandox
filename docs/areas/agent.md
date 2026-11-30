@@ -210,11 +210,25 @@ final ([Detection, alerts and reports](detection-and-reports.md), *Live data and
 the web UI treat a recorded gap as *unknown*, never as *normal*. Spool eviction and collector timeouts each emit a gap record, and each
 path has a test.
 
+**The downtime gap.** Once its start has succeeded (the scheduler is built, before any collector runs), the agent reads the saved boot of
+its state file (*Agent state*) and, when that boot has a boot time and its end (boot time plus uptime, in UTC) lies before the start, puts
+one `gap` record with cause `agent_not_running` from that end to the start, in UTC, without a collector or numbers. A first start, a state
+file without a boot, or an end at or after the start records nothing, and a start that fails before the scheduler is built records
+nothing, so a unit that restarts after failed starts adds no overlapping gaps; the next successful start covers the whole span. A failed
+put logs the warning `downtime gap not recorded` with the error and the agent goes on. A clean stop, a crash and a reboot each give one
+such gap. After a crash or power loss the end is the last save of the uptime, up to 60 seconds before the last record, so up to a minute of
+stored data lies inside the gap ([0231](../decisions/0231-the-agent-records-its-downtime-at-start-from-the-saved-uptime.md)).
+
 ## Agent state
 
 The agent keeps one small state file, `agent-state.json` in `spool.directory` (security area 9): the last boot it ran in with that boot's
 uptime and boot time, the `kernel` collector's journal position, the open backup run and the positions of the `logs` collector. Besides
 the spool's files it is the agent's only file write. The agent never creates the directory; the installation does.
+
+**Boot time and uptime.** Every save that refreshes the uptime (the 50-second heartbeat, a save of waiting changes and the last save at a
+clean stop, which saves even an unchanged state) also sets `booted_at` to the wall time of the save minus that uptime, so `booted_at`
+plus `uptime_ns` is the wall time of the last save whatever the clock did since the boot; `booted_at` is therefore not the kernel's boot
+time. Only a boot of the running kernel's boot ID is refreshed.
 
 **Format.** One JSON object `{"version":1,"boot":{"id","uptime_ns","booted_at"},"journal":{"seqnum_id","seqnum","realtime"},"backup":{"boot_id","started_at","last_seen","max_processes"},"logs":{"journal":[{"seqnum_id","seqnum","realtime"}],"files":[{"path_sha256","device","inode","offset","head_sha256","head_len","last_time","renamed":{"device","inode","offset","size"}}]}}`, the four sections,
 `logs.journal`, `logs.files` and `renamed` optional, IDs as lower-case UUIDs, times in RFC 3339 UTC. A file position names its configured

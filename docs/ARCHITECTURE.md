@@ -80,7 +80,8 @@ way, and agents of the hosting provider are never disabled or changed
   [0168](decisions/0168-open-log-groups-are-sent-at-a-clean-stop-and-a-holding-source-is-saved-at-its-oldest-held-line.md)),
   and the backup check (`internal/backups`) records the start and the end of a backup run from the processes a configured rule names;
   the journal position, the last boot, the open backup run and the log positions survive restarts in one state file in the spool
-  directory, saved by a `state` job and once more when the agent stops (`internal/agentstate`); the kernel
+  directory, saved by a `state` job and once more when the agent stops (`internal/agentstate`), which also refreshes the saved uptime so that the next start records the span it was not running as a gap `agent_not_running`
+  ([0231](decisions/0231-the-agent-records-its-downtime-at-start-from-the-saved-uptime.md)); the kernel
   collector's journal position is committed only after a run whose result was
   kept, and the boot and the open backup run are written to the state only once the scheduler reports the run's records kept ([0158](decisions/0158-backup-runs-as-a-record-kind-of-their-own-recognized-by-process-rules.md),
   [0156](decisions/0156-one-agent-state-file-in-the-spool-directory-written-by-a-state-job.md),
@@ -133,11 +134,12 @@ way, and agents of the hosting provider are never disabled or changed
   stored log lines, shows the context of a hit and the templates with their hourly chart, takes every filter from the address and reads
   the store through a gate of two concurrent calls ([0106](decisions/0106-logs-view-address-as-the-view-bounded-search-pages-template-lines-by-normalization.md)).
   The incidents view (`/incidents`, `/incidents/<number>`) lists bounded summaries of the stored incidents, shows one incident with
-  charts read from the records of its window, links every time to the logs of that moment and saves a note per incident through a
+  charts read from the records of its window (which break at the gaps recorded in it,
+  [0233](decisions/0233-incident-charts-break-at-recorded-gaps-with-a-point-every-series-lacks.md)), links every time to the logs of that moment and saves a note per incident through a
   form post with the antiforgery token; it reads through the same gate of two calls
   ([0107](decisions/0107-incidents-view-summaries-notes-per-incident-number-time-links-to-the-logs.md)).
   The history view (`/history`) draws up to eight chosen metrics over a range in one chart from the time-series query, each on its own
-  scale with two drawn axes and the step's minimum, average and maximum in the legend, lists the events of the range and, for a clicked
+  scale with two drawn axes and the step's minimum, average and maximum in the legend, lists the events and the gaps of the range, each span with one cause ([0232](decisions/0232-the-gap-list-shows-a-backend-gap-only-where-no-more-specific-gap-explains-it.md)), and, for a clicked
   moment, shows the process and the connection snapshot closest to it from three bounded store reads of its own; everything it shows is in
   its address, and it reads through the same gate under a deadline of 10 seconds
   ([0221](decisions/0221-the-history-view-draws-every-metric-on-its-own-scale-with-two-axes-and-step-extremes-in-the-legend.md),

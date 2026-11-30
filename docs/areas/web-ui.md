@@ -79,7 +79,8 @@ home network; the views ([Overview page](web-ui-overview.md), [Logs view](web-ui
   (*External text*).
 - A draw on a lost connection (the circuit is gone) ends without an error and does not count as drawn: the chart is drawn again on the next render of the component.
 - A **stacked chart** draws the cumulative sums of its series as filled areas, each band between a series and the one below, and shows the
-  value of each series itself in the legend. Every series of a stacked chart has a value at every time; a gap is refused as a programming
+  value of each series itself in the legend. Every series of a stacked chart has a value at every time, except at a time where no series has one, which breaks every band
+  (the incidents chart's gap); a series without a value where another series has one is refused as a programming
   error: `The stacked series '<label>' has no value at point <i>.` The series colors are six custom properties, `--vandox-chart-1` to
   `--vandox-chart-6`, in the light and the dark values; the series after the sixth reuse them in order.
 - A series can mark points as **between samples**: a point that has no value of its own because only another series was sampled there.
@@ -98,8 +99,8 @@ home network; the views ([Overview page](web-ui-overview.md), [Logs view](web-ui
   drawn as filled bands, each between the cumulative sum of a line and that of the one below, in line order, and the legend shows each
   line's own value, with its minimum and maximum where the line has them. Unlike the stacked chart above, it accepts a gap: at a step where
   any line has no value every band breaks and is never drawn across, and the chart still reports the drag selection and the click like
-  the history chart. A stacked view whose line is not on the first scale is refused as a programming error. The incidents chart keeps
-  its refusal of a gap, which it relies on.
+  the history chart. A stacked view whose line is not on the first scale is refused as a programming error. The incidents chart, which
+  draws its stack through the same band setup, breaks every band at a point no series has a value for.
 
 ### External text
 

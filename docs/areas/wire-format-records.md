@@ -251,7 +251,7 @@ have no `event`. A journal line and the same line of an rsyslog file are two rec
 `from`, `to` (UTC, `to` after `from`), `cause` (`agent_not_running spool_dropped collector_timeout sequence_missing no_data
 unknown`), `collector` (name pattern, required for `collector_timeout`), `first_seq` and `last_seq` (both omitted or both > 0 with
 `first_seq <= last_seq`; both required for `spool_dropped` and `sequence_missing`). The causes `sequence_missing` and `no_data` are set
-by the backend and are rejected in agent records. `from` and `to` are not bound to the record's `captured_at`: a gap the agent records
+by the backend and are rejected in agent records; the agent sends `agent_not_running` once, at its start, for the span it was not running ([Agent](agent.md), *Gaps*). `from` and `to` are not bound to the record's `captured_at`: a gap the agent records
 for a run it abandoned or skipped covers the sample's slot up to one interval after the due time, so its `to` lies after its
 `captured_at` ([Agent](agent.md), *Scheduling*).
 

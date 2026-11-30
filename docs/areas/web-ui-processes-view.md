@@ -92,7 +92,7 @@ Everything the page shows is in the address, so it can be bookmarked, shared and
   charts breaks there and is never drawn across; a recorded gap shorter than a step whose snapshots exist breaks nothing.
 - **Selection and click** are reported as in the history chart: a drag of 5 CSS pixels or more selects a period, which becomes the fixed
   range; a click picks a moment. There is no selection by touch. The moment is a line in the brand color in both charts when it lies in
-  the range. The incidents chart is not stacked this way and keeps refusing a gap.
+  the range. The incidents chart is not stacked this way; it refuses a gap in one series only and breaks at a point no series has.
 - The accessible names of the chart hosts are `Memory per program` and `CPU per program`.
 
 ### Notes

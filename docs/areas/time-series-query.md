@@ -59,6 +59,16 @@ no HTTP route, page, option or listener belongs to it.
   `filesystem_`, `clock` the names beginning `clock_`, `system` the other names of the source `system`. A collector that writes no metric
   (`processes`, `connections`, `systemd`, `kernel`, `logs`, `backups`) concerns no line. A gap without a collector, or of a collector not
   named here, concerns every line, so that a gap is never hidden.
+- The returned list is cut, the lines are not: a `sequence_missing` or `no_data` gap is listed only for the part that no gap of the same
+  agent with another cause and no collector covers, and a `no_data` gap also only for the part no `sequence_missing` gap of that agent
+  covers (spans that only touch cut nothing); a rest of a cut `no_data` gap of at most 2 minutes is dropped, and a rest keeps the kind,
+  state and cause of its gap. The points of the lines still break at the uncut gaps. Rests can outnumber the input, so the cut keeps at
+  most 1,000 rows, in order of start, and lowers the completeness time to the start of the first row it drops. A covering gap beyond the read
+  windows is not seen, so the backend gap then shows with its own cause ([0232](../decisions/0232-the-gap-list-shows-a-backend-gap-only-where-no-more-specific-gap-explains-it.md)).
+- Residual: after a power loss with the backend behind, a sequence gap that later records shrank keeps its first time span, so a
+  `sequence_missing` rest may still start before the agent's downtime gap.
+- `GapsAsync(start, end)` returns the same cut list without a series: it refuses a range like `RestartsAsync`, clamps the end to the query
+  time, returns an empty list for a range that does not start before now and otherwise reads the gaps and cuts them.
 - Gap records are read from 1 hour before `from` to 7 days after the end ([0216](../decisions/0216-time-series-context-is-read-in-fixed-windows-around-the-range.md)).
 
 ### Markers
@@ -145,7 +155,7 @@ collectors are external text from the agent, returned as stored; a view shows th
 
 ## Implementation
 
-`Vandox.Storage`: `TimeSeriesService` (`QueryAsync`, `RestartsAsync`; `TimeSeriesQuery`, `SeriesKey`, `TimeSeriesResult` with `SeriesLine`, `SeriesPoint`,
+`Vandox.Storage`: `TimeSeriesService` (`QueryAsync`, `RestartsAsync`, `GapsAsync`; `SeriesGapList`, `SeriesGapCover`; `TimeSeriesQuery`, `SeriesKey`, `TimeSeriesResult` with `SeriesLine`, `SeriesPoint`,
 `SeriesGap`, `SeriesMarker`) over `ITimeSeriesReader`, which `SqliteStore` implements with `TimeSeriesQueries`. `Vandox.Backend`:
 `GatedTimeSeriesReader`, registered once with the service in `Hosting/ServeCommand`. The measurement is `--query` of
 `tools/Vandox.StorageBenchmark`.

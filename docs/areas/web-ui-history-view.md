@@ -113,7 +113,9 @@ The notes are paragraphs above the chart, in this order, each exactly when the q
 4. `Values after <time> UTC are not complete yet and may still change.` when the lines are complete only up to a time before the end of
    the range.
 5. `Events after <time> UTC are not shown.` when the event list was cut.
-6. The step text above, at a step.
+6. `Gaps after <time> UTC are not shown.` when the gap list is complete only up to a time before the end of the range (also when it lists
+   far fewer than 1,000 gaps, after a cut or when the gap reads ran out of pages).
+7. The step text above, at a step.
 
 Times are `yyyy-MM-dd HH:mm:ss` in UTC.
 
@@ -123,6 +125,18 @@ Times are `yyyy-MM-dd HH:mm:ss` in UTC.
   the second), the kind and the text. It is left out when there is none; at most 1,000 events.
 - Kinds and texts: `OOM kill` with `<victim command> (PID <pid>)`, `Boot` with the boot ID, `Service restart` with the unit, `Backup run`
   with `<command> until <time> UTC`, `<command>, running` or `<command>, end unknown`.
+
+### Gaps
+
+- Below the chart and above *Events* the table *Gaps* lists the gaps of the range in the order of the query ([Time-series queries](time-series-query.md),
+  *Gaps*, which cuts a backend gap where a more specific gap explains it, so one span shows one cause). The columns are `From (UTC)`,
+  `To (UTC)`, `Cause`, `Collector` and `State`; the times are plain text `yyyy-MM-dd HH:mm:ss` (no button), the collector is external text
+  (at most 256 characters in 16 runs), empty for none. It is left out when there is no gap; at most 1,000 rows.
+- Cause texts: `Agent not running` (`agent_not_running`), `Dropped from the agent's spool` (`spool_dropped`), `Collector timed out`
+  (`collector_timeout`), `Records did not arrive` (`sequence_missing`), `No data recorded, cause unknown` (`no_data`),
+  `Not collected, cause unknown` (`unknown`), and `Unknown cause` for any other value. The state text is `Data may still arrive` for an
+  `open` gap and `Final` for every other state. A gap of a collector that writes no metric of the chart is listed too, though it breaks
+  no line ([0232](../decisions/0232-the-gap-list-shows-a-backend-gap-only-where-no-more-specific-gap-explains-it.md)).
 
 ### Moment panel
 
@@ -182,11 +196,11 @@ display, at most 256 characters in at most 16 runs.
 ## Limits and errors
 
 - **Caps.** 8 metrics per address and 16 for the query; 256 entries in the metric list; a target of at most 1,000 points and at most
-  1,999 times (`2 x target - 1`); 64 lines; 1,000 markers and events; 20 rows per list of the panel; the texts above.
+  1,999 times (`2 x target - 1`); 64 lines; 1,000 markers, events and gap rows; 20 rows per list of the panel; the texts above.
 - **Memory per circuit** is bounded by these caps; the figures are **derived from the fields of the types, not measured**. The page keeps
   the query result (at most 64 lines of 1,999 points; a point holds a state, four doubles, a time and a count, about 80 bytes: about
   11 MiB) and the view of the chart (per point three nullable doubles and a flag, 49 bytes at a step: about 6 MiB; 17 bytes at raw
-  resolution: about 2 MiB), the 1,000 events (about 1.5 MiB of runs) and the lists of the panel (20 rows, a few hundred KiB at most). A
+  resolution: about 2 MiB), the 1,000 events and the 1,000 gap rows (about 1.5 MiB of runs each at most) and the lists of the panel (20 rows, a few hundred KiB at most). A
   draw builds one more copy of the columns (about 2 MiB) and the message to the browser while it runs. The decoded snapshot is the
   larger part of a moment read: the stamps are read first and only the chosen record is decoded, and `HistoryMomentReader` builds each
   view inside the per-kind read and drops the record before the next kind, so one decoded snapshot (up to the 16 MiB payload limit as
@@ -210,7 +224,7 @@ display, at most 256 characters in at most 16 runs.
   [Agent connections](agent-connections.md); how long they are kept: [Retention and rollups](retention.md).
 - The programs over time and the comparison of two moments: [Processes view](web-ui-processes-view.md).
 - Connections over time, the remote addresses and the listeners of a period: [Network view](web-ui-network-view.md).
-- Self-healing markers, the list of gaps with their causes, a minimum-to-maximum band, drag selection
+- Self-healing markers, a minimum-to-maximum band, drag selection
   by touch and automatic refresh: not built.
 
 ## Implementation
@@ -220,5 +234,5 @@ display, at most 256 characters in at most 16 runs.
 `Components/Charts/HistoryChart` (draws, reports the width; its `Label` is the accessible name of the host, `History chart` by default), `HistoryChartInterop` (the calls into `js/charts.js`: `width`,
 `createHistory`, and the `mark` of the chart it returns) and `HistoryChartEvents` (the two `[JSInvokable]` instance methods `Select` and
 `Pick`); `History/` (`HistoryAddress` with `Parse`, `ToQuery` and `SameChart`, `HistoryView` with the texts and helpers,
-`HistoryChartView`, `HistoryMomentReader` (with `ClosestAsync`, the read of one kind, of one source or of any), `AddressTimes` (the range and the moment of the address, shared with the processes view), `ProcessSnapshotView`, `ConnectionSnapshotView`, `GatedHistoryReader`); `PageRunner` of the
+`HistoryChartView`, `HistoryGapRow`, `HistoryMomentReader` (with `ClosestAsync`, the read of one kind, of one source or of any), `AddressTimes` (the range and the moment of the address, shared with the processes view), `ProcessSnapshotView`, `ConnectionSnapshotView`, `GatedHistoryReader`); `PageRunner` of the
 logs view runs the actions. The reads are `IHistoryReader` of `Vandox.Storage`.
