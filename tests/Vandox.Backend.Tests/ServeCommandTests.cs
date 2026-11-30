@@ -28,7 +28,7 @@ public class ServeCommandTests
     /// </summary>
     /// <returns>A task that completes when the test is done</returns>
     [TestMethod]
-    [TestCategory("AC8")]
+    [TestCategory("AC7")]
     public async Task CreateLiveReconstructorFiniteLogRetentionBoundsLogPeriodStart()
     {
         // Arrange
@@ -55,7 +55,7 @@ public class ServeCommandTests
     /// </summary>
     /// <returns>A task that completes when the test is done</returns>
     [TestMethod]
-    [TestCategory("AC8")]
+    [TestCategory("AC7")]
     public async Task CreateLiveReconstructorUnlimitedLogRetentionLeavesLogPeriodStartNull()
     {
         // Arrange
