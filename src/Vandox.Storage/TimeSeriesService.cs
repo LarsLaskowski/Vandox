@@ -177,6 +177,25 @@ public sealed class TimeSeriesService
                };
     }
 
+    // Skeleton: removed with the implementation
+#pragma warning disable RH2003, S2325
+    /// <summary>
+    /// Reads the gaps of a range with the cut of the gap list, without a series.
+    /// </summary>
+    /// <param name="start">The start of the range</param>
+    /// <param name="end">The end of the range; clamped to the query time</param>
+    /// <param name="cancellationToken">Cancels the read</param>
+    /// <returns>A task that returns the gaps in order of their start, at most <see cref="MaxGaps"/>, and the time up to which the list is complete</returns>
+    /// <exception cref="InvalidQueryException">The range breaks a rule; nothing was read</exception>
+    /// <exception cref="StoreException">A store read fails</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled</exception>
+    public Task<SeriesGapList> GapsAsync(DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+
+#pragma warning restore RH2003, S2325
+
     /// <summary>
     /// Checks a query against the rules of the plan and returns its distinct series.
     /// </summary>
