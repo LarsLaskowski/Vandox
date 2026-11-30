@@ -2778,39 +2778,48 @@ func runWithSeededBoot(t *testing.T, boot func(start time.Time) agentstate.Boot)
 }
 
 func TestRun_RecordsDowntimeGapFirst(t *testing.T) {
-	t.Run("AC3 the saved boot's end to the start is the first record put", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			start, records := runWithSeededBoot(t, func(start time.Time) agentstate.Boot {
-				return agentstate.Boot{ID: kernelBootRaw, Uptime: time.Hour, BootedAt: start.Add(-3 * time.Hour)}
-			})
+	t.Run("AC3 the saved boot's end to the start is the first record put", func(t *testing.T) { requireDowntimeGapFirst(t) })
+	t.Run("AC3 a saved boot that ends at the start records no gap", func(t *testing.T) { requireNoDowntimeGapAtBootEnd(t) })
+}
 
-			if len(records) == 0 {
-				t.Fatal("the sink received no record, want the downtime gap first")
-			}
-			requireDowntimeRecord(t, records[0], start.Add(-2*time.Hour), start.UTC())
-			gaps := 0
-			for _, r := range records {
-				if g, ok := r.Data.(*model.Gap); ok && g.Cause == model.GapAgentNotRunning {
-					gaps++
-				}
-			}
-			if gaps != 1 {
-				t.Errorf("agent_not_running gaps put = %d, want 1", gaps)
-			}
+// countDowntimeGaps returns the number of agent_not_running gaps in records.
+func countDowntimeGaps(records []model.Record) int {
+	gaps := 0
+	for _, r := range records {
+		if g, ok := r.Data.(*model.Gap); ok && g.Cause == model.GapAgentNotRunning {
+			gaps++
+		}
+	}
+	return gaps
+}
+
+// requireDowntimeGapFirst runs the agent over a boot that ended two hours before the start and checks the one gap is the first record.
+func requireDowntimeGapFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start, records := runWithSeededBoot(t, func(start time.Time) agentstate.Boot {
+			return agentstate.Boot{ID: kernelBootRaw, Uptime: time.Hour, BootedAt: start.Add(-3 * time.Hour)}
 		})
+
+		if len(records) == 0 {
+			t.Fatal("the sink received no record, want the downtime gap first")
+		}
+		requireDowntimeRecord(t, records[0], start.Add(-2*time.Hour), start.UTC())
+		if gaps := countDowntimeGaps(records); gaps != 1 {
+			t.Errorf("agent_not_running gaps put = %d, want 1", gaps)
+		}
 	})
-	t.Run("AC3 a saved boot that ends at the start records no gap", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			_, records := runWithSeededBoot(t, func(start time.Time) agentstate.Boot {
-				return agentstate.Boot{ID: kernelBootRaw, Uptime: time.Hour, BootedAt: start.Add(-time.Hour)}
-			})
+}
 
-			for _, r := range records {
-				if g, ok := r.Data.(*model.Gap); ok && g.Cause == model.GapAgentNotRunning {
-					t.Errorf("downtime gap %+v put for a boot that ends at the start, want none", *g)
-				}
-			}
+// requireNoDowntimeGapAtBootEnd runs the agent over a boot that ends at the start and checks no gap is put.
+func requireNoDowntimeGapAtBootEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, records := runWithSeededBoot(t, func(start time.Time) agentstate.Boot {
+			return agentstate.Boot{ID: kernelBootRaw, Uptime: time.Hour, BootedAt: start.Add(-time.Hour)}
 		})
+
+		if gaps := countDowntimeGaps(records); gaps != 0 {
+			t.Errorf("agent_not_running gaps put = %d for a boot that ends at the start, want none", gaps)
+		}
 	})
 }
 

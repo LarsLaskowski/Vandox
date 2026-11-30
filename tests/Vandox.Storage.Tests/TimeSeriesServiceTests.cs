@@ -2101,6 +2101,53 @@ public class TimeSeriesServiceTests
     }
 
     /// <summary>
+    /// A span the backfill filled completely lists no gap, and the line runs through it.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC2")]
+    public async Task QueryAsyncBackfilledSpanListsNoGapAndLinesRunThrough()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await WriteBatchesAsync(store, [.. ArrangeOpenSpanBatches(), BackfillBatch()]);
+
+        // Act
+        var result = await RunAsync(store, At(1), At(0), At(0).AddMinutes(12), 1000, null, _cpu);
+
+        // Assert
+        Assert.IsEmpty(result.Gaps, $"the backfill closed the span, listed: {string.Join("; ", result.Gaps.Select(DescribeGap))}");
+        Assert.AreEqual("VVVVVVVVV", States(result.Lines[0]), "the line runs through the backfilled span");
+        Assert.IsNull(result.GapsCompleteUntil, "the list is complete");
+    }
+
+    /// <summary>
+    /// While the span is still missing it is listed as open, and the line breaks there.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC2")]
+    public async Task QueryAsyncMissingSpanListedOpenAndBreaksLines()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await WriteBatchesAsync(store, ArrangeOpenSpanBatches());
+
+        // Act
+        var result = await RunAsync(store, At(1), At(0), At(0).AddMinutes(12), 1000, null, _cpu);
+
+        // Assert
+        Assert.IsNotEmpty(result.Gaps, "the missing span is listed");
+        Assert.IsTrue(result.Gaps.All(gap => gap.State == GapState.Open), $"the span may still be filled, listed: {string.Join("; ", result.Gaps.Select(DescribeGap))}");
+        Assert.Contains(gap => gap.Kind == GapKind.Sequence, result.Gaps, "the missing numbers are listed");
+        Assert.Contains(state => state == 'G', States(result.Lines[0]), "the line breaks over the missing span");
+    }
+
+    /// <summary>
     /// A gap of every collector with a specific cause cuts the no-data gap of its agent out of the list, and the rest keeps the no-data cause; the lines still break wherever any gap lies.
     /// </summary>
     /// <returns>A task that completes when the test is done</returns>
@@ -2309,6 +2356,32 @@ public class TimeSeriesServiceTests
         // Assert
         Assert.IsEmpty(list.Gaps, "the spans of the records lie after the range");
         Assert.AreEqual(end.AddDays(6).AddSeconds(10009).AddDays(-7), list.CompleteUntil, "the capture time of the last of ten pages of 1,001 records, less seven days");
+    }
+
+    /// <summary>
+    /// Creates the two batches that leave the numbers 3 to 7 and the time from second 100 to second 600 missing: numbers 1 and 2, then the live number 8 and 9.
+    /// </summary>
+    /// <returns>The batches</returns>
+    private static RecordBatch[] ArrangeOpenSpanBatches()
+    {
+        return [
+                   TimelineSamples.Batch(At(0).AddSeconds(110), TimelineSamples.Metric(1, At(0)), TimelineSamples.Metric(2, At(0).AddSeconds(100))),
+                   TimelineSamples.Batch(At(0).AddSeconds(605), TimelineSamples.Metric(8, At(0).AddSeconds(600)), TimelineSamples.Metric(9, At(0).AddSeconds(700)))
+               ];
+    }
+
+    /// <summary>
+    /// Creates the backfill batch with the numbers 3 to 7, at most 100 seconds apart, which fills the span of <c>ArrangeOpenSpanBatches</c>.
+    /// </summary>
+    /// <returns>The batch</returns>
+    private static RecordBatch BackfillBatch()
+    {
+        return TimelineSamples.Batch(At(0).AddSeconds(620),
+                                     TimelineSamples.Metric(3, At(0).AddSeconds(200)),
+                                     TimelineSamples.Metric(4, At(0).AddSeconds(300)),
+                                     TimelineSamples.Metric(5, At(0).AddSeconds(400)),
+                                     TimelineSamples.Metric(6, At(0).AddSeconds(500)),
+                                     TimelineSamples.Metric(7, At(0).AddSeconds(550)));
     }
 
     /// <summary>
