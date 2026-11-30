@@ -1,6 +1,7 @@
 using Vandox.Backend.Incidents;
 using Vandox.Core.Incidents;
 using Vandox.Core.Model;
+using Vandox.Storage;
 
 namespace Vandox.Backend.Tests;
 
@@ -59,7 +60,7 @@ public class IncidentWindowReaderTests
         AddSeven(records, Legacy, incident.End.AddMinutes(5), 5);
 
         // Act
-        var data = await new IncidentWindowReader(records).ReadAsync(incident, TestContext.CancellationToken);
+        var data = await new IncidentWindowReader(records, NoGapSeries()).ReadAsync(incident, TestContext.CancellationToken);
 
         // Assert
         Assert.IsNotNull(data.Memory, "the memory chart");
@@ -90,7 +91,7 @@ public class IncidentWindowReaderTests
         }
 
         // Act
-        var data = await new IncidentWindowReader(records).ReadAsync(incident, TestContext.CancellationToken);
+        var data = await new IncidentWindowReader(records, NoGapSeries()).ReadAsync(incident, TestContext.CancellationToken);
 
         // Assert
         var processQueries = records.Queries.Where(query => query.Kind == RecordKind.ProcessSnapshot).ToArray();
@@ -123,7 +124,7 @@ public class IncidentWindowReaderTests
         }
 
         // Act
-        var data = await new IncidentWindowReader(records).ReadAsync(incident, TestContext.CancellationToken);
+        var data = await new IncidentWindowReader(records, NoGapSeries()).ReadAsync(incident, TestContext.CancellationToken);
 
         // Assert
         Assert.IsNotNull(data.Memory, "the memory chart");
@@ -164,7 +165,7 @@ public class IncidentWindowReaderTests
         records.AddConnections(Net, _start.AddMinutes(1), 10);
 
         // Act
-        var data = await new IncidentWindowReader(records).ReadAsync(incident, TestContext.CancellationToken);
+        var data = await new IncidentWindowReader(records, NoGapSeries()).ReadAsync(incident, TestContext.CancellationToken);
 
         // Assert
         Assert.IsNull(data.Memory, "no process snapshot, no memory chart");
@@ -202,7 +203,7 @@ public class IncidentWindowReaderTests
         }
 
         // Act
-        var data = await new IncidentWindowReader(records).ReadAsync(incident, TestContext.CancellationToken);
+        var data = await new IncidentWindowReader(records, NoGapSeries()).ReadAsync(incident, TestContext.CancellationToken);
 
         // Assert
         Assert.IsNotNull(data.MemoryAndSwap, "the chart");
@@ -228,8 +229,8 @@ public class IncidentWindowReaderTests
         withoutExtremes.AddMetric(MemInfo, _start.AddMinutes(1), "swap_used_bytes", 5d * Mib);
 
         // Act
-        var nothing = await new IncidentWindowReader(empty).ReadAsync(withExtremes, TestContext.CancellationToken);
-        var noExtreme = await new IncidentWindowReader(withoutExtremes).ReadAsync(Window(TimeSpan.FromHours(1)), TestContext.CancellationToken);
+        var nothing = await new IncidentWindowReader(empty, NoGapSeries()).ReadAsync(withExtremes, TestContext.CancellationToken);
+        var noExtreme = await new IncidentWindowReader(withoutExtremes, NoGapSeries()).ReadAsync(Window(TimeSpan.FromHours(1)), TestContext.CancellationToken);
 
         // Assert
         Assert.IsNull(nothing.Memory, "no memory chart");
@@ -266,7 +267,7 @@ public class IncidentWindowReaderTests
         }
 
         // Act
-        var data = await new IncidentWindowReader(records).ReadAsync(incident, TestContext.CancellationToken);
+        var data = await new IncidentWindowReader(records, NoGapSeries()).ReadAsync(incident, TestContext.CancellationToken);
 
         // Assert
         var queries = records.Queries;
@@ -286,6 +287,15 @@ public class IncidentWindowReaderTests
         Assert.IsNotNull(data.MemoryAndSwap, "the memory and swap chart");
         Assert.AreSequenceEqual([100, 101, 102], [.. data.MemoryAndSwap.Series[0].Values], "available memory");
         Assert.AreSequenceEqual([10, 11, 12], [.. data.MemoryAndSwap.Series[1].Values], "swap");
+    }
+
+    /// <summary>
+    /// Creates a time-series query that holds no gaps.
+    /// </summary>
+    /// <returns>The query</returns>
+    private static TimeSeriesService NoGapSeries()
+    {
+        return new TimeSeriesService(new ScriptedTimeSeriesReader(), HistoryPageHarness.Policy(), TimeProvider.System);
     }
 
     /// <summary>

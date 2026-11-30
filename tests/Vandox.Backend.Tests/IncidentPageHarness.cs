@@ -44,7 +44,7 @@ internal sealed class IncidentPageHarness : IAsyncDisposable
     {
         Browser = new FakeIncidentBrowser();
         Records = new ScriptedRecordReader();
-        Window = new IncidentWindowReader(Records);
+        Window = new IncidentWindowReader(Records, new TimeSeriesService(new ScriptedTimeSeriesReader(), HistoryPageHarness.Policy(), TimeProvider.System));
         Navigation = new RecordingNavigationManager(uri);
         Clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 13, 12, 0, 0, TimeSpan.Zero));
         Logger = new ListLogger();

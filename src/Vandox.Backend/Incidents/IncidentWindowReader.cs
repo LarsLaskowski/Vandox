@@ -26,6 +26,14 @@ public sealed class IncidentWindowReader
 
     private readonly IRecordReader _records;
 
+    // Skeleton: removed with the implementation
+#pragma warning disable S4487
+    /// <summary>
+    /// The time-series query the gaps of a window come from.
+    /// </summary>
+    private readonly TimeSeriesService _series;
+#pragma warning restore S4487
+
     #endregion // Fields
 
     #region Constructors
@@ -34,11 +42,14 @@ public sealed class IncidentWindowReader
     /// Initializes a new instance of the <see cref="IncidentWindowReader"/> class.
     /// </summary>
     /// <param name="records">The reader of stored records</param>
-    public IncidentWindowReader(IRecordReader records)
+    /// <param name="series">The time-series query that reads the gaps of a window</param>
+    public IncidentWindowReader(IRecordReader records, TimeSeriesService series)
     {
         ArgumentNullException.ThrowIfNull(records);
+        ArgumentNullException.ThrowIfNull(series);
 
         _records = records;
+        _series = series;
     }
 
     #endregion // Constructors
