@@ -68,6 +68,41 @@ public static class HistoryView
     public const string CutEventsFormat = "Events after {0} UTC are not shown.";
 
     /// <summary>
+    /// The heading of the gap list.
+    /// </summary>
+    public const string GapsHeading = "Gaps";
+
+    /// <summary>
+    /// The heading of the from column of the gap list.
+    /// </summary>
+    public const string GapFromColumn = "From (UTC)";
+
+    /// <summary>
+    /// The heading of the to column of the gap list.
+    /// </summary>
+    public const string GapToColumn = "To (UTC)";
+
+    /// <summary>
+    /// The heading of the cause column of the gap list.
+    /// </summary>
+    public const string GapCauseColumn = "Cause";
+
+    /// <summary>
+    /// The heading of the collector column of the gap list.
+    /// </summary>
+    public const string GapCollectorColumn = "Collector";
+
+    /// <summary>
+    /// The heading of the state column of the gap list.
+    /// </summary>
+    public const string GapStateColumn = "State";
+
+    /// <summary>
+    /// The heading of the event list.
+    /// </summary>
+    public const string EventsHeading = "Events";
+
+    /// <summary>
     /// The format of the note on a cut gap list; the argument is the time.
     /// </summary>
     public const string CutGapsFormat = "Gaps after {0} UTC are not shown.";
@@ -324,8 +359,6 @@ public static class HistoryView
         return [.. list.Metrics.Where(HistoryAddress.IsValidMetric)];
     }
 
-    // Skeleton: removed with the implementation
-#pragma warning disable RH2003, S1172
     /// <summary>
     /// Gives the text of the cause of a gap.
     /// </summary>
@@ -333,7 +366,16 @@ public static class HistoryView
     /// <returns>The text; <c>Unknown cause</c> for a cause that is not listed</returns>
     public static string GapCauseText(string cause)
     {
-        throw new NotImplementedException();
+        return cause switch
+               {
+                   GapCause.AgentNotRunning => "Agent not running",
+                   GapCause.SpoolDropped => "Dropped from the agent's spool",
+                   GapCause.CollectorTimeout => "Collector timed out",
+                   GapCause.SequenceMissing => "Records did not arrive",
+                   GapCause.NoData => "No data recorded, cause unknown",
+                   GapCause.Unknown => "Not collected, cause unknown",
+                   _ => "Unknown cause"
+               };
     }
 
     /// <summary>
@@ -343,10 +385,8 @@ public static class HistoryView
     /// <returns>The text</returns>
     public static string GapStateText(string state)
     {
-        throw new NotImplementedException();
+        return state == GapState.Open ? "Data may still arrive" : "Final";
     }
-
-#pragma warning restore RH2003, S1172
 
     /// <summary>
     /// Gives the link of the history view for an address.

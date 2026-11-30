@@ -647,6 +647,7 @@ button.link {
 }
 
 table.history-events,
+table.history-gaps,
 table.snapshot {
     width: 100%;
     border-collapse: collapse;
@@ -655,6 +656,8 @@ table.snapshot {
 
 table.history-events th,
 table.history-events td,
+table.history-gaps th,
+table.history-gaps td,
 table.snapshot th,
 table.snapshot td {
     padding: 0.25rem 0.5rem;

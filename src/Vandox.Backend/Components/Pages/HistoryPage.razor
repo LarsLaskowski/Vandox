@@ -88,9 +88,39 @@ else
 
             <HistoryChart @attributes="ChartParameters" />
 
+            @if (_view is { Gaps.Count: > 0 })
+            {
+                <h2>@HistoryView.GapsHeading</h2>
+                <div class="table-scroll">
+                <table class="history-gaps">
+                    <thead>
+                        <tr>
+                            <th scope="col">@HistoryView.GapFromColumn</th>
+                            <th scope="col">@HistoryView.GapToColumn</th>
+                            <th scope="col">@HistoryView.GapCauseColumn</th>
+                            <th scope="col">@HistoryView.GapCollectorColumn</th>
+                            <th scope="col">@HistoryView.GapStateColumn</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in _view.Gaps)
+                        {
+                            <tr>
+                                <td>@LogsView.ShowSeconds(row.Start)</td>
+                                <td>@LogsView.ShowSeconds(row.End)</td>
+                                <td>@row.Cause</td>
+                                <td><ExternalText Runs="row.Collector" /></td>
+                                <td>@row.State</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            }
+
             @if (_view is { Events.Count: > 0 })
             {
-                <h2>Events</h2>
+                <h2>@HistoryView.EventsHeading</h2>
                 <div class="table-scroll">
                 <table class="history-events">
                     <thead>
