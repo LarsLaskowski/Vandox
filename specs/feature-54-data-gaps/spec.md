@@ -1,21 +1,19 @@
 # Spec: Make data gaps visible
 
 Source: Issue #54
-Status: Draft
+Status: Approved by Lead
 
 ## Problem
 
-An operator who reads a chart after an outage must not take missing data for a calm system. The backend already records every gap
+An operator must not take missing data for a calm system. The backend already records every gap
 ([Detection, alerts and reports](../../docs/areas/detection-and-reports.md), *Live data and backfill*; [Agent](../../docs/areas/agent.md),
 *Gaps*), and the history, processes, network and services charts already break at a gap. What is missing today:
 
 - No page lists the gaps or says why data is missing: the history view names *the list of gaps with their causes* as not built
-  ([History view](../../docs/areas/web-ui-history-view.md), *Not here*); the stored causes are codes such as `no_data` or `spool_dropped`.
-- A stopped agent is not told apart: the agent never records the cause `agent_not_running` (no producer in `internal/`), so a stop shows
-  only as the backend's time gap `no_data`, whose rule says the data cannot tell a stopped agent from one that recorded no metric.
-- The three charts of the incident page (`IncidentWindowReader`) draw a line straight from the last point before a gap to the first after it:
-  they place a point only where a record exists and read no gaps, so the window of an outage, where gaps are most likely, is drawn as if
-  data had been there.
+  ([History view](../../docs/areas/web-ui-history-view.md), *Not here*); the stored causes are codes.
+- A stopped agent is not told apart: nothing emits the cause `agent_not_running`, so a stop shows only as the backend's `no_data` time
+  gap, which cannot tell a stopped agent from a silent one.
+- The three charts of the incident page read no gaps and draw straight across one, in the very windows where outages happen.
 
 ## Scenarios
 
@@ -43,11 +41,13 @@ arrive` (stored state `open`). *Collector* holds the gap's collector, empty for 
 - E1: The backend's own gaps are listed only where no more specific gap of every collector (no collector) **of the same agent** explains
   them: a `sequence_missing` or `no_data` gap is not listed for the part an agent gap of every collector covers (`agent_not_running`,
   `spool_dropped`, `unknown`), and a `no_data` gap not for the part a `sequence_missing` gap covers; the rest is listed with its own cause.
-  So a stop, a crash with its numbering jump, or a spool drop shows one entry, never a second, vaguer one over the same span. A gap of
-  another agent covers nothing.
+  A rest of a cut `no_data` gap of at most 2 minutes, which the time-gap rule would not have recorded on its own, is not listed. So a
+  stop, a crash with its numbering jump, or a spool drop shows one entry, never a second, vaguer one over the same span. A gap of
+  another agent covers nothing. The rule shapes the list only: the lines break wherever any gap lies.
 - E2: A span without data whose cause the stored data does not show is listed with the backend's cause (`Records did not arrive` where
   numbers are missing, else `No data recorded, cause unknown`), never as `Agent not running`; a gap is never left out because its cause is
-  unknown.
+  unknown. This includes a stop before the agent records its downtime, and one whose record was captured more than 7 days after the
+  range ends (the read window of gap records).
 - E3: A gap shorter than the chart's step, where the step still has values, breaks no line; it is listed all the same.
 - E4: Whenever the query reports its gap list complete only up to a time (more than 1,000 gaps, or its gap reads ran out of pages), the
   gaps before that time are listed and the notes say `Gaps after <time> UTC are not shown.` with that time, also when the rule of E1
@@ -105,9 +105,8 @@ arrive` (stored state `open`). *Collector* holds the gap's collector, empty for 
 - Which view lists the gaps? Answered: the history view, where *Not here* already plans the list and whose query already returns the gaps
   of its range (Lead).
 - How is `Agent not running` known, given that a `no_data` gap cannot tell a stopped agent from a silent one? Answered: by the plan, from
-  data that shows the stop (an agent record of its stop, or an inference the plan justifies against records 0110 and 0180); a span the data
-  does not explain reads `No data recorded, cause unknown` (E2), so no guess is shown as a cause (Lead, guarantee *No data gaps unless
-  explicitly recorded*).
+  data that shows the stop: the agent records its downtime at start from its saved uptime (plan, record 0231); a span the data does not
+  explain reads the backend's cause (E2), so no guess is shown as a cause (Lead, guarantee *No data gaps unless explicitly recorded*).
 
 ## Area documents
 
@@ -119,8 +118,8 @@ arrive` (stored state `open`). *Collector* holds the gap's collector, empty for 
   (unreleased, edited in place) no longer says the incidents chart keeps its refusal.
 - [Time-series queries](../../docs/areas/time-series-query.md), *Gaps*: the covering rule of E1 and the completeness time of E4 where the
   query applies them.
-- [Agent](../../docs/areas/agent.md), *Gaps*, and [Detection, alerts and reports](../../docs/areas/detection-and-reports.md): how a stop
-  becomes `agent_not_running`.
+- [Agent](../../docs/areas/agent.md), *Gaps* and *Agent state*: the `agent_not_running` gap at start and the uptime refresh at a clean
+  stop.
 
 ## Challenge
 
@@ -135,3 +134,6 @@ arrive` (stored state `open`). *Collector* holds the gap's collector, empty for 
   out); E4 and AC6 follow the reported time.
 - Minor 5 (covering within one agent): accepted, in E1 and AC5.
 - Minor 6 (log-template chart): accepted as *Out of scope* with the reason; follow-up issue proposed.
+- Lead, while planning (spec defects fixed): E1 drops a rest of a cut `no_data` gap of at most 2 minutes (the agent's gap ends at its
+  start, the first sample a moment later) and says the rule shapes the list only; E2 names the stops the data cannot show; *Open
+  questions* and *Area documents* name the mechanism the plan chose (record 0231).

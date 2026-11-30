@@ -45,7 +45,8 @@ moves from the fold into `ProcessSnapshot.ListsEveryProgram` so both use one rul
 
 ## Consequences
 
-- The history chart's script and interop carry a second mode; the incidents chart keeps its gap refusal.
+- The history chart's script and interop carry a second mode. The incidents chart keeps refusing a value missing in only some series;
+  since [0233](0233-incident-charts-break-at-recorded-gaps-with-a-point-every-series-lacks.md) it accepts a break point that every series lacks.
 - A program cut or capped by the fold reads lower without a flag, and the finest step is 5 minutes: the view shows what #458 keeps.
 - The snapshot panels reach only as far back as snapshots are kept; the charts as far as `retention.rollups_1h`.
 - The history view's moment panel stays "any source"; *History of this moment* can show another source's snapshot.

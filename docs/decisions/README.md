@@ -272,4 +272,7 @@ once in the [area document](../areas/README.md) of the record's area, and the re
 | 0228 | MariaDB status members are kept in a covering partial index and folded on the time-series step axis | Accepted | 2026-11-25 |
 | 0229 | The service builds incidents from the agent records stored since its last pass and marks each live or detected after the fact | Accepted | 2026-11-29 |
 | 0230 | The reconstruction reads the agent's kernel events as kills and boots joined with their log copies, and its gap records into the timeline | Accepted | 2026-11-29 |
+| 0231 | The agent records its downtime at start from the saved uptime | Proposed | 2026-11-30 |
+| 0232 | The gap list shows a backend gap only where no more specific gap explains it | Proposed | 2026-11-30 |
+| 0233 | Incident charts break at recorded gaps with a point every series lacks | Proposed | 2026-11-30 |
 <!-- project:end index -->
