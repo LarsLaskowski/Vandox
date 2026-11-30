@@ -72,6 +72,12 @@ tag lists the merged pull requests in detail.
   service restarts, backup runs) and up to when the rollup points are complete. The charts draw a line through a bridged point and
   break it at a gap. Views call it in process; there is no HTTP route and no option. The storage benchmark gains `--query`.
 
+### Fixed
+
+- **Workstation garbage collection in the image** (issue #511): `vandoxd` now runs with workstation GC without background GC, as the
+  compose file states; a misspelled build property had left it on the .NET Web SDK's default of server GC. The image build now fails
+  when the published runtime configuration selects another GC.
+
 ## [0.2.0] - 2026-11-13
 
 The live release: the agent `vandox-agent` collects on the monitored Plesk server and sends to the backend over Tailscale, so

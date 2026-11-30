@@ -143,6 +143,9 @@ finish, the database is closed, the service logs `vandoxd stopped` and exits 0.
   example configuration.
 - `HEALTHCHECK` runs `-healthcheck` every 30 seconds (timeout 5 s, start period 30 s, start interval 2 s, 3 retries; the start
   interval needs Docker Engine 25 or later and is ignored by older engines). `STOPSIGNAL` is `SIGTERM`.
+- The service runs with workstation garbage collection without background GC (`ServerGarbageCollection` and
+  `ConcurrentGarbageCollection` set to `false` in `src/Vandox.Backend/Vandox.Backend.csproj`; the Web SDK's default would be server GC).
+  The image build fails unless the published `vandoxd.runtimeconfig.json` sets `System.GC.Server` and `System.GC.Concurrent` to `false`.
 
 ## Compose file
 
