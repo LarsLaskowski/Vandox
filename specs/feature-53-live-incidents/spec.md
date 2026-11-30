@@ -67,8 +67,9 @@ to come (#56) need. The reconstruction also ignores the agent's `kernel_event` a
 - N1: **Latency.** Under normal load (one agent at its default intervals, windows of the default length) an incident, or its update, is
   in the store within 1 minute after the commit of the batch that brings its data; on an open overview it then shows with the next
   30-second refresh. A flood (E7) may delay it; nothing is lost.
-- N2: **Ingest first.** Detection runs off the request path: a batch's checks, commit and answer never wait for it and never fail
-  because of it ([Ingest endpoint](../../docs/areas/ingest-endpoint.md)).
+- N2: **Ingest first.** Detection runs off the request path: a batch never waits for an incident build and never fails because of
+  detection; it waits for at most one incident save, which takes the writer lock for one transaction as a retention step does
+  ([Ingest endpoint](../../docs/areas/ingest-endpoint.md)).
 - N3: **Bounds in the service.** A pass reads the records stored since the previous pass and the windows they touch, never every stored
   line; it builds one incident at a time within the caps of [Incidents](../../docs/areas/incidents.md) (*Limits and errors*), so its
   memory does not grow with the stored data, the kills or the incidents, inside the service's 512 MiB container. A record **touches** an
@@ -170,3 +171,9 @@ Plan challenge and Security plan review, as far as they change the spec (Lead):
 - Gap spans (plan M3, Security B1): a gap touches a window only when captured from 1 hour before to 7 days after it, the timeline
   read's bound (record 0230); N3, E10 and AC6 say so.
 - Boots without a boot time (plan minor 4): not counted (AC6).
+
+## Amendments
+
+| Criterion | Change | Reason | Step | Decided by |
+| --- | --- | --- | --- | --- |
+| N2 (cited by AC8) | "a batch's checks, commit and answer never wait for it" becomes "never waits for an incident build; it waits for at most one incident save" | Each incident save and the cursor save take the writer lock for one transaction, as the plan's *Architecture check* states; the old wording promised more than the store gives | 8 | Lead |

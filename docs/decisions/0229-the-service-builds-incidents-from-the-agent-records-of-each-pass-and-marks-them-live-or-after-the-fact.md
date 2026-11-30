@@ -13,7 +13,7 @@ Incidents were built only by `vandoxd incidents`, which rebuilds from every stor
 and its backlog later; issue #53 asks that detection run continuously on incoming data and that backfilled data extend or create
 incidents, marked as detected after the fact. Every record is classified live or backfilled once, when stored
 ([0130](0130-live-or-backfilled-is-decided-at-write-time.md)). The service shares a 512 MiB container with ingest and the sub-command
-(`docker exec`), and an ingest batch must never wait for an analysis.
+(`docker exec`), and an ingest batch must never wait for an incident build (at most for one incident save under the writer lock).
 
 ## Options considered
 
