@@ -28,6 +28,8 @@ public class TimeSeriesServiceTests
 
     private static readonly SeriesKey _free = new("system", "mem_free_bytes");
 
+    private static readonly SeriesKey _cpu = new("system", "cpu_user_percent");
+
     private static readonly SeriesKey _rss = new("agent", "agent_rss_bytes");
 
     private static readonly SeriesKey _filesystem = new("system", "filesystem_free_bytes");
@@ -855,13 +857,14 @@ public class TimeSeriesServiceTests
 
         // Assert
         Assert.AreSequenceEqual([
-                                    "agent-1|sequence|final|10-30|sequence_missing|",
+                                    "agent-1|sequence|final|10-14|sequence_missing|",
                                     "agent-2|record|final|12-13|sequence_missing|",
                                     "agent-1|record|final|14-15|spool_dropped|",
+                                    "agent-1|sequence|final|15-30|sequence_missing|",
                                     "agent-1|record|final|40-41|sequence_missing|"
                                 ],
                                 result.Gaps.Select(DescribeGap).ToList(),
-                                "the record inside the sequence gap of its agent and cause is not listed again; a record of another cause, another agent or other numbers is");
+                                "the record inside the sequence gap of its agent and cause is not listed again; a record of another cause, another agent or other numbers is; the spool-dropped record of the same agent cuts its span out of the sequence gap");
     }
 
     /// <summary>
@@ -2004,6 +2007,356 @@ public class TimeSeriesServiceTests
     }
 
     /// <summary>
+    /// After a clean stop the span the agent did not run is listed once, as agent_not_running and final, and the no-data gap over it is not listed.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC3")]
+    public async Task QueryAsyncCleanStopListsOnlyAgentNotRunning()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var stop = At(0).AddSeconds(59);
+        var restart = At(0).AddSeconds(3600);
+
+        await WriteBatchesAsync(store,
+                                TimelineSamples.Run(1, 3, At(0).AddSeconds(60)),
+                                TimelineSamples.Batch(At(0).AddSeconds(3604),
+                                                      Downtime(4, restart, stop),
+                                                      TimelineSamples.Metric(5, At(0).AddSeconds(3601)),
+                                                      TimelineSamples.Metric(6, At(0).AddSeconds(3602))));
+
+        // Act
+        var result = await RunAsync(store, At(3), At(0), At(2), 1000, null, _cpu);
+
+        // Assert
+        AssertOnlyDowntime(result.Gaps, stop, restart);
+        Assert.IsNull(result.GapsCompleteUntil, "the list is complete");
+    }
+
+    /// <summary>
+    /// After a crash with a numbering jump the span is listed once, as agent_not_running, with no sequence_missing and no no_data entry over it.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC3")]
+    public async Task QueryAsyncCrashWithNumberJumpListsOnlyAgentNotRunning()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        // The agent saved its state at second 10 and captured numbers 1 to 3 until second 59; numbers 4 to 6 were never sent. The downtime gap starts at the saved
+        // end (second 10), which is not later than the last capture. A shrunk sequence gap keeps its first from_at (the capture of number 3), so that gap starts at
+        // or after the start of the downtime gap and the cut covers it; this is the residual of a stop recorded before the last capture, not a rule of the store.
+        var saved = At(0).AddSeconds(10);
+        var restart = At(0).AddSeconds(3600);
+
+        await WriteBatchesAsync(store,
+                                TimelineSamples.Run(1, 3, At(0).AddSeconds(60)),
+                                TimelineSamples.Batch(At(0).AddSeconds(3604),
+                                                      Downtime(7, restart, saved),
+                                                      TimelineSamples.Metric(8, At(0).AddSeconds(3601)),
+                                                      TimelineSamples.Metric(9, At(0).AddSeconds(3602))));
+
+        var stored = await TimelineSamples.GapsOfAsync(store, TimelineSamples.AgentId, string.Empty, TestContext.CancellationToken);
+
+        // Act
+        var result = await RunAsync(store, At(3), At(0), At(2), 1000, null, _cpu);
+
+        // Assert
+        Assert.Contains(gap => gap.Kind == GapKind.Sequence && gap.Cause == GapCause.SequenceMissing, stored, "the numbering jump is stored as a sequence gap");
+        Assert.IsTrue(stored.Where(gap => gap.Kind == GapKind.Sequence).All(gap => gap.From >= saved), "the sequence gap starts at or after the start of the downtime gap");
+        AssertOnlyDowntime(result.Gaps, saved, restart);
+    }
+
+    /// <summary>
+    /// Records the spool dropped are listed once, as spool_dropped and final, with no sequence_missing and no no_data entry over the span.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public async Task QueryAsyncSpoolDropListsOneDroppedGap()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await WriteBatchesAsync(store,
+                                TimelineSamples.Run(1, 3, At(0).AddSeconds(60)),
+                                TimelineSamples.Batch(At(0).AddSeconds(3604),
+                                                      Downtime(10, At(0).AddSeconds(3600), At(0).AddSeconds(59), GapCause.SpoolDropped, 4, 9),
+                                                      TimelineSamples.Metric(11, At(0).AddSeconds(3601)),
+                                                      TimelineSamples.Metric(12, At(0).AddSeconds(3602))));
+
+        // Act
+        var result = await RunAsync(store, At(3), At(0), At(2), 1000, null, _cpu);
+
+        // Assert
+        Assert.HasCount(1, result.Gaps, $"one entry for the dropped span, listed: {string.Join("; ", result.Gaps.Select(DescribeGap))}");
+        Assert.AreEqual(GapCause.SpoolDropped, result.Gaps[0].Cause, "the cause is the dropped records");
+        Assert.AreEqual(GapState.Final, result.Gaps[0].State, "the span is final");
+        Assert.AreEqual(string.Empty, result.Gaps[0].Collector, "of every collector");
+    }
+
+    /// <summary>
+    /// A gap of every collector with a specific cause cuts the no-data gap of its agent out of the list, and the rest keeps the no-data cause; the lines still break wherever any gap lies.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC5")]
+    public async Task QueryAsyncCutGapKeepsRestsWithOwnCause()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await ArrangeCutGapsAsync(directory.Path, store, GapCause.AgentNotRunning, 10, 12);
+
+        // Act
+        var result = await RunAsync(store, At(2), At(0), At(1), 1000, null, _mem);
+
+        // Assert
+        Assert.AreSequenceEqual(["agent-1|sequence|final|5-10|no_data|", "agent-1|record|final|10-12|agent_not_running|", "agent-1|sequence|final|12-25|no_data|"],
+                                result.Gaps.Select(DescribeGap).ToList(),
+                                "the no-data gap keeps its two rests with its own cause, the covering gap is listed once");
+    }
+
+    /// <summary>
+    /// A gap the cut leaves out of the list still breaks the line.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC5")]
+    public async Task QueryAsyncCutGapStillBreaksLines()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await ArrangeCutGapsAsync(directory.Path, store, GapCause.SpoolDropped, 4, 26);
+
+        // Act
+        var result = await RunAsync(store, At(2), At(0), At(1), 1000, null, _mem);
+
+        // Assert
+        var states = States(result.Lines[0]);
+
+        Assert.AreSequenceEqual(["agent-1|record|final|4-26|spool_dropped|"], result.Gaps.Select(DescribeGap).ToList(), "the no-data gap lies inside the dropped span, so only that is listed");
+        Assert.IsTrue(states.StartsWith('V') && states.EndsWith('V'), "the samples around the gaps hold values");
+        Assert.Contains('G', states, "the line breaks in the span");
+        Assert.DoesNotContain("VV", states, "no line is drawn from the first to the last sample");
+    }
+
+    /// <summary>
+    /// The gap read without a series lists the same gaps as the query, after the same cut.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC5")]
+    public async Task GapsAsyncAppliesCut()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await ArrangeCutGapsAsync(directory.Path, store, GapCause.AgentNotRunning, 10, 12);
+
+        var service = new TimeSeriesService(store, RetentionSamples.Defaults(), new FakeTimeProvider(At(2)));
+
+        // Act
+        var list = await service.GapsAsync(At(0), At(1), TestContext.CancellationToken);
+        var query = await RunAsync(store, At(2), At(0), At(1), 1000, null, _mem);
+
+        // Assert
+        Assert.AreSequenceEqual(["agent-1|sequence|final|5-10|no_data|", "agent-1|record|final|10-12|agent_not_running|", "agent-1|sequence|final|12-25|no_data|"],
+                                list.Gaps.Select(DescribeGap).ToList(),
+                                "the cut list");
+        Assert.AreSequenceEqual([.. query.Gaps.Select(DescribeGap)], [.. list.Gaps.Select(DescribeGap)], "the same list as the query");
+        Assert.IsNull(list.CompleteUntil, "the list is complete");
+    }
+
+    /// <summary>
+    /// A range that does not start before the query time has no gaps, and the end is clipped to the query time.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC5")]
+    public async Task GapsAsyncRangeNotBeforeNowIsEmptyAndEndIsClipped()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await InsertGapAsync(directory.Path, "agent-1", GapState.Open, 10, 300, 1);
+
+        var service = new TimeSeriesService(store, RetentionSamples.Defaults(), new FakeTimeProvider(At(1)));
+
+        // Act
+        var clipped = await service.GapsAsync(At(0), At(10), TestContext.CancellationToken);
+        var future = await service.GapsAsync(At(1), At(2), TestContext.CancellationToken);
+
+        // Assert
+        Assert.AreSequenceEqual(["agent-1|sequence|open|10-60|no_data|"], clipped.Gaps.Select(DescribeGap).ToList(), "the open gap ends at the query time");
+        Assert.IsEmpty(future.Gaps, "a range starting at the query time has no gaps");
+        Assert.IsNull(future.CompleteUntil, "and is complete");
+    }
+
+    /// <summary>
+    /// A gap read refuses a range that breaks a rule with the texts of the query, before any store read.
+    /// </summary>
+    /// <param name="scenario">The broken rule</param>
+    /// <param name="message">The error text</param>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC5")]
+    [DataRow("fromEqualsTo", "store: invalid query: from must be before to")]
+    [DataRow("fromAfterTo", "store: invalid query: from must be before to")]
+    [DataRow("fromBelowStorable", "store: invalid query: from and to must be within the storable range")]
+    [DataRow("toAboveStorable", "store: invalid query: from and to must be within the storable range")]
+    public async Task GapsAsyncRefusesInvalidRangeBeforeStoreRead(string scenario, string message)
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var reader = new CountingTimeSeriesReader(store);
+        var service = new TimeSeriesService(reader, RetentionSamples.Defaults(), new FakeTimeProvider(At(12)));
+        var (from, to) = scenario switch
+                         {
+                             "fromEqualsTo" => (At(1), At(1)),
+                             "fromAfterTo" => (At(2), At(1)),
+                             "fromBelowStorable" => (DateTimeOffset.MinValue, At(1)),
+                             _ => (At(1), DateTimeOffset.MaxValue)
+                         };
+
+        // Act
+        var exception = await Assert.ThrowsExactlyAsync<InvalidQueryException>(() => service.GapsAsync(from, to, TestContext.CancellationToken), scenario);
+
+        // Assert
+        Assert.AreEqual(message, exception.Message, "the text of the query");
+        Assert.IsEmpty(reader.Calls, "nothing was read");
+    }
+
+    /// <summary>
+    /// When the cut leaves more than 1,000 rows, the list is capped and complete only up to the start of the first row that was dropped, although the gap read itself was complete.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task QueryAsyncCutOverMaxGapsLowersGapsCompleteUntil()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await WriteSamplesAsync(store, _mem, At(0), TimeSpan.FromSeconds(30), 1);
+        await TimeSeriesSamples.InsertSplitGapsAsync(directory.Path, 500, At(1), TestContext.CancellationToken);
+
+        // Act
+        var result = await RunAsync(store, At(48), At(0), At(30), 1000, null, _mem);
+
+        // Assert
+        Assert.HasCount(TimeSeriesService.MaxGaps, result.Gaps, "the rests are capped at 1,000 rows");
+        Assert.AreEqual(At(1).AddMinutes(1), result.GapsCompleteUntil, "complete up to the start of the first rest that was dropped, not null as the 1,000 stored gaps are");
+        Assert.IsTrue(result.Gaps.All(gap => gap.From <= result.GapsCompleteUntil), "no listed gap starts after the completeness time");
+    }
+
+    /// <summary>
+    /// The gap read caps the cut list at 1,000 rows and lowers the completeness time the same way.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task GapsAsyncCutOverMaxGapsLowersCompleteUntil()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await TimeSeriesSamples.InsertSplitGapsAsync(directory.Path, 500, At(1), TestContext.CancellationToken);
+
+        var service = new TimeSeriesService(store, RetentionSamples.Defaults(), new FakeTimeProvider(At(48)));
+
+        // Act
+        var list = await service.GapsAsync(At(0), At(30), TestContext.CancellationToken);
+
+        // Assert
+        Assert.HasCount(TimeSeriesService.MaxGaps, list.Gaps, "the rests are capped at 1,000 rows");
+        Assert.AreEqual(At(1).AddMinutes(1), list.CompleteUntil, "complete up to the start of the first rest that was dropped");
+    }
+
+    /// <summary>
+    /// When the gap reads ran out of pages, the gap read is complete only up to the last capture time read less the seven-day window.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task GapsAsyncGapRecordPagesRunOutSetCompleteUntil()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var end = At(0).AddDays(30);
+
+        await TimeSeriesSamples.InsertGapRecordsAsync(directory.Path, 10500, end.AddDays(6), TestContext.CancellationToken);
+
+        var service = new TimeSeriesService(store, RetentionSamples.Defaults(), new FakeTimeProvider(At(0).AddDays(40)));
+
+        // Act
+        var list = await service.GapsAsync(At(0), end, TestContext.CancellationToken);
+
+        // Assert
+        Assert.IsEmpty(list.Gaps, "the spans of the records lie after the range");
+        Assert.AreEqual(end.AddDays(6).AddSeconds(10009).AddDays(-7), list.CompleteUntil, "the capture time of the last of ten pages of 1,001 records, less seven days");
+    }
+
+    /// <summary>
+    /// Creates the gap record an agent writes at its start, for the span it did not run.
+    /// </summary>
+    /// <param name="seq">The sequence number</param>
+    /// <param name="capturedAt">The capture time, the end of the span</param>
+    /// <param name="from">The start of the span</param>
+    /// <param name="cause">The cause</param>
+    /// <param name="firstSeq">The first missing number, 0 for none</param>
+    /// <param name="lastSeq">The last missing number, 0 for none</param>
+    /// <returns>The record</returns>
+    private static DataRecord Downtime(ulong seq, DateTimeOffset capturedAt, DateTimeOffset from, string cause = GapCause.AgentNotRunning, ulong firstSeq = 0, ulong lastSeq = 0)
+    {
+        return new DataRecord
+               {
+                   Origin = RecordOrigin.Agent,
+                   Source = "agent",
+                   Seq = seq,
+                   CapturedAt = capturedAt,
+                   Data = new Gap
+                          {
+                              From = from,
+                              To = capturedAt,
+                              Cause = cause,
+                              FirstSeq = firstSeq,
+                              LastSeq = lastSeq
+                          }
+               };
+    }
+
+    /// <summary>
+    /// Asserts that the list holds one final gap of every collector, with the cause agent_not_running, over a span.
+    /// </summary>
+    /// <param name="gaps">The listed gaps</param>
+    /// <param name="from">The start of the span</param>
+    /// <param name="to">The end of the span</param>
+    private static void AssertOnlyDowntime(IReadOnlyList<SeriesGap> gaps, DateTimeOffset from, DateTimeOffset to)
+    {
+        Assert.HasCount(1, gaps, $"one entry, listed: {string.Join("; ", gaps.Select(DescribeGap))}");
+        Assert.AreEqual(GapCause.AgentNotRunning, gaps[0].Cause, "the cause is the stopped agent");
+        Assert.AreEqual(GapState.Final, gaps[0].State, "the span is final");
+        Assert.AreEqual(string.Empty, gaps[0].Collector, "of every collector");
+        Assert.AreEqual(from, gaps[0].From, "from the end of the saved boot");
+        Assert.AreEqual(to, gaps[0].To, "to the restart");
+    }
+
+    /// <summary>
     /// Names the units of the 2,000 enter moves of <c>ArrangeEnterMovesAsync</c> that were restarted: those with no boot between their two records, up to the cap of the marker list.
     /// </summary>
     /// <param name="boots">The capture times of the boots</param>
@@ -2472,6 +2825,45 @@ public class TimeSeriesServiceTests
                                                    To = At(0).AddMinutes(toMinutes)
                                                },
                                                TestContext.CancellationToken);
+    }
+
+    /// <summary>
+    /// Writes batches in order.
+    /// </summary>
+    /// <param name="store">The store</param>
+    /// <param name="batches">The batches</param>
+    /// <returns>A task that completes when the batches are stored</returns>
+    private async Task WriteBatchesAsync(SqliteStore store, params RecordBatch[] batches)
+    {
+        foreach (var batch in batches)
+        {
+            await store.WriteBatchAsync(batch, TestContext.CancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Writes two samples half an hour apart, a no-data gap of the agent from minute 5 to minute 25, and a gap record of the same agent for every collector.
+    /// </summary>
+    /// <param name="directory">The store directory</param>
+    /// <param name="store">The store</param>
+    /// <param name="cause">The cause of the gap record</param>
+    /// <param name="fromMinutes">The start of the gap record in minutes</param>
+    /// <param name="toMinutes">The end of the gap record in minutes</param>
+    /// <returns>A task that completes when the rows are stored</returns>
+    private async Task ArrangeCutGapsAsync(string directory, SqliteStore store, string cause, int fromMinutes, int toMinutes)
+    {
+        await TimeSeriesSamples.WriteAsync(store,
+                                           string.Empty,
+                                           string.Empty,
+                                           TestContext.CancellationToken,
+                                           TimeSeriesSamples.Metric(_mem.Source, _mem.Name, At(0), 1),
+                                           TimeSeriesSamples.Metric(_mem.Source, _mem.Name, At(0).AddMinutes(30), 2));
+        await InsertGapAsync(directory, "agent-1", GapState.Final, 5, 25, 1);
+        await TimeSeriesSamples.WriteAsync(store,
+                                           "agent-1",
+                                           FirstBoot,
+                                           TestContext.CancellationToken,
+                                           TimeSeriesSamples.GapRecord(At(0).AddMinutes(toMinutes), At(0).AddMinutes(fromMinutes), At(0).AddMinutes(toMinutes), cause, string.Empty, cause == GapCause.SpoolDropped ? 100UL : 0UL, cause == GapCause.SpoolDropped ? 105UL : 0UL));
     }
 
     /// <summary>
