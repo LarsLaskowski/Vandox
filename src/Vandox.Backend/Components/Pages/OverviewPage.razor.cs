@@ -172,7 +172,8 @@ public sealed partial class OverviewPage : ComponentBase, IAsyncDisposable
                                                                               Limit = OverviewView.IncidentSummaries
                                                                           },
                                                                           cancellationToken)
-                                                  .ConfigureAwait(false)
+                                                  .ConfigureAwait(false),
+                       Backup = Backups.Current
                    };
 
         return OverviewView.Build(data, Clock.GetUtcNow());

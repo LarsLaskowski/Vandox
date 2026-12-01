@@ -125,4 +125,6 @@ else
     {
         <p>Latest incident: <a href="@latest.Href">#@latest.Number</a>, first kill @latest.FirstKill, <ExternalText Runs="latest.Victim" />@if (latest.Future) {@(" dated in the future")}</p>
     }
+
+    <section id="backup">@_model.Backup.LastBackup</section>
 }
