@@ -38,7 +38,8 @@ creates `<name>-journal` by name, which a planted link turns into a failure.
 ## Decision
 
 A backup is `VACUUM INTO` a staging file the service created exclusively with mode `0600` in `storage.directory`, read on a
-connection of its own (not `query_only`, cancelled by the progress handler) and checked there with `PRAGMA integrity_check`. Its bytes
+connection of its own (not `query_only`, cancelled by the progress handler) and checked with `PRAGMA integrity_check` on a second
+connection opened read-write with `PRAGMA query_only=1` (a `Mode=ReadOnly` connection skips CHECK constraints in the check). Its bytes
 are then copied into a temporary file the service created exclusively with mode `0600` in `backup.directory`, through that handle,
 flushed to disk, and the temporary file is renamed to its backup name only after its name is confirmed to still be that file. The
 staging file is deleted after every attempt. The rules are in [Database maintenance](../areas/database-maintenance.md).

@@ -92,7 +92,8 @@ public class SqliteStoreMaintenanceTests
         // Assert
         Assert.AreEqual(1, calls, "the hook of the copy fires once");
         Assert.IsTrue(committedDuringCopy, "the batch is stored while the copy runs");
-        Assert.AreEqual(new WriteResult(1, 0), result, "the batch is acknowledged");
+        Assert.AreEqual(1, result.Stored, "the batch is acknowledged as stored");
+        Assert.AreEqual(0, result.Duplicates, "the batch holds no duplicate");
         Assert.AreEqual(BackupCopyOutcome.Passed, outcome, "the copy passes its check");
         Assert.AreEqual("ok", await MaintenanceSamples.IntegrityAsync(saved, TestContext.CancellationToken), "the bytes of the target pass the integrity check");
         Assert.AreEqual(MaintenanceSamples.ManyRecords.ToString(CultureInfo.InvariantCulture), await MaintenanceSamples.ScalarAsync(saved, CountRecords, TestContext.CancellationToken), "the copy holds the snapshot without the batch stored during it");

@@ -25,10 +25,10 @@ Probes: Python's SQLite 3.53.1 (the backend bundles e_sqlite3 3.53.4).
 | 8 | Released pages leave the file only at a checkpoint; `wal_checkpoint(TRUNCATE)` returns busy=1 and keeps the `-wal` while a reader holds a snapshot. | probe | confirmed |
 | 9 | `locking_mode=EXCLUSIVE` gets `SQLITE_BUSY` at `BEGIN EXCLUSIVE` while another WAL connection is open (idle too) and then keeps others out. | probe; AC7 test | confirmed |
 | 10 | The progress handler interrupts `VACUUM INTO` and `integrity_check`. | to verify: AC4 cancel tests (Tester, step 5) | unverified |
-| 11 | `VACUUM INTO`, `integrity_check` of the staging copy and `DatabaseCompactor` write no file to SQLite's temp directory (`/tmp`, a `tmpfs` in the container). | to verify: Dev, step 3, runs a backup copy and a `compact` of a store of about 200 MB with `SQLITE_TMPDIR` on an empty scratch directory and polls it during each stage; result in the area document | unverified |
+| 11 | `VACUUM INTO`, `integrity_check` of the staging copy and `DatabaseCompactor` write no file to SQLite's temp directory (`/tmp`, a `tmpfs` in the container). | Dev, step 3: `strace` of a backup copy, its check and a `compact` with `SQLITE_TMPDIR` on an empty scratch directory: 0 temp files (positive control: 106); result in the area document | confirmed |
 | 12 | `struct statx` holds `stx_uid` at offset 20 and `stx_dev_major`/`stx_dev_minor` at 136/140; bind mounts of one file system share the device. `DriveInfo(path).TotalSize` is the `statfs` size of the file system holding `path`. | to verify: `FileProbeTests` (Core) and `FreeSpaceTests` (Backend), Tester, steps 2 and 5; Linux uapi header, from memory | unverified |
 | 13 | `SQLITE_FULL` reaches the caller of `VACUUM INTO` on a full target volume. | to verify: no test can fill a volume; the scripted store tests the mapping (if wrong, the cause is `DatabaseError`) | unverified |
-| 14 | Incremental mode costs little on the write path, and the write criterion (median of five under 1 s) holds while a backup's two stages run (N1). | to verify: Dev, step 3, storage benchmark median of five on the dev host before and after the mode change, and `--backup` (below) before and during a copy of about 1 GB on the same volume; PM, dry run, `--backup` on the reference host. More than 3 % slower, or the median during a copy at or above 1 s on the reference host, goes to the Lead (reference host: 906–936 ms) | unverified |
+| 14 | Incremental mode costs little on the write path, and the write criterion (median of five under 1 s) holds while a backup's two stages run (N1). | to verify: Dev, step 3 (dev host done, decided in *Benchmark*), storage benchmark median of five on the dev host before and after the mode change, and `--backup` (below) before and during a copy of about 1 GB on the same volume; PM, dry run, `--backup` on the reference host. More than 3 % slower, or the median during a copy at or above 1 s on the reference host, goes to the Lead (reference host: 906–936 ms) | unverified |
 | 15 | Busy is `SqliteErrorCode` 5; free space is `DriveInfo(path).AvailableFreeSpace`. | `RetentionService.IsBusy`; `Ingest/FreeSpace.cs` | confirmed |
 | 16 | The PM's container matches the `docker run` command of `docs/INSTALL.md` step 4 (host `data/` at `/data`, `--user`). | to verify: the dry run records the data mount and user; spec N7 | unverified |
 | 17 | Every guide block (restore, mount, compact) works as written on the NAS; the compose variant is not dry-run. | to verify: dry run (`docker run` variant) | unverified |
@@ -37,6 +37,8 @@ Probes: Python's SQLite 3.53.1 (the backend bundles e_sqlite3 3.53.4).
 | 20 | On Synology, each shared folder is a btrfs subvolume with its own `st_dev`; `statfs` reports the whole volume, so total sizes are equal. | to verify: dry run, event 88 `SameVolume` = `true` with `/data` and `/backups` on one volume is a pass condition | unverified |
 | 21 | `VACUUM INTO` after `auto_vacuum=INCREMENTAL` adds pointer-map pages (7 pages on a 20,533,248-byte file); `incremental_vacuum` plus `TRUNCATE` shrinks the file by more than the released pages (2,051 for 2,048). | Devil's Advocate probes | confirmed |
 | 22 | A progress handler at 1,000 instructions fires during `VACUUM INTO` only when one table's copy runs past 1,000 instructions (3 rows: never; 500 rows: after the snapshot). | Devil's Advocate probe | confirmed |
+| 23 | `PRAGMA integrity_check` on a `Mode=ReadOnly` connection skips CHECK constraints; on a `ReadWrite` connection with `PRAGMA query_only=1` it checks them and still cannot write. | Dev measurement, step 3 | confirmed |
+| 24 | Microsoft.Data.Sqlite's async methods run synchronously: `VACUUM INTO` of 1 GiB blocked the caller about 27 s. | Dev measurement, step 3 | confirmed |
 
 ## Tests per criterion
 
@@ -67,12 +69,13 @@ smoke test lines are CI-only.
 - `DatabaseCopy.WriteAsync` (shared by the backup and `compact`) writes a staging file in the storage directory only, the one
   directory SQLite ever opens a path in (record 0234): `DatabaseCopy.RemoveStaging` (the one helper every staging removal uses)
   deletes a stale regular staging file and its `-journal` (any other entry → `IOException`, never followed); create the staging file with `FileMode.CreateNew`, mode `0600` (as `DatabaseFile`), and close it;
-  `VACUUM INTO $path`; `CheckAsync` opens a read-only connection to it, attaches the progress handler and runs `PRAGMA
+  `VACUUM INTO $path`; `CheckAsync` opens a `ReadWrite` connection to it and runs `PRAGMA query_only=1` (a `ReadOnly` connection skips CHECK constraints, fact 23), attaches the progress handler and runs `PRAGMA
   integrity_check(1)` (passed when the one row is `ok`). On a failed check or any exception it calls `RemoveStaging`, then returns `CheckFailed` or rethrows. `firstStep` is called once from the source's progress
   handler (test hook).
-- `SqliteStore.CopyToAsync(target)` opens its own connection (`ReadWrite`, pooling off, busy timeout 5 s, not `query_only`),
+- `SqliteStore.CopyToAsync(target)` starts with `await Task.Yield()` (fact 24: the copy would otherwise block the caller, host start-up
+  included; nothing else may rely on it), then opens its own connection (`ReadWrite`, pooling off, busy timeout 5 s, not `query_only`),
   attaches the progress handler at `ReaderQuery.ProgressInstructions` (1,000, never smaller) with `CopyStepTaken` as first step, and
-  calls `DatabaseCopy.WriteAsync` with `<storage>/vandox.db.backup`. On `Passed` it opens the staging file with
+  calls `DatabaseCopy.WriteAsync` with `<storage>/vandox.db.backup` (the copy keeps the source's `auto_vacuum` mode; only `compact` converts). On `Passed` it opens the staging file with
   `FileProbe.OpenRegular` (no follow), copies it into `target` from position 0 with `Stream.CopyToAsync` and a 1 MiB buffer (memory
   independent of the size, N2; cancellable between blocks), and compares the lengths (`IOException` when they differ). The staging
   file and its `-journal` are deleted in `finally` (`RemoveStaging`). `RemoveStaleStaging()` calls `RemoveStaging` on
@@ -86,7 +89,7 @@ smoke test lines are CI-only.
 - `VacuumStateAsync` reads `auto_vacuum`, `page_size`, `freelist_count` on a reader.
 - `DatabaseCompactor.CompactAsync`: `DatabaseFile.RequireExisting` (regular `vandox.db`, `-wal`/`-shm` regular if present);
   `ownedByProcess(vandox.db)` `false` → `WrongOwner` before anything is written (`null`, unknown off Linux, passes); open a
-  connection with `locking_mode=EXCLUSIVE` and `BEGIN EXCLUSIVE; COMMIT` (busy → `StoreException` with `IsBusy`); then
+  connection (busy timeout 2 s) with `locking_mode=EXCLUSIVE` and `BEGIN EXCLUSIVE; COMMIT` (busy → `StoreException` with `IsBusy`); then
   `RemoveStaging(vandox.db.compact)` before any size is read; mode 2 →
   `AlreadyIncremental`; `BytesBefore` = `vandox.db` + `-wal`; `BytesNeeded` = `NeededBytes(BytesBefore, page_size)` =
   `BytesBefore + page_size × (⌈(BytesBefore / page_size) / (page_size / 5)⌉ + 1)` (pointer-map pages, fact 21; the formula goes into
@@ -168,6 +171,12 @@ reports the median of five batches of `N` records (default as the write scenario
 `CreateNew` file beside it (copy restarted until the five batches end), with each stage's seconds. Fallback when the median during a
 copy reaches 1 s on the reference host (Lead decides, mode `decide`): pace the byte copy (a pause after each 1 MiB block) and the
 `VACUUM INTO` stage (a pause in the progress handler), at the cost of a longer snapshot and `-wal` growth.
+Dev host (4 CPUs, Lead decision after step 3): storage benchmark median 377 ms before, 391.5 ms after the `auto_vacuum` pragma (+3.1 %
+mean, +3.8 % median of medians) against a run-to-run spread of ±15 %; `--backup` on 1 GiB: median alone 856–1,030 ms over runs, 893 ms
+during a copy, single batches up to 1.8 s, copy and check 29.6 s. Decided: the 3 % excess is accepted as noise, no design change and
+no pacing — the difference is a fifth of the spread, the incremental mode is the feature's purpose, and the criterion is the median
+during a copy, which stayed under 1 s. The reference host (PM, dry run) remains the pass condition; at or above 1 s there the
+fallback above applies.
 
 **Dry run (AC9, Product Manager, before step 8).** The orchestrator hands over `vandox:pr` built from the stamped head as a
 `docker save` tar (*An artifact the Product Manager cannot build*). Checklist: the container's data mount and user (fact 16); re-create
@@ -205,16 +214,17 @@ Early draft PR: yes
 ## Signatures (for the Dev's skeleton)
 
 Vandox.Core:
-- `public sealed class BackupConfig` — `[ConfigKey("directory")] public string? Directory { get; set; }`, `[ConfigKey("interval")] public string Interval { get; set; } = "24h";`, `[ConfigKey("keep")] public string Keep { get; set; } = "7";`, `public TimeSpan GetInterval()`, `public int GetKeep()`, `public static bool TryParseKeep(string text, out int keep)`
+- `public sealed class BackupConfig` — `[ConfigKey("directory")] public string? Directory { get; set; }`, `[ConfigKey("interval")] public string Interval { get; set; } = "24h";`, `[ConfigKey("keep")] public string Keep { get; set; } = "7";`, `public TimeSpan GetInterval()`, `public int GetKeep()`, `public static bool TryParseKeep(string text, out int keep)`, `public static bool TryParseInterval(string text, out TimeSpan interval)` (1h–168h, up to 5 digits, so 10080m is valid)
+- `ConfigDuration`: `public static bool TryParse(string text, int maxDigits, out TimeSpan value)` (the existing overload delegates with its default of 4 digits)
 - `BackendConfig`: `[ConfigKey("backup")] public BackupConfig Backup { get; } = new();`
-- `FileProbe`: `public static long? GetDevice(string path)`, `public static long? GetOwner(string path)`, `public static long? GetEffectiveUserId()`, `public static bool IsSameFile(string path, SafeFileHandle handle)` (regular, not followed, same device and inode)
+- `FileProbe`: `public static long? GetDevice(string path)`, `public static long? GetOwner(string path)`, `public static long? GetEffectiveUserId()`, `public static bool IsSameFile(string path, SafeFileHandle handle)` (regular, not followed, same device and inode; off Linux only the regular-file check)
 
 Vandox.Storage:
 - `public interface IMaintenanceStore` — `long GetDatabaseBytes();`, `Task<BackupCopyOutcome> CopyToAsync(FileStream target, CancellationToken cancellationToken);`, `Task<VacuumState> VacuumStateAsync(CancellationToken cancellationToken);`, `Task<long> VacuumStepAsync(int pages, CancellationToken cancellationToken);`, `Task<bool> CheckpointAsync(CancellationToken cancellationToken);`, `void RemoveStaleStaging();` (implemented by `SqliteStore`)
 - `public enum BackupCopyOutcome { Passed, CheckFailed }`
 - `public sealed class VacuumState` — `public bool Incremental { get; init; }`, `public long PageSize { get; init; }`, `public long FreePages { get; init; }`
 - `SqliteStore`: `internal Action? CopyStepTaken { get; set; }`
-- `internal static class DatabaseCopy` — `internal static Task<BackupCopyOutcome> WriteAsync(SqliteConnection source, string stagingPath, Action? firstStep, CancellationToken cancellationToken)`, `internal static Task<bool> CheckAsync(string databasePath, CancellationToken cancellationToken)`, `internal static void RemoveStaging(string stagingPath)`
+- `internal static class DatabaseCopy` — `internal static Task<BackupCopyOutcome> WriteAsync(SqliteConnection source, string stagingPath, Action? firstStep, CancellationToken cancellationToken)`, `internal static Task<bool> CheckAsync(string databasePath, CancellationToken cancellationToken)` (read-write with query_only, fact 23), `internal static void RemoveStaging(string stagingPath)`
 - `public static class DatabaseCompactor` — `public static Task<CompactResult> CompactAsync(string directory, Func<string, long?> freeSpace, Func<string, bool?> ownedByProcess, CancellationToken cancellationToken)`, `internal static long NeededBytes(long bytesBefore, long pageSize)`, `internal static bool CheckpointCompleted(long busy, long? walBytes)`
 - `public sealed class CompactResult` — `public CompactOutcome Outcome { get; init; }`, `public long BytesBefore { get; init; }`, `public long BytesAfter { get; init; }`, `public long BytesNeeded { get; init; }`, `public long? BytesAvailable { get; init; }`
 - `public enum CompactOutcome { Compacted, AlreadyIncremental, NotEnoughSpace, CheckFailed, WrongOwner, WalNotEmpty }`
