@@ -369,3 +369,48 @@ Devil's Advocate, plan challenge (2 major, 4 minor):
    instructions and the test asserts the hook fired; the Dev attaches the handler at `ReaderQuery.ProgressInstructions`, never smaller
    (fact 22).
 6. Minor — `SqliteStoreRestoredOlderCopyMigrates` needs `schema_version` 17. Accepted: set in `meta` as `SqliteStoreOpenTests.cs:175`.
+
+## Security notes
+
+Security, plan review (mode `plan`, delta confirmation). HEAD f936e8b3a71d291fc0236cece89121e3fc0733a0. I reviewed the change since my previous round (480c1d7..HEAD): `specs/feature-55-db-maintenance-backup/plan.md`, `spec.md` (AC11 amendment), the new record 0234 and the 0235 edit. I ran no probes. None of the fixes rests on a new measured claim that needs one before approval: facts 11, 12 and 20 are marked unverified and each has a test or a dry-run pass condition that covers it.
+
+**Previous findings: all resolved**
+
+- **B1 (resolved).** SQLite now only ever opens paths in `storage.directory`:
+  - `vandox.db.backup`, `vandox.db.compact` and their `-journal` files.
+  - The staging file is created with `CreateNew` and mode 0600 before `VACUUM INTO`.
+  - The integrity check runs on a separate read-only connection.
+  - The bytes reach `backup.directory` only through the handle of the `CreateNew` 0600 temporary file (O_CREAT|O_EXCL fails on a planted link). It is then flushed, checked with `IsSameFile` and renamed.
+  - The staging file is opened with the existing `FileProbe.OpenRegular` (no follow, `src/Vandox.Core/IO/FileProbe.cs:106`). Mode 0600 follows the `DatabaseFile` pattern (`UnixCreateMode`, `src/Vandox.Storage/DatabaseFile.cs:49`).
+  - The test `SqliteStoreCopyToWritesOnlyIntoTargetWhenNameIsSwapped` plants links at all three names I reported (`<temp>`, `<temp> (deleted)`, `<temp>-journal`) and asserts that no 0644 file appears anywhere.
+  - What remains is the rename race and planted backup names inside the share. That is documented in record 0234, in *Security considerations* and in the restore-guide sentence.
+- **B2 (resolved).** The directories count as two file systems only when both the device and the statfs total size are known and both differ. Unknown means one file system, so the rule fails safe. The AC11 row "different device, same total size" covers this, and the dry run's pass condition (`SameVolume`=true on the NAS) checks fact 20 on the real host.
+- **N1 (resolved).** Areas 2 and 13 are listed with the right scope (`.squad/project.md:19,79`).
+- **N2 (resolved).** `CheckpointCompleted` (busy 0 and `-wal` absent or empty) runs before the copy and again before `File.Move`. The exclusive lock is held throughout, and a failure gives `WalNotEmpty`. The DataRow test covers both conditions.
+- **N3 (resolved).** The dry-run checklist records `stat` and `synoacltool -get` output, and the restore-guide sentence is in *Documentation updates* and record 0234.
+- **N4 (resolved).** `WrongOwner` is returned before anything is written, based on `stx_uid` (no follow) against `geteuid`. Leaving unknown open off Linux is acceptable for development hosts, as stated.
+- **N5 (resolved).** Fact 11 now covers the staging `VACUUM INTO`, its `integrity_check` and `DatabaseCompactor`, each polled with `SQLITE_TMPDIR`.
+
+**New finding from the revision**
+
+- **[NON-BLOCKING] A stale staging file can block every later backup on a tight volume.**
+  - Plan.md lines 67–69 put the removal of a stale `vandox.db.backup` (and `-journal`) inside `DatabaseCopy.WriteAsync`, which runs only once `CopyToAsync` is called.
+  - Plan.md lines 111–115 run `BackupRunner`'s E12 space check before that call, and the backup-folder stale removal does not touch the storage directory.
+  - So after a crash or kill during the staging stage, the leftover file (up to D bytes) still counts against the storage file system's free space. If free space is then below `2 × D + MinFreeBytes` (one file system), every attempt fails with `NotEnoughSpace`. The removal is never reached, and the leftover file keeps up to D bytes of the space ingest needs.
+  - This contradicts spec E13 ("removed by the next attempt"). `compact` has the same ordering for `vandox.db.compact`: its `NeededBytes` check runs before `WriteAsync`.
+  - Smallest fix: add `void RemoveStaleStaging()` to `IMaintenanceStore` (regular files only, never followed, the same rule as in `WriteAsync`). `BackupRunner` calls it together with `RemoveStale`, before the space check. `DatabaseCompactor` removes `vandox.db.compact` and its `-journal` right after taking the exclusive lock, before `NeededBytes`.
+  - Test: `BackupRunnerRemovesStaleStagingBeforeSpaceCheck` (the scripted store records the call order) and a DataRow in `DatabaseCompactorRefusesBelowNeededSpace` with a stale `vandox.db.compact` present.
+  - Recommendation: fix now
+
+**Checked and found clean**
+
+- I searched for other users of the names `vandox.db.backup` and `vandox.db.compact`; nothing in `src`, `docs` or the deploy files uses them, so the stale removal deletes nothing an operator made.
+- Event 92 logs only names matching the fixed ASCII pattern.
+- In `compact`, the close after the rename only unlinks the old, empty `-wal`.
+- The integrity check's read-only connection works on the staging file's delete-journal mode.
+
+Relevant files:
+- /home/user/Vandox/specs/feature-55-db-maintenance-backup/plan.md
+- /home/user/Vandox/specs/feature-55-db-maintenance-backup/spec.md
+- /home/user/Vandox/docs/decisions/0234-backups-are-made-with-vacuum-into-a-staging-file-in-the-storage-directory-and-copied-into-an-exclusively-created-file.md
+- /home/user/Vandox/docs/decisions/0235-free-pages-are-returned-by-incremental-vacuum-in-bounded-steps-and-an-existing-database-converts-only-through-vandoxd-compact.md
