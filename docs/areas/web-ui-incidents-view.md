@@ -138,6 +138,7 @@ run ([0207](../decisions/0207-incidents-view-shows-each-external-text-in-at-most
 
 - [0107](../decisions/0107-incidents-view-summaries-notes-per-incident-number-time-links-to-the-logs.md) — why the incidents view reads summaries and the window's own records, saves notes by a form post and links every time to the logs.
 - [0207](../decisions/0207-incidents-view-shows-each-external-text-in-at-most-16-runs-logs-view-keeps-256.md) — why the incidents view shows each external text in at most 16 runs while the logs view keeps 256.
+- [0233](../decisions/0233-incident-charts-break-at-recorded-gaps-with-a-point-every-series-lacks.md) — why the charts break at recorded gaps with a point every series lacks.
 
 ## Not here
 

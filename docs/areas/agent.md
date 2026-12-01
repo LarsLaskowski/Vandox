@@ -267,7 +267,7 @@ lose; when that sync fails or does not finish in time, the save is not written. 
 warning `agent state not saved` with `err` `agentstate: save: <system error text>` (never a path), or `agentstate: save: spool not durable` when the spool's sync failed, until a save succeeds, and the agent goes on; a save that hangs past the job's timeout is a gap of
 collector `state`.
 
-**Saving at the stop.** After the scheduler has stopped, the agent saves the state once more when anything changed since the last save, so
+**Saving at the stop.** After the scheduler has stopped, the agent saves the state once more, always when the saved boot is the running kernel's boot (the save refreshes its uptime, *Boot time and uptime*) and otherwise when anything changed since the last save, so
 the positions of the last kept runs survive a restart (a stop with SIGTERM neither repeats nor loses a log line). It waits at most 5
 seconds for a `state` job save that is still running; when that save does not end, it saves nothing and logs `agent state not saved` with
 `err` `agentstate: save still running` (every time it gives up), and the agent exits as usual. The order at the stop is: the scheduler
@@ -304,6 +304,7 @@ stops, the collectors' flush (at most 5 seconds), this last save (which makes th
   and `GOMEMLIMIT=`.
 - [0195](../decisions/0195-a-backfills-cpu-above-one-percent-of-one-core-is-an-accepted-deviation.md) — the CPU of a backfill above 1 % of
   one core is an accepted deviation; the footprint criterion stays the mean over the run.
+- [0231](../decisions/0231-the-agent-records-its-downtime-at-start-from-the-saved-uptime.md) — why the agent records its downtime at start from the saved uptime, and why every uptime refresh rebases `booted_at`.
 
 ## Not here
 

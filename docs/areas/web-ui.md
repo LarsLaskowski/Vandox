@@ -210,7 +210,7 @@ The ingest listener serves none of this: every UI path, static file and the live
 - [0219](../decisions/0219-the-overview-refreshes-on-a-timer-that-skips-overlaps-and-pauses-while-disconnected.md) — why the overview refreshes on a timer and pauses while the connection is lost.
 - [0107](../decisions/0107-incidents-view-summaries-notes-per-incident-number-time-links-to-the-logs.md) — why the incidents view shares the gate of the logs view.
 - [0221](../decisions/0221-the-history-view-draws-every-metric-on-its-own-scale-with-two-axes-and-step-extremes-in-the-legend.md) — why the history chart has a scale per metric, two drawn axes and the step's extremes in its legend.
-- [0224](../decisions/0224-the-processes-view-stacks-program-rollups-on-the-history-chart-and-compares-programs-of-one-source.md) — why the history chart has a stacked mode that accepts a gap, beside the incidents chart that refuses one.
+- [0224](../decisions/0224-the-processes-view-stacks-program-rollups-on-the-history-chart-and-compares-programs-of-one-source.md) — why the history chart has a stacked mode that accepts a gap, beside the incidents chart that refuses a value missing in only some series.
 
 ## Not here
 

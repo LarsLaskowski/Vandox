@@ -26,8 +26,7 @@ breaking wherever any of them lies.
 
 ## Decision
 
-The query's gap list, and its range read of gaps for other views, lists a `sequence_missing` or `no_data` gap only for the part that no
-gap of the same agent with another cause and no collector covers, and a `no_data` gap only for the part no `sequence_missing` gap of
+The query's gap list, and its range read of gaps for other views, lists a `sequence_missing` or `no_data` gap only for the part that no gap of the same agent without a collector and with a cause other than `sequence_missing` and `no_data` covers, and a `no_data` gap only for the part no `sequence_missing` gap of
 that agent covers; a rest of a cut `no_data` gap of at most 2 minutes is dropped. The line points use the list before the cut. The rules
 are in [Time-series queries](../areas/time-series-query.md) (*Gaps*).
 

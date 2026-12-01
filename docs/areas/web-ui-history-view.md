@@ -215,6 +215,7 @@ display, at most 256 characters in at most 16 runs.
 
 - [0221](../decisions/0221-the-history-view-draws-every-metric-on-its-own-scale-with-two-axes-and-step-extremes-in-the-legend.md) — why every metric has its own scale, only two axes are drawn, and the legend shows the step's extremes.
 - [0222](../decisions/0222-the-history-view-reads-the-moments-snapshots-and-the-metric-list-through-its-own-bounded-reads.md) — why the moment's snapshots and the metric list have their own bounded reads.
+- [0232](../decisions/0232-the-gap-list-shows-a-backend-gap-only-where-no-more-specific-gap-explains-it.md) — why the table *Gaps* shows one cause per span.
 
 ## Not here
 
