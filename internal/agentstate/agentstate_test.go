@@ -1856,3 +1856,157 @@ func TestSaverFirstHeartbeatKeepsThePreviousBootUptime(t *testing.T) {
 		t.Errorf("saved boot after the first heartbeat of a new boot = %+v, want the previous boot %s with its saved uptime 1000s", b, bootID)
 	}
 }
+
+func TestStore_FlushUptimeRefreshesTheSavedBoot(t *testing.T) {
+	saveAt := t0.Add(time.Hour)
+
+	t.Run("AC3 the saved boot of the proc's boot takes the uptime and the end at the save time", func(t *testing.T) { requireFlushUptimeTakesUptimeAndEnd(t, saveAt) })
+	t.Run("AC3 a non-UTC save time is saved in UTC", func(t *testing.T) { requireFlushUptimeSavesUTC(t, saveAt) })
+	t.Run("AC3 another boot keeps its uptime and boot time but the state is saved", func(t *testing.T) { requireFlushUptimeKeepsOtherBoot(t, saveAt) })
+	t.Run("AC3 an unchanged state is saved too", func(t *testing.T) { requireFlushUptimeSavesCleanState(t, saveAt) })
+	t.Run("AC3 a state without a boot saves without one", func(t *testing.T) { requireFlushUptimeWithoutBoot(t, saveAt) })
+}
+
+// requireFlushUptimeTakesUptimeAndEnd is the subtest "AC3 the saved boot of the proc's boot takes the uptime and the end at the save time" of TestStore_FlushUptimeRefreshesTheSavedBoot.
+func requireFlushUptimeTakesUptimeAndEnd(t *testing.T, saveAt time.Time) {
+	dir := t.TempDir()
+	s, _ := Open(dir, slog.New(slog.DiscardHandler))
+	update(t, s, true, fullState(1))
+	// the boot of proc is the saved one, 1500 s up: it booted 1500 s before the save
+	proc := procFS("1500.00")
+
+	if err := s.FlushUptime(saveAt, proc); err != nil {
+		t.Fatalf("FlushUptime() error = %v, want nil", err)
+	}
+
+	got := savedBoot(t, dir)
+	if got == nil || got.ID != bootID || got.Uptime != 1500*time.Second {
+		t.Fatalf("Boot = %+v, want the boot %s with the uptime 1500s", got, bootID)
+	}
+	if want := saveAt.Add(-1500 * time.Second); !got.BootedAt.Equal(want) {
+		t.Errorf("BootedAt = %v, want %v (the save time minus the uptime, so BootedAt+Uptime is the save time)", got.BootedAt, want)
+	}
+}
+
+// requireFlushUptimeSavesUTC is the subtest "AC3 a non-UTC save time is saved in UTC" of TestStore_FlushUptimeRefreshesTheSavedBoot.
+func requireFlushUptimeSavesUTC(t *testing.T, saveAt time.Time) {
+	dir := t.TempDir()
+	s, _ := Open(dir, slog.New(slog.DiscardHandler))
+	update(t, s, true, fullState(1))
+
+	if err := s.FlushUptime(saveAt.In(time.FixedZone("CEST", 2*3600)), procFS("1500.00")); err != nil {
+		t.Fatalf("FlushUptime() error = %v, want nil", err)
+	}
+
+	got := savedBoot(t, dir)
+	if want := saveAt.Add(-1500 * time.Second); got == nil || !got.BootedAt.Equal(want) {
+		t.Errorf("Boot = %+v, want BootedAt %v", got, want)
+	}
+}
+
+// requireFlushUptimeKeepsOtherBoot is the subtest "AC3 another boot keeps its uptime and boot time but the state is saved" of TestStore_FlushUptimeRefreshesTheSavedBoot.
+func requireFlushUptimeKeepsOtherBoot(t *testing.T, saveAt time.Time) {
+	dir := t.TempDir()
+	s, _ := Open(dir, slog.New(slog.DiscardHandler))
+	update(t, s, true, fullState(1))
+	if err := s.Flush(t0); err != nil {
+		t.Fatalf("Flush() error = %v, want nil", err)
+	}
+	update(t, s, false, func(st *State) { st.Journal.Seqnum = 77 })
+	proc := fstest.MapFS{
+		"uptime":                    {Data: []byte("5.00 4.00\n")},
+		"sys/kernel/random/boot_id": {Data: []byte("1f8fad5b-d9cb-469f-a165-70867728950f\n")},
+	}
+
+	if err := s.FlushUptime(saveAt, proc); err != nil {
+		t.Fatalf("FlushUptime() error = %v, want nil", err)
+	}
+
+	got := savedBoot(t, dir)
+	if want := t0.Add(-1000 * time.Second); got == nil || got.Uptime != 1000*time.Second || !got.BootedAt.Equal(want) {
+		t.Errorf("Boot = %+v, want the saved uptime 1000s and BootedAt %v unchanged", got, want)
+	}
+	reopened, _ := Open(dir, slog.New(slog.DiscardHandler))
+	if j := reopened.State().Journal; j == nil || j.Seqnum != 77 {
+		t.Errorf("Journal = %+v, want the waiting position 77 saved", j)
+	}
+}
+
+// requireFlushUptimeSavesCleanState is the subtest "AC3 an unchanged state is saved too" of TestStore_FlushUptimeRefreshesTheSavedBoot.
+func requireFlushUptimeSavesCleanState(t *testing.T, saveAt time.Time) {
+	dir := t.TempDir()
+	s, _ := Open(dir, slog.New(slog.DiscardHandler))
+	update(t, s, true, fullState(1))
+	if err := s.Flush(t0); err != nil {
+		t.Fatalf("Flush() error = %v, want nil", err)
+	}
+
+	if err := s.FlushUptime(saveAt, procFS("1500.00")); err != nil {
+		t.Fatalf("FlushUptime() error = %v, want nil", err)
+	}
+
+	if got := savedBoot(t, dir); got == nil || got.Uptime != 1500*time.Second {
+		t.Errorf("Boot = %+v after FlushUptime of a clean state, want the refreshed uptime 1500s", got)
+	}
+}
+
+// requireFlushUptimeWithoutBoot is the subtest "AC3 a state without a boot saves without one" of TestStore_FlushUptimeRefreshesTheSavedBoot.
+func requireFlushUptimeWithoutBoot(t *testing.T, saveAt time.Time) {
+	dir := t.TempDir()
+	s, _ := Open(dir, slog.New(slog.DiscardHandler))
+	update(t, s, true, func(st *State) { st.Journal = &JournalPosition{SeqnumID: seqnumID, Seqnum: 3, Realtime: t0} })
+
+	if err := s.FlushUptime(saveAt, procFS("1500.00")); err != nil {
+		t.Fatalf("FlushUptime() error = %v, want nil", err)
+	}
+
+	if got := savedBoot(t, dir); got != nil {
+		t.Errorf("Boot = %+v, want none", got)
+	}
+}
+
+func TestSaver_ClockStepMovesSavedEndToSaveTime(t *testing.T) {
+	step := time.Hour
+
+	t.Run("AC3 the heartbeat save rebases the boot time to the save time", func(t *testing.T) {
+		dir := t.TempDir()
+		s, _ := Open(dir, slog.New(slog.DiscardHandler))
+		proc := procFS("1000.00")
+		sv := NewSaver(s, proc)
+		update(t, s, true, fullState(1))
+		collect(t, sv, t0)
+		// the wall clock steps forward by an hour while the uptime grows by 50 s: the saved end is the time of this save
+		setUptime(proc, 1050)
+		at := t0.Add(step + 50*time.Second)
+		collect(t, sv, at)
+
+		got := savedBoot(t, dir)
+		if got == nil || got.Uptime != 1050*time.Second {
+			t.Fatalf("Boot = %+v, want the uptime 1050s", got)
+		}
+		if end := got.BootedAt.Add(got.Uptime); !end.Equal(at) {
+			t.Errorf("saved end (BootedAt + Uptime) = %v, want the save time %v", end, at)
+		}
+	})
+	t.Run("AC3 an urgent save rebases the boot time to the save time", func(t *testing.T) {
+		dir := t.TempDir()
+		s, _ := Open(dir, slog.New(slog.DiscardHandler))
+		proc := procFS("1000.00")
+		sv := NewSaver(s, proc)
+		update(t, s, true, fullState(1))
+		collect(t, sv, t0)
+		// 10 s of wall time pass, but the uptime grows by 5 s only (a paused VM): the saved end is the time of this save
+		setUptime(proc, 1005)
+		update(t, s, true, func(st *State) { st.Journal.Seqnum = 9 })
+		at := t0.Add(10 * time.Second)
+		collect(t, sv, at)
+
+		got := savedBoot(t, dir)
+		if got == nil || got.Uptime != 1005*time.Second {
+			t.Fatalf("Boot = %+v, want the uptime 1005s", got)
+		}
+		if end := got.BootedAt.Add(got.Uptime); !end.Equal(at) {
+			t.Errorf("saved end (BootedAt + Uptime) = %v, want the save time %v", end, at)
+		}
+	})
+}

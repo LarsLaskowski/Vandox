@@ -300,9 +300,21 @@ func (s *Store) SetBarrier(b func(ctx context.Context) error) {
 	s.barrier = b
 }
 
+// FlushUptime refreshes the saved boot to the wall time now when the boot ID of proc is the saved one, marks the state dirty and
+// saves it like Flush, so the saved end of the boot is the time of the last save.
+func (s *Store) FlushUptime(now time.Time, proc fs.FS) error {
+	return s.flush(now, proc, true)
+}
+
 // Flush saves the state now if it has changed since the last save, waiting at most 5 s for a save that is running. It gives up with
 // a warning and an error when that save does not end, and it logs a failed save itself.
 func (s *Store) Flush(now time.Time) error {
+	return s.flush(now, nil, false)
+}
+
+// flush is Flush; with refresh it first sets the saved boot to the uptime of proc and the wall time now when proc is its boot, and
+// saves the state even when it was clean.
+func (s *Store) flush(now time.Time, proc fs.FS, refresh bool) error {
 	select {
 	case s.saving <- struct{}{}:
 	case <-flushAfter(flushWait):
@@ -313,6 +325,13 @@ func (s *Store) Flush(now time.Time) error {
 	defer func() { <-s.saving }()
 
 	s.mu.Lock()
+	if refresh {
+		if up, ok := bootUptime(proc, s.state.Boot); ok {
+			rebaseBoot(s.state.Boot, up, now)
+			s.seq++
+			s.dirty = true
+		}
+	}
 	if !s.dirty {
 		s.mu.Unlock()
 
@@ -760,8 +779,8 @@ func (v *Saver) prepare(now time.Time) (State, uint64, bool) {
 
 	elapsed := now.Sub(s.lastSave)
 	if elapsed >= heartbeatInterval && s.state.Boot != nil {
-		if up, ok := v.currentUptime(s.state.Boot); ok {
-			s.state.Boot.Uptime = up
+		if up, ok := bootUptime(v.proc, s.state.Boot); ok {
+			rebaseBoot(s.state.Boot, up, now)
 			s.seq++
 			s.dirty = true
 		}
@@ -773,22 +792,31 @@ func (v *Saver) prepare(now time.Time) (State, uint64, bool) {
 	}
 
 	if s.state.Boot != nil {
-		if up, ok := v.currentUptime(s.state.Boot); ok {
-			s.state.Boot.Uptime = up
+		if up, ok := bootUptime(v.proc, s.state.Boot); ok {
+			rebaseBoot(s.state.Boot, up, now)
 		}
 	}
 
 	return copyState(s.state), s.seq, true
 }
 
-// currentUptime returns the uptime of proc when boot is the boot of proc.
-func (v *Saver) currentUptime(boot *Boot) (time.Duration, bool) {
-	id, err := procstats.ReadBootID(v.proc)
-	if err != nil || boot == nil || id != boot.ID {
+// bootUptime returns the uptime of proc when boot is the boot of proc.
+func bootUptime(proc fs.FS, boot *Boot) (time.Duration, bool) {
+	if boot == nil {
+		return 0, false
+	}
+	id, err := procstats.ReadBootID(proc)
+	if err != nil || id != boot.ID {
 		return 0, false
 	}
 
-	return ReadUptime(v.proc)
+	return ReadUptime(proc)
+}
+
+// rebaseBoot sets the uptime of boot to up and its boot time to now (UTC) minus up, so the boot's end is the time of the save.
+func rebaseBoot(boot *Boot, up time.Duration, now time.Time) {
+	boot.Uptime = up
+	boot.BootedAt = now.UTC().Add(-up)
 }
 
 // ReadUptime reads the uptime from proc's uptime file.

@@ -2659,3 +2659,231 @@ func TestNewSender_UnusableBackendURLAndNoSpool(t *testing.T) {
 		}
 	})
 }
+
+// downtimeNow is the "now" of the downtime gap tests.
+var downtimeNow = time.Date(2026, time.November, 30, 12, 0, 0, 0, time.UTC)
+
+func TestDowntimeGap(t *testing.T) {
+	now := downtimeNow
+	const up = time.Hour
+
+	t.Run("AC3 no saved boot records no gap", func(t *testing.T) {
+		if rec, ok := downtimeGap(nil, now); ok {
+			t.Errorf("downtimeGap(nil) = %+v, true, want no gap", rec)
+		}
+	})
+	t.Run("AC3 a zero boot time records no gap", func(t *testing.T) {
+		if rec, ok := downtimeGap(&agentstate.Boot{ID: kernelBootRaw, Uptime: up}, now); ok {
+			t.Errorf("downtimeGap(zero BootedAt) = %+v, true, want no gap", rec)
+		}
+	})
+	t.Run("AC3 an end at now records no gap", func(t *testing.T) {
+		boot := &agentstate.Boot{ID: kernelBootRaw, Uptime: up, BootedAt: now.Add(-up)}
+		if rec, ok := downtimeGap(boot, now); ok {
+			t.Errorf("downtimeGap(end == now) = %+v, true, want no gap", rec)
+		}
+	})
+	t.Run("AC3 an end after now records no gap", func(t *testing.T) {
+		boot := &agentstate.Boot{ID: kernelBootRaw, Uptime: up, BootedAt: now.Add(-up + time.Minute)}
+		if rec, ok := downtimeGap(boot, now); ok {
+			t.Errorf("downtimeGap(end after now) = %+v, true, want no gap", rec)
+		}
+	})
+	t.Run("AC3 an end before now records the gap from the end to now", func(t *testing.T) {
+		end := now.Add(-2 * time.Hour)
+		boot := &agentstate.Boot{ID: kernelBootRaw, Uptime: up, BootedAt: end.Add(-up)}
+
+		rec, ok := downtimeGap(boot, now)
+
+		if !ok {
+			t.Fatal("downtimeGap() = false, want the gap")
+		}
+		requireDowntimeRecord(t, rec, end, now)
+	})
+	t.Run("AC3 a non-UTC now still gives a UTC record that encodes", func(t *testing.T) {
+		zone := time.FixedZone("CEST", 2*3600)
+		localNow := now.In(zone)
+		end := now.Add(-2 * time.Hour)
+		boot := &agentstate.Boot{ID: kernelBootRaw, Uptime: up, BootedAt: end.Add(-up).In(zone)}
+
+		rec, ok := downtimeGap(boot, localNow)
+
+		if !ok {
+			t.Fatal("downtimeGap() = false, want the gap")
+		}
+		requireDowntimeRecord(t, rec, end, now)
+		wireRec := rec
+		wireRec.Seq = 1
+		if _, err := wire.MarshalRecord(&wireRec); err != nil {
+			t.Errorf("MarshalRecord(downtime gap) error = %v, want nil", err)
+		}
+	})
+}
+
+// requireDowntimeRecord fails the test when rec is not the downtime gap from end to now, in UTC.
+func requireDowntimeRecord(t *testing.T, rec model.Record, end, now time.Time) {
+	t.Helper()
+
+	if rec.Origin != model.OriginAgent || rec.Source != scheduler.Source || !rec.CapturedAt.Equal(now) || rec.CapturedAt.Location() != time.UTC {
+		t.Errorf("downtime record meta = %+v, want origin agent, source %q, captured %v in UTC", rec.Meta, scheduler.Source, now)
+	}
+	gap, ok := rec.Data.(*model.Gap)
+	if !ok {
+		t.Fatalf("downtime record data = %T, want *model.Gap", rec.Data)
+	}
+	if !gap.From.Equal(end) || gap.From.Location() != time.UTC || !gap.To.Equal(now) || gap.To.Location() != time.UTC {
+		t.Errorf("downtime gap = %v to %v, want %v to %v in UTC", gap.From, gap.To, end, now)
+	}
+	if gap.Cause != model.GapAgentNotRunning || gap.Collector != "" || gap.FirstSeq != 0 || gap.LastSeq != 0 {
+		t.Errorf("downtime gap = %+v, want cause agent_not_running without collector or numbers", *gap)
+	}
+}
+
+// seedBoot saves boot as the boot of the state file in dir.
+func seedBoot(t *testing.T, dir string, boot agentstate.Boot) {
+	t.Helper()
+
+	store, _ := agentstate.Open(dir, slog.New(slog.DiscardHandler))
+	store.Update(true, func(st *agentstate.State) { st.Boot = &boot })
+	if err := store.Flush(time.Now()); err != nil {
+		t.Fatalf("seeding the state file: Flush() error = %v, want nil", err)
+	}
+}
+
+// runWithSeededBoot runs the agent for a few seconds of fake time inside the bubble, over a state file that holds boot, and returns the
+// time Run was called, the records the sink received and the exit code.
+func runWithSeededBoot(t *testing.T, boot func(start time.Time) agentstate.Boot) (time.Time, []model.Record) {
+	t.Helper()
+
+	opts := lowMemoryOptions(t, 0)
+	opts.ConfigPath = writeConfig(t, validConfig)
+	opts.Environ = []string{"VANDOX_AGENT_TOKEN=" + testToken}
+	opts.Kernel = newKernelWorld().sources()
+	opts.Logs = fixtureLogs()
+	sink := &recordSink{}
+	opts.Sink = sink
+	start := time.Now()
+	seedBoot(t, opts.StateDir, boot(start))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	go func() { done <- Run(ctx, opts) }()
+
+	time.Sleep(3 * time.Second)
+	synctest.Wait()
+	cancel()
+	if code := <-done; code != 0 {
+		t.Fatalf("Run() = %d after the cancel, want 0", code)
+	}
+	return start, sink.all()
+}
+
+func TestRun_RecordsDowntimeGapFirst(t *testing.T) {
+	t.Run("AC3 the saved boot's end to the start is the first record put", func(t *testing.T) { requireDowntimeGapFirst(t) })
+	t.Run("AC3 a saved boot that ends at the start records no gap", func(t *testing.T) { requireNoDowntimeGapAtBootEnd(t) })
+}
+
+// countDowntimeGaps returns the number of agent_not_running gaps in records.
+func countDowntimeGaps(records []model.Record) int {
+	gaps := 0
+	for _, r := range records {
+		if g, ok := r.Data.(*model.Gap); ok && g.Cause == model.GapAgentNotRunning {
+			gaps++
+		}
+	}
+	return gaps
+}
+
+// requireDowntimeGapFirst runs the agent over a boot that ended two hours before the start and checks the one gap is the first record.
+func requireDowntimeGapFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start, records := runWithSeededBoot(t, func(start time.Time) agentstate.Boot {
+			return agentstate.Boot{ID: kernelBootRaw, Uptime: time.Hour, BootedAt: start.Add(-3 * time.Hour)}
+		})
+
+		if len(records) == 0 {
+			t.Fatal("the sink received no record, want the downtime gap first")
+		}
+		requireDowntimeRecord(t, records[0], start.Add(-2*time.Hour), start.UTC())
+		if gaps := countDowntimeGaps(records); gaps != 1 {
+			t.Errorf("agent_not_running gaps put = %d, want 1", gaps)
+		}
+	})
+}
+
+// requireNoDowntimeGapAtBootEnd runs the agent over a boot that ends at the start and checks no gap is put.
+func requireNoDowntimeGapAtBootEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, records := runWithSeededBoot(t, func(start time.Time) agentstate.Boot {
+			return agentstate.Boot{ID: kernelBootRaw, Uptime: time.Hour, BootedAt: start.Add(-time.Hour)}
+		})
+
+		if gaps := countDowntimeGaps(records); gaps != 0 {
+			t.Errorf("agent_not_running gaps put = %d for a boot that ends at the start, want none", gaps)
+		}
+	})
+}
+
+// TestRun_FailedSchedulerPutsNoDowntimeGap replaces buildScheduler with a failing one (newScheduler cannot be made to fail through
+// Run's inputs) and checks that Run exits with 1 before the downtime gap is put.
+func TestRun_FailedSchedulerPutsNoDowntimeGap(t *testing.T) {
+	t.Run("AC3 a scheduler that cannot be built puts no downtime gap and stops the agent", func(t *testing.T) {
+		orig := buildScheduler
+		t.Cleanup(func() { buildScheduler = orig })
+		buildScheduler = func(Options, *config.Agent, *agentstate.Store, scheduler.Putter, *slog.Logger, ...func(bool)) (*scheduler.Scheduler, error) {
+			return nil, errors.New("scheduler build failed")
+		}
+		opts := lowMemoryOptions(t, 0)
+		opts.ConfigPath = writeConfig(t, validConfig)
+		opts.Environ = []string{"VANDOX_AGENT_TOKEN=" + testToken}
+		opts.Kernel = newKernelWorld().sources()
+		opts.Logs = fixtureLogs()
+		sink := &recordSink{}
+		opts.Sink = sink
+		seedBoot(t, opts.StateDir, agentstate.Boot{ID: kernelBootRaw, Uptime: time.Hour, BootedAt: time.Now().Add(-3 * time.Hour)})
+
+		code := Run(context.Background(), opts)
+
+		if code != 1 {
+			t.Errorf("Run() = %d, want 1 for a scheduler that cannot be built", code)
+		}
+		if got := sink.all(); len(got) != 0 {
+			t.Errorf("the sink received %d records, want none (no downtime gap before the scheduler exists)", len(got))
+		}
+	})
+}
+
+// failingSink is a Putter whose Put always fails.
+type failingSink struct{}
+
+func (failingSink) Put(context.Context, []model.Record) error {
+	return errors.New("sink full")
+}
+
+func TestRecordDowntime(t *testing.T) {
+	now := downtimeNow
+	boot := &agentstate.Boot{ID: kernelBootRaw, Uptime: time.Hour, BootedAt: now.Add(-3 * time.Hour)}
+
+	t.Run("AC3 a failed put is logged as a warning with the error only", func(t *testing.T) {
+		var buf bytes.Buffer
+		log := slog.New(slog.NewTextHandler(&buf, nil))
+
+		recordDowntime(context.Background(), failingSink{}, boot, now, log)
+
+		out := buf.String()
+		for _, want := range []string{"level=WARN", `msg="downtime gap not recorded"`, `err="sink full"`} {
+			if !strings.Contains(out, want) {
+				t.Errorf("log = %q, want it to contain %q", out, want)
+			}
+		}
+	})
+	t.Run("AC3 a successful put logs nothing", func(t *testing.T) {
+		var buf bytes.Buffer
+		sink := &recordSink{}
+
+		recordDowntime(context.Background(), sink, boot, now, slog.New(slog.NewTextHandler(&buf, nil)))
+
+		if buf.Len() != 0 || len(sink.all()) != 1 {
+			t.Errorf("log = %q and %d records, want no log and one record", buf.String(), len(sink.all()))
+		}
+	})
+}

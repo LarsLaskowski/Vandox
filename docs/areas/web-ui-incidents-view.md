@@ -61,6 +61,15 @@ Read from the records of `[start, end)` after the incident is shown, each from i
   that metric, at most 1,000 points each, at the union of their times with a gap where a series has no point or a value that is not
   finite; a metric without a stored extreme has no series.
 - *Connections*: the sum of the state counts of each connection snapshot of the source of the earliest one in the window.
+- **Gaps.** The page reads the window's recorded gaps once, through the time-series query's gap read, and each chart breaks where one
+  concerns it and draws no line or band across it; a missing point inside a gap is never drawn as 0. A gap of the collector `processes`
+  breaks *Memory per program* only, `system` *Available memory and swap* only, `connections` *Connections* only; a gap without a collector
+  (every `sequence_missing` and `no_data` gap among them) or of a collector the query does not name breaks all three; any other named
+  collector breaks none. Into each interval between two neighbouring points that such a gap overlaps the chart gets one break point with no
+  value in any series, at the start of the gap when that lies between the two points, else at their midpoint; every interval after the
+  time up to which the gap list is complete breaks too. The breaks do not count toward the 300 snapshots. Gaps of every agent count, so an
+  imported window that overlaps an agent's gap breaks as well; the read adds one gap read and at most ten pages of gap records
+  ([0233](../decisions/0233-incident-charts-break-at-recorded-gaps-with-a-point-every-series-lacks.md)).
 - A chart is cut after 300 snapshots and the page says `The chart shows the first 300 snapshots, up to <time> UTC.` A window without any of
   them shows `No snapshot or metric was stored in this window.` A chart takes its source per query, so live agent data, whose sources are
   collector names, charts as well as a legacy import with one source for all kinds.
@@ -129,6 +138,7 @@ run ([0207](../decisions/0207-incidents-view-shows-each-external-text-in-at-most
 
 - [0107](../decisions/0107-incidents-view-summaries-notes-per-incident-number-time-links-to-the-logs.md) — why the incidents view reads summaries and the window's own records, saves notes by a form post and links every time to the logs.
 - [0207](../decisions/0207-incidents-view-shows-each-external-text-in-at-most-16-runs-logs-view-keeps-256.md) — why the incidents view shows each external text in at most 16 runs while the logs view keeps 256.
+- [0233](../decisions/0233-incident-charts-break-at-recorded-gaps-with-a-point-every-series-lacks.md) — why the charts break at recorded gaps with a point every series lacks.
 
 ## Not here
 
@@ -142,6 +152,6 @@ run ([0207](../decisions/0207-incidents-view-shows-each-external-text-in-at-most
 ## Implementation
 
 `Vandox.Backend`: `Components/Pages/IncidentsPage` and `IncidentPage`, `Components/Incidents/IncidentNoteForm`; `Incidents/`
-(`IncidentsView`, `IncidentRowView`, `IncidentDetailView`, `IncidentWindowReader`, `ProgramMemorySeries`, `GatedIncidentBrowser`,
+(`IncidentsView`, `IncidentRowView`, `IncidentDetailView`, `IncidentWindowReader` (with `IncidentChartBreaks`), `ProgramMemorySeries`, `GatedIncidentBrowser`,
 `GatedRecordReader`, `IncidentNoteText`, `IncidentNoteEndpoint` with `RequiredAntiforgery` and no `AllowAnonymous`, logging
 `IncidentNoteSaveFailed`); the run cap `IncidentsView.MaxTextRuns`; chart labels through `LogText.Escape(name, 64)`.

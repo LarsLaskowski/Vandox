@@ -59,7 +59,7 @@ that reads the classification (the incident mark only displays it); the rule eng
   nothing waits for the classification.
 - **Time gaps.** A *time gap* is a span of more than **2 minutes**, in the agent's raw capture times, in which the backend holds no `metric`
   record of the agent (cause `no_data`, the backend's own: the data cannot tell a stopped agent from one that ran without recording a metric).
-  It is detected also below the first number and beside the agent's own gaps; readers see both, the agent's cause being the more specific.
+  It is detected also below the first number and beside the agent's own gaps; readers see both, the agent's cause being the more specific; the agent's `agent_not_running` gap at its start names a stop that the time gap cannot tell from silence ([Agent](agent.md), *Gaps*).
   Metrics that arrive inside it narrow, split or close it. A time gap reads `final` when no open sequence gap lies between the numbers of its
   neighbouring samples and `open` while one does; the state is derived when it is read, so no batch re-evaluates the time gaps. Open time gaps
   never affect the classification. A clock step of more than 2 minutes shows as a time gap forward and hides one backward (residual, because

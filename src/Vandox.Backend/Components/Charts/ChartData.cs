@@ -130,7 +130,7 @@ public sealed class ChartData
             if (stacked)
             {
                 RequireNoBridges(item);
-                RequireValues(item);
+                RequireValues(item, series);
             }
 
             RequireBridgesWithoutValues(item, times.Length);
@@ -178,15 +178,16 @@ public sealed class ChartData
     }
 
     /// <summary>
-    /// Checks that a series to be stacked has a value at every point.
+    /// Checks that a series to be stacked has a value at every point where another series has one; a point where no series has a value is a break.
     /// </summary>
     /// <param name="item">The series</param>
-    /// <exception cref="ArgumentException">The series has a gap</exception>
-    private static void RequireValues(ChartSeries item)
+    /// <param name="series">All series</param>
+    /// <exception cref="ArgumentException">The series has a gap where another series has a value</exception>
+    private static void RequireValues(ChartSeries item, ChartSeries[] series)
     {
         for (var index = 0; index < item.Values.Count; index++)
         {
-            if (item.Values[index] is null)
+            if (item.Values[index] is null && series.Any(other => other.Values[index] is not null))
             {
                 throw new ArgumentException($"The stacked series '{item.Label}' has no value at point {index}.", nameof(item));
             }

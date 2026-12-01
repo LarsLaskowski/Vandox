@@ -489,6 +489,49 @@ internal static class TimeSeriesSamples
     }
 
     /// <summary>
+    /// Inserts the fixture whose cut outgrows the cap: <paramref name="count"/> final <c>sequence_missing</c> rows, each from one minute before <paramref name="first"/> to 1,000 minutes after it,
+    /// and <paramref name="count"/> <c>unknown</c> gap records of every collector, one minute long, the one at index i starting 2 * i minutes after <paramref name="first"/>.
+    /// </summary>
+    /// <param name="directory">The store directory</param>
+    /// <param name="count">The number of rows and of records</param>
+    /// <param name="first">The reference time</param>
+    /// <param name="cancellationToken">Cancels the statements</param>
+    /// <returns>A task that completes when the rows and records are stored</returns>
+    internal static async Task InsertSplitGapsAsync(string directory, int count, DateTimeOffset first, CancellationToken cancellationToken)
+    {
+        await using var connection = new SqliteConnection($"Data Source={RetentionSamples.DatabasePath(directory)};Pooling=False");
+
+        await connection.OpenAsync(cancellationToken);
+
+        await using var rows = connection.CreateCommand();
+
+#pragma warning disable CA2100 // the statement is a test-owned literal
+        rows.CommandText = "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < $count) "
+                           + "INSERT INTO gaps(agent_id, kind, cause, state, first_seq, last_seq, from_at, to_at, detected_at, changed_at) "
+                           + "SELECT 'agent-1', 'sequence', 'sequence_missing', 'final', i * 2 + 1, i * 2 + 2, $first - $minute, $first + 1000 * $minute, $first, $first FROM n";
+#pragma warning restore CA2100
+        rows.Parameters.AddWithValue("$count", count);
+        rows.Parameters.AddWithValue("$first", StorageTime.ToNanoseconds(first));
+        rows.Parameters.AddWithValue("$minute", TimeSpan.FromMinutes(1).Ticks * 100);
+
+        await rows.ExecuteNonQueryAsync(cancellationToken);
+
+        await using var records = connection.CreateCommand();
+
+#pragma warning disable CA2100 // the statement is a test-owned literal
+        records.CommandText = "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < $count) "
+                              + "INSERT INTO records(kind, origin, source, agent_id, captured_at, received_at, data) "
+                              + "SELECT 'gap', 'backend', 'agent', 'agent-1', $first + (2 * i + 1) * $minute, $first + (2 * i + 1) * $minute, "
+                              + "json_object('from', strftime('%Y-%m-%dT%H:%M:%SZ', $first / 1000000000 + 120 * i, 'unixepoch'), 'to', strftime('%Y-%m-%dT%H:%M:%SZ', $first / 1000000000 + 120 * i + 60, 'unixepoch'), 'cause', 'unknown', 'collector', '') FROM n";
+#pragma warning restore CA2100
+        records.Parameters.AddWithValue("$count", count);
+        records.Parameters.AddWithValue("$first", StorageTime.ToNanoseconds(first));
+        records.Parameters.AddWithValue("$minute", TimeSpan.FromMinutes(1).Ticks * 100);
+
+        await records.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// Inserts many <c>gap</c> records directly, one per second, each with a span of the second before its capture time.
     /// </summary>
     /// <param name="directory">The store directory</param>

@@ -68,6 +68,46 @@ public static class HistoryView
     public const string CutEventsFormat = "Events after {0} UTC are not shown.";
 
     /// <summary>
+    /// The heading of the gap list.
+    /// </summary>
+    public const string GapsHeading = "Gaps";
+
+    /// <summary>
+    /// The heading of the from column of the gap list.
+    /// </summary>
+    public const string GapFromColumn = "From (UTC)";
+
+    /// <summary>
+    /// The heading of the to column of the gap list.
+    /// </summary>
+    public const string GapToColumn = "To (UTC)";
+
+    /// <summary>
+    /// The heading of the cause column of the gap list.
+    /// </summary>
+    public const string GapCauseColumn = "Cause";
+
+    /// <summary>
+    /// The heading of the collector column of the gap list.
+    /// </summary>
+    public const string GapCollectorColumn = "Collector";
+
+    /// <summary>
+    /// The heading of the state column of the gap list.
+    /// </summary>
+    public const string GapStateColumn = "State";
+
+    /// <summary>
+    /// The heading of the event list.
+    /// </summary>
+    public const string EventsHeading = "Events";
+
+    /// <summary>
+    /// The format of the note on a cut gap list; the argument is the time.
+    /// </summary>
+    public const string CutGapsFormat = "Gaps after {0} UTC are not shown.";
+
+    /// <summary>
     /// The text without a process snapshot.
     /// </summary>
     public const string NoProcessSnapshotText = "No process snapshot was stored within 10 minutes of this moment.";
@@ -317,6 +357,35 @@ public static class HistoryView
         ArgumentNullException.ThrowIfNull(list);
 
         return [.. list.Metrics.Where(HistoryAddress.IsValidMetric)];
+    }
+
+    /// <summary>
+    /// Gives the text of the cause of a gap.
+    /// </summary>
+    /// <param name="cause">The stored cause</param>
+    /// <returns>The text; <c>Unknown cause</c> for a cause that is not listed</returns>
+    public static string GapCauseText(string cause)
+    {
+        return cause switch
+               {
+                   GapCause.AgentNotRunning => "Agent not running",
+                   GapCause.SpoolDropped => "Dropped from the agent's spool",
+                   GapCause.CollectorTimeout => "Collector timed out",
+                   GapCause.SequenceMissing => "Records did not arrive",
+                   GapCause.NoData => "No data recorded, cause unknown",
+                   GapCause.Unknown => "Not collected, cause unknown",
+                   _ => "Unknown cause"
+               };
+    }
+
+    /// <summary>
+    /// Gives the text of the state of a gap.
+    /// </summary>
+    /// <param name="state">The stored state</param>
+    /// <returns>The text</returns>
+    public static string GapStateText(string state)
+    {
+        return state == GapState.Open ? "Data may still arrive" : "Final";
     }
 
     /// <summary>

@@ -47,6 +47,11 @@ public sealed class HistoryChartView
     public IReadOnlyList<HistoryEventRow> Events { get; init; } = [];
 
     /// <summary>
+    /// Gets the gap rows in the order of the query.
+    /// </summary>
+    public IReadOnlyList<HistoryGapRow> Gaps { get; init; } = [];
+
+    /// <summary>
     /// Gets the notes in the order of the spec.
     /// </summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
@@ -93,6 +98,7 @@ public sealed class HistoryChartView
                    Axes = [.. metrics.Take(2).Select(metric => LogText.Escape($"{metric.Source} {metric.Name}", HistoryView.LabelChars))],
                    Marks = [.. result.Markers.Select(marker => BuildMark(marker, range))],
                    Events = [.. result.Markers.Select(BuildEvent)],
+                   Gaps = [.. result.Gaps.Select(BuildGap)],
                    Notes = BuildNotes(result, metrics, range),
                    StepNote = step && result.Step is not null ? HistoryView.Fill(HistoryView.StepNoteFormat, HistoryView.StepText(result.Step.Value)) : string.Empty,
                    Moment = moment is not null && moment.Value >= range.Start && moment.Value <= range.End ? moment : null
@@ -151,6 +157,7 @@ public sealed class HistoryChartView
                    Axes = Axes,
                    Marks = Marks,
                    Events = Events,
+                   Gaps = Gaps,
                    Notes = Notes,
                    StepNote = StepNote,
                    Moment = moment is not null && moment.Value >= range.Start && moment.Value <= range.End ? moment : null,
@@ -244,6 +251,23 @@ public sealed class HistoryChartView
     }
 
     /// <summary>
+    /// Builds the row of a gap.
+    /// </summary>
+    /// <param name="gap">The gap</param>
+    /// <returns>The row</returns>
+    private static HistoryGapRow BuildGap(SeriesGap gap)
+    {
+        return new HistoryGapRow
+               {
+                   Start = gap.From,
+                   End = gap.To,
+                   Cause = HistoryView.GapCauseText(gap.Cause),
+                   State = HistoryView.GapStateText(gap.State),
+                   Collector = LogText.Runs(gap.Collector, HistoryView.TextChars, HistoryView.TextRuns)
+               };
+    }
+
+    /// <summary>
     /// Builds the text of a backup run.
     /// </summary>
     /// <param name="marker">The marker</param>
@@ -299,6 +323,11 @@ public sealed class HistoryChartView
         if (result.MarkersCompleteUntil is not null && result.MarkersCompleteUntil.Value < range.End)
         {
             notes.Add(HistoryView.Fill(HistoryView.CutEventsFormat, FormatTime(result.MarkersCompleteUntil.Value)));
+        }
+
+        if (result.GapsCompleteUntil is not null && result.GapsCompleteUntil.Value < range.End)
+        {
+            notes.Add(HistoryView.Fill(HistoryView.CutGapsFormat, FormatTime(result.GapsCompleteUntil.Value)));
         }
 
         return notes;

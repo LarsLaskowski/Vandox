@@ -8,6 +8,11 @@ tag lists the merged pull requests in detail.
 
 ### Added
 
+- **Data gaps visible** (issue #54): the history view lists the gaps of its range in a table *Gaps* (from, to, cause, collector, state), one
+  entry per span: a backend gap that a more specific gap of the same agent explains is cut, and the note `Gaps after <time> UTC are not
+  shown.` says when the list is cut. The agent now records the span in which it was not running as a gap with the cause `Agent not running`
+  at its next start, from the saved uptime (refreshed at a clean stop; no new option), and the incident charts break at the gaps recorded
+  in their window instead of drawing across them. A stop before the upgrade is not relabelled.
 - **Live incidents** (issue #53): the running service now builds incidents from the agent's data by itself. A background pass at start
   and every 30 seconds reads the agent's records stored since the previous pass and rebuilds only the incidents they touch (an
   OOM kill, a record of an incident's window, a `gap` recorded after it), so an incident is stored, and shown in the list and on the

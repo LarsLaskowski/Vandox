@@ -20,11 +20,22 @@ public sealed class IncidentWindowReader
 
     private const string SwapMetric = "swap_used_bytes";
 
+    private const string ProcessesCollector = "processes";
+
+    private const string SystemCollector = "system";
+
+    private const string ConnectionsCollector = "connections";
+
     #endregion // Constants
 
     #region Fields
 
     private readonly IRecordReader _records;
+
+    /// <summary>
+    /// The time-series query the gaps of a window come from.
+    /// </summary>
+    private readonly TimeSeriesService _series;
 
     #endregion // Fields
 
@@ -34,11 +45,14 @@ public sealed class IncidentWindowReader
     /// Initializes a new instance of the <see cref="IncidentWindowReader"/> class.
     /// </summary>
     /// <param name="records">The reader of stored records</param>
-    public IncidentWindowReader(IRecordReader records)
+    /// <param name="series">The time-series query that reads the gaps of a window</param>
+    public IncidentWindowReader(IRecordReader records, TimeSeriesService series)
     {
         ArgumentNullException.ThrowIfNull(records);
+        ArgumentNullException.ThrowIfNull(series);
 
         _records = records;
+        _series = series;
     }
 
     #endregion // Constructors
@@ -90,16 +104,32 @@ public sealed class IncidentWindowReader
                                                       },
                                                       cancellationToken).ConfigureAwait(false);
 
+        var gaps = incident.Start < incident.End ? await _series.GapsAsync(incident.Start, incident.End, cancellationToken).ConfigureAwait(false) : new SeriesGapList();
+        var connections = times.Count > 0 ? new ChartData(times, [new ChartSeries(IncidentsView.Sockets, sockets)]) : null;
+
         return new IncidentWindowData
                {
                    MemorySource = memory.Count > 0 ? memorySource : string.Empty,
                    ConnectionsSource = times.Count > 0 ? connectionsSource : string.Empty,
-                   Memory = memory.ToChart(),
-                   MemoryAndSwap = memoryAndSwap,
-                   Connections = times.Count > 0 ? new ChartData(times, [new ChartSeries(IncidentsView.Sockets, sockets)]) : null,
+                   Memory = Break(memory.ToChart(), gaps, ProcessesCollector, incident),
+                   MemoryAndSwap = Break(memoryAndSwap, gaps, SystemCollector, incident),
+                   Connections = Break(connections, gaps, ConnectionsCollector, incident),
                    MemoryCutAt = memoryCut && memory.Count > 0 ? memoryLast : null,
                    ConnectionsCutAt = connectionsCut && times.Count > 0 ? times[^1] : null
                };
+    }
+
+    /// <summary>
+    /// Puts the break points of the gaps of the window into a chart.
+    /// </summary>
+    /// <param name="chart">The chart, or <see langword="null"/></param>
+    /// <param name="gaps">The gaps of the window</param>
+    /// <param name="collector">The collector the chart is read from</param>
+    /// <param name="incident">The incident</param>
+    /// <returns>The chart with the breaks</returns>
+    private static ChartData? Break(ChartData? chart, SeriesGapList gaps, string collector, Incident incident)
+    {
+        return IncidentChartBreaks.Insert(chart, gaps.Gaps, collector, gaps.CompleteUntil, incident.End);
     }
 
     /// <summary>

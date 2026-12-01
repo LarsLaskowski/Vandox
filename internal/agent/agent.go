@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"regexp"
@@ -19,6 +20,7 @@ import (
 	"github.com/LarsLaskowski/Vandox/internal/kernevents"
 	"github.com/LarsLaskowski/Vandox/internal/logship"
 	"github.com/LarsLaskowski/Vandox/internal/mariadb"
+	"github.com/LarsLaskowski/Vandox/internal/model"
 	"github.com/LarsLaskowski/Vandox/internal/procstats"
 	"github.com/LarsLaskowski/Vandox/internal/scheduler"
 	"github.com/LarsLaskowski/Vandox/internal/sdnotify"
@@ -157,12 +159,13 @@ func Run(ctx context.Context, opts Options) int {
 		opts.Self.Sender = snd
 		pressure = append(pressure, snd.SetPressure)
 	}
-	sched, err := newScheduler(opts, cfg, store, sink, log, pressure...)
+	sched, err := buildScheduler(opts, cfg, store, sink, log, pressure...)
 	if err != nil {
 		closeSpool(sp, log)
 		log.Error(msgCannotStart, "err", err)
 		return 1
 	}
+	recordDowntime(ctx, sink, store.State().Boot, time.Now().UTC(), log)
 	notify, interval := notification(opts.Environ, log)
 
 	var wg sync.WaitGroup
@@ -189,10 +192,49 @@ func Run(ctx context.Context, opts Options) int {
 	sched.Flush(flushCtx)
 	cancelFlush()
 	// the last positions of the collectors are saved once the scheduler has stopped; Flush logs a failed save itself
-	_ = store.Flush(time.Now())
+	_ = store.FlushUptime(time.Now(), kernelProc(opts))
 	closeSpool(sp, log)
 	log.Info("agent stopped")
 	return 0
+}
+
+// recordDowntime puts the downtime gap between the end of the saved boot and now into sink when there is one, and logs a failed put
+// without stopping the agent.
+func recordDowntime(ctx context.Context, sink scheduler.Putter, saved *agentstate.Boot, now time.Time, log *slog.Logger) {
+	rec, ok := downtimeGap(saved, now)
+	if !ok {
+		return
+	}
+	if err := sink.Put(ctx, []model.Record{rec}); err != nil {
+		log.Warn("downtime gap not recorded", "err", err)
+	}
+}
+
+// downtimeGap returns the record of the gap with the cause agent_not_running from the end of the saved boot to now, and false when
+// there is no saved boot, its boot time is zero or its end does not lie before now.
+func downtimeGap(saved *agentstate.Boot, now time.Time) (model.Record, bool) {
+	if saved == nil || saved.BootedAt.IsZero() {
+		return model.Record{}, false
+	}
+	end := saved.BootedAt.Add(saved.Uptime).UTC()
+	now = now.UTC()
+	if !end.Before(now) {
+		return model.Record{}, false
+	}
+
+	return model.Record{
+		Meta: model.Meta{Origin: model.OriginAgent, Source: scheduler.Source, CapturedAt: now},
+		Data: &model.Gap{From: end, To: now, Cause: model.GapAgentNotRunning},
+	}, true
+}
+
+// kernelProc returns the /proc the kernel collector and the state saver read: opts.Kernel.Proc, else the host's /proc.
+func kernelProc(opts Options) fs.FS {
+	if opts.Kernel.Proc != nil {
+		return opts.Kernel.Proc
+	}
+
+	return os.DirFS(procRoot)
 }
 
 // newSender returns the sender of the spool sp, or nil when there is no spool (opts.Sink is set). Its transport is
@@ -262,10 +304,7 @@ func jobs(opts Options, cfg *config.Agent, store *agentstate.Store, log *slog.Lo
 		Schedule:  scheduler.Schedule{Interval: ClockInterval, Timeout: ClockTimeout},
 	})
 
-	proc := opts.Kernel.Proc
-	if proc == nil {
-		proc = os.DirFS(procRoot)
-	}
+	proc := kernelProc(opts)
 	list = append(list, scheduler.Job{
 		Collector: kernevents.New(opts.Kernel, store, log),
 		Schedule:  scheduler.Schedule{Interval: KernelInterval, Timeout: KernelTimeout},
@@ -379,10 +418,7 @@ func openStorage(opts Options, cfg *config.Agent, log *slog.Logger) (*agentstate
 	if opts.Sink != nil {
 		return store, nil, nil
 	}
-	proc := opts.Kernel.Proc
-	if proc == nil {
-		proc = os.DirFS(procRoot)
-	}
+	proc := kernelProc(opts)
 	bootID, err := procstats.ReadBootID(proc)
 	if err != nil {
 		if errors.Unwrap(err) == nil {
@@ -430,6 +466,9 @@ func closeSpool(sp *spool.Spool, log *slog.Logger) {
 		log.Warn("spool not closed", "component", "spool")
 	}
 }
+
+// buildScheduler is newScheduler; a test replaces it to make the build of the scheduler fail.
+var buildScheduler = newScheduler
 
 // newScheduler returns the scheduler with the jobs of the configuration, taking the records into sink; the system collector
 // switches its memory pressure mode (of the scheduler and of every function in pressure) and the kernel collector requests the extra runs of the processes and connections collectors.

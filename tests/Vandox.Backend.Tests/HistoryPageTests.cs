@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Vandox.Backend.Components.Pages;
 using Vandox.Backend.History;
 using Vandox.Backend.Incidents;
+using Vandox.Core.Model;
 using Vandox.Storage;
 
 namespace Vandox.Backend.Tests;
@@ -679,6 +680,144 @@ public partial class HistoryPageTests
     }
 
     /// <summary>
+    /// The gap table lies between the chart and the events, with its columns, and shows each gap with plain times, the texts of its cause and state, and its collector.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC1")]
+    public async Task HistoryPageGapsTableLiesBetweenChartAndEvents()
+    {
+        // Arrange
+        await using var harness = Started(OneMetric);
+
+        harness.Series.Kernel.Add(ScriptedTimeSeriesReader.Kill(1, _killAt, "mysqld", 42));
+        harness.Series.GapRecords.Add(GapRecord(1, "no_data", string.Empty, "2026-10-13T11:10:00Z", "2026-10-13T11:20:00Z"));
+        harness.Series.GapRecords.Add(GapRecord(2, "collector_timeout", "systemd", "2026-10-13T11:40:00Z", "2026-10-13T11:45:00Z"));
+
+        // Act
+        await harness.AddAsync();
+        await harness.WaitForDrawsAsync(1);
+
+        // Assert
+        var html = harness.Html();
+        var text = Collapsed(harness.Text());
+
+        Assert.IsGreaterThan(html.IndexOf("history-chart", StringComparison.Ordinal), html.IndexOf("<h2>Gaps</h2>", StringComparison.Ordinal), "the gaps follow the chart");
+        Assert.IsGreaterThan(html.IndexOf("<h2>Gaps</h2>", StringComparison.Ordinal), html.IndexOf("<h2>Events</h2>", StringComparison.Ordinal), "the events follow the gaps");
+        Assert.HasCount(1, harness.WithClass("history-gaps"), "one gap table");
+        Assert.Contains("From (UTC) To (UTC) Cause Collector State", text, "the columns");
+        Assert.Contains("2026-10-13 11:10:00 2026-10-13 11:20:00 No data recorded, cause unknown", text, "the first gap, without a collector");
+        Assert.Contains("2026-10-13 11:40:00 2026-10-13 11:45:00 Collector timed out systemd Final", text, "the second gap names its collector");
+        Assert.IsLessThan(text.IndexOf("2026-10-13 11:40:00 2026-10-13", StringComparison.Ordinal), text.IndexOf("2026-10-13 11:10:00 2026-10-13", StringComparison.Ordinal), "earliest first");
+        Assert.IsEmpty(harness.Buttons("2026-10-13 11:10:00"), "the times of a gap are plain text, not buttons");
+    }
+
+    /// <summary>
+    /// A range without a gap has neither the gap table nor its heading, while the events keep theirs.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC1")]
+    public async Task HistoryPageWithoutGapsHasNoGapsTable()
+    {
+        // Arrange
+        await using var harness = Started(OneMetric);
+
+        harness.Series.Kernel.Add(ScriptedTimeSeriesReader.Kill(1, _killAt, "mysqld", 42));
+
+        // Act
+        await harness.AddAsync();
+        await harness.WaitForDrawsAsync(1);
+
+        // Assert
+        Assert.IsEmpty(harness.WithClass("history-gaps"), "no gap table");
+        Assert.DoesNotContain("<h2>Gaps</h2>", harness.Html(), "no gaps heading");
+        Assert.Contains("<h2>Events</h2>", harness.Html(), "the events heading stays");
+    }
+
+    /// <summary>
+    /// The collector of a gap is shown as external text: a control character is written as an escape, never as the character.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC1")]
+    public async Task HistoryPageGapCollectorIsExternalText()
+    {
+        // Arrange
+        await using var harness = Started(OneMetric);
+
+        harness.Series.GapRecords.Add(GapRecord(1, "no_data", "lo\u202Egs", "2026-10-13T11:10:00Z", "2026-10-13T11:20:00Z"));
+
+        // Act
+        await harness.AddAsync();
+        await harness.WaitForDrawsAsync(1);
+
+        // Assert
+        var html = harness.Html();
+
+        Assert.Contains("<span class=\"escape\">\\u202e</span>", html, "the escaped run is inside a span of class escape");
+        Assert.DoesNotContain("\u202E", html, "the control character is not written");
+    }
+
+    /// <summary>
+    /// A gap of a collector that writes no metric of the chart breaks no line but is listed.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC1")]
+    public async Task HistoryPageGapOfCollectorWithoutMetricIsListed()
+    {
+        // Arrange
+        await using var harness = Started(OneMetric);
+
+        harness.Series.GapRecords.Add(GapRecord(1, "spool_dropped", "kernel", "2026-10-13T11:10:00Z", "2026-10-13T11:20:00Z"));
+
+        // Act
+        await harness.AddAsync();
+        await harness.WaitForDrawsAsync(1);
+
+        // Assert
+        var text = Collapsed(harness.Text());
+
+        Assert.Contains("2026-10-13 11:10:00 2026-10-13 11:20:00 Dropped from the agent's spool kernel Final", text, "the gap is listed with its collector");
+        Assert.HasCount(1, harness.Drawn, "the chart is drawn");
+    }
+
+    /// <summary>
+    /// When the query reports the gap list complete only up to a time, the page says so.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task HistoryPageShowsTheGapsCutNote()
+    {
+        // Arrange
+        await using var harness = Started(OneMetric + "&range=7d");
+        var first = HistoryPageHarness.Now.AddDays(-2);
+
+        for (var index = 0; index < 1001; index++)
+        {
+            harness.Series.Gaps.Add(new AgentGap
+                                    {
+                                        Id = index + 1,
+                                        AgentId = "agent-1",
+                                        Kind = GapKind.Sequence,
+                                        Cause = GapCause.NoData,
+                                        State = GapState.Final,
+                                        From = first.AddMinutes(index),
+                                        To = first.AddMinutes(index).AddSeconds(30)
+                                    });
+        }
+
+        // Act
+        await harness.AddAsync();
+        await harness.WaitForDrawsAsync(1);
+
+        // Assert
+        Assert.Contains("Gaps after 2026-10-12 04:40:00 UTC are not shown.", Collapsed(harness.Text()), "the note names the start of the first gap that was cut");
+    }
+
+    /// <summary>
     /// A click replaces the entry of the history with the moment and reads only the snapshots: the chart is neither read nor drawn again, and it marks the moment.
     /// </summary>
     /// <returns>A task that completes when the test is done</returns>
@@ -1320,6 +1459,31 @@ public partial class HistoryPageTests
     private static string Enc(string text)
     {
         return HtmlEncoder.Default.Encode(text);
+    }
+
+    /// <summary>
+    /// Creates the gap record of an agent captured at the end of its span.
+    /// </summary>
+    /// <param name="id">The record ID</param>
+    /// <param name="cause">The cause</param>
+    /// <param name="collector">The collector</param>
+    /// <param name="from">The start of the span as the agent writes it</param>
+    /// <param name="to">The end of the span as the agent writes it</param>
+    /// <returns>The row</returns>
+    private static GapRecordRow GapRecord(long id, string cause, string collector, string from, string to)
+    {
+        return new GapRecordRow
+               {
+                   Id = id,
+                   AgentId = "agent-1",
+                   Cause = cause,
+                   Collector = collector,
+                   SpanFrom = from,
+                   SpanTo = to,
+                   CapturedAt = DateTimeOffset.Parse(to, System.Globalization.CultureInfo.InvariantCulture),
+                   FirstSeq = cause == "spool_dropped" ? 4 : null,
+                   LastSeq = cause == "spool_dropped" ? 9 : null
+               };
     }
 
     /// <summary>

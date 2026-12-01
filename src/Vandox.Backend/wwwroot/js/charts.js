@@ -67,30 +67,6 @@ function withAlpha(color, alpha) {
     return "rgba(" + red + ", " + green + ", " + blue + ", " + alpha + ")";
 }
 
-// The cumulative sums of the series (a missing value counts as 0) and the bands between each series and the one above.
-function stack(columns) {
-    const sums = [];
-    const bands = [];
-    let total = columns[0].map(function () {
-        return 0;
-    });
-
-    for (let index = 1; index < columns.length; index++) {
-        const column = columns[index];
-
-        total = total.map(function (sum, point) {
-            return sum + (column[point] || 0);
-        });
-        sums.push(total);
-    }
-
-    for (let index = 1; index < columns.length - 1; index++) {
-        bands.push({ series: [index + 1, index] });
-    }
-
-    return { data: [columns[0]].concat(sums), bands: bands };
-}
-
 function buildStackedOptions(title, labels, width, colors, raw) {
     const options = buildOptions(title, labels, width, colors);
 
@@ -151,7 +127,7 @@ function createChart(element, title, labels, columns, stacked, bridges) {
     let plot = null;
 
     function plotted() {
-        return stacked ? stack(data).data : bridge(data, skipped);
+        return stacked ? stackGaps(data).data : bridge(data, skipped);
     }
 
     function build() {
@@ -167,7 +143,7 @@ function createChart(element, title, labels, columns, stacked, bridges) {
                 return data;
             });
 
-            options.bands = stack(data).bands;
+            options.bands = stackGaps(data).bands;
             plot = new uPlot(options, plotted(), element);
         } else {
             plot = new uPlot(buildOptions(title, labels, width, colors), plotted(), element);

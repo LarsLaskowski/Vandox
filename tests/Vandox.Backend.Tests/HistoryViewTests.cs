@@ -13,6 +13,51 @@ public class HistoryViewTests
     #region Methods
 
     /// <summary>
+    /// Every stored cause has its text, and a cause that is not listed reads <c>Unknown cause</c>.
+    /// </summary>
+    /// <param name="cause">The stored cause</param>
+    /// <param name="expected">The text</param>
+    [TestMethod]
+    [TestCategory("AC1")]
+    [DataRow("agent_not_running", "Agent not running")]
+    [DataRow("spool_dropped", "Dropped from the agent's spool")]
+    [DataRow("collector_timeout", "Collector timed out")]
+    [DataRow("sequence_missing", "Records did not arrive")]
+    [DataRow("no_data", "No data recorded, cause unknown")]
+    [DataRow("unknown", "Not collected, cause unknown")]
+    [DataRow("from_a_later_version", "Unknown cause")]
+    [DataRow("", "Unknown cause")]
+    [DataRow("NO_DATA", "Unknown cause")]
+    public void GapCauseTextMapsEveryStoredCause(string cause, string expected)
+    {
+        // Act
+        var text = HistoryView.GapCauseText(cause);
+
+        // Assert
+        Assert.AreEqual(expected, text, "the text of the cause");
+    }
+
+    /// <summary>
+    /// An open gap reads <c>Data may still arrive</c>; every other state reads <c>Final</c>.
+    /// </summary>
+    /// <param name="state">The stored state</param>
+    /// <param name="expected">The text</param>
+    [TestMethod]
+    [TestCategory("AC1")]
+    [DataRow("open", "Data may still arrive")]
+    [DataRow("final", "Final")]
+    [DataRow("closed", "Final")]
+    [DataRow("", "Final")]
+    public void GapStateTextMapsOpenAndFinal(string state, string expected)
+    {
+        // Act
+        var text = HistoryView.GapStateText(state);
+
+        // Assert
+        Assert.AreEqual(expected, text, "the text of the state");
+    }
+
+    /// <summary>
     /// A selection is widened outward to whole seconds: the start down, the end up.
     /// </summary>
     [TestMethod]
