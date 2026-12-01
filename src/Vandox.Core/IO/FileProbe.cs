@@ -135,6 +135,49 @@ public static partial class FileProbe
         return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan);
     }
 
+    // Skeleton: removed with the implementation
+#pragma warning disable RH2003
+    /// <summary>
+    /// Returns the device of the file system holding a path, not following a link in the last element.
+    /// </summary>
+    /// <param name="path">The path</param>
+    /// <returns>The device number, or <c>null</c> when unknown (not Linux, or the path cannot be read)</returns>
+    public static long? GetDevice(string path)
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Returns the user that owns a path, not following a link in the last element.
+    /// </summary>
+    /// <param name="path">The path</param>
+    /// <returns>The user ID, or <c>null</c> when unknown (not Linux, or the path cannot be read)</returns>
+    public static long? GetOwner(string path)
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Returns the effective user of the process.
+    /// </summary>
+    /// <returns>The user ID, or <c>null</c> when unknown (not Linux)</returns>
+    public static long? GetEffectiveUserId()
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Determines whether a path is a regular file, not followed, on the same device and inode as an open handle.
+    /// </summary>
+    /// <param name="path">The path</param>
+    /// <param name="handle">The open handle</param>
+    /// <returns><c>true</c> when the path names the file behind the handle</returns>
+    public static bool IsSameFile(string path, SafeFileHandle handle)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore RH2003
+
     /// <summary>
     /// Classifies the mode of a <c>statx</c> result.
     /// </summary>

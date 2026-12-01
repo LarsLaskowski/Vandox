@@ -28,6 +28,20 @@ internal static class DatabaseFile
         return created;
     }
 
+    // Skeleton: removed with the implementation
+#pragma warning disable RH2003
+    /// <summary>
+    /// Checks that the database file exists and is a regular file, and that the <c>-wal</c> and <c>-shm</c> files are
+    /// regular files if present; creates nothing.
+    /// </summary>
+    /// <param name="path">The path of the database file</param>
+    /// <exception cref="StoreException">The file is missing or an entry is not a regular file</exception>
+    internal static void RequireExisting(string path)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore RH2003
+
     /// <summary>
     /// Creates the file exclusively with mode 0600, or checks the existing entry.
     /// </summary>

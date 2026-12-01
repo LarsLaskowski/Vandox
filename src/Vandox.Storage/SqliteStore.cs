@@ -11,7 +11,7 @@ namespace Vandox.Storage;
 /// bounded number of query-only readers, so a committed batch is durable and reads (and the health check) do not wait for
 /// a write.
 /// </summary>
-public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, ILogTemplateReader, ILogExplorer, IIncidentStore, ILiveIncidentStore, IIncidentBrowser, IListenerHistoryReader, IAgentTimelineReader, IImportTracker, IRetentionStore, IRollupReader, IProgramRollupReader, IConnectionRollupReader, ITimeSeriesReader, IOverviewReader, IHistoryReader, IServiceHistoryReader, IMariaDbHistoryReader, IAsyncDisposable
+public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, ILogTemplateReader, ILogExplorer, IIncidentStore, ILiveIncidentStore, IIncidentBrowser, IListenerHistoryReader, IAgentTimelineReader, IImportTracker, IRetentionStore, IMaintenanceStore, IRollupReader, IProgramRollupReader, IConnectionRollupReader, ITimeSeriesReader, IOverviewReader, IHistoryReader, IServiceHistoryReader, IMariaDbHistoryReader, IAsyncDisposable
 {
     #region Constants
 
@@ -71,7 +71,8 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
 
     // The writer connection holds up to 16 MiB of pages (the default is 2 MiB), so a large transaction does not spill pages to the
     // file system before the commit; the readers keep the default (record 0083).
-    private const string WriterPragmas = CommonPragmas + " PRAGMA cache_size=-16384;";
+    // auto_vacuum is set first: it takes effect only on a file without content, and WAL writes the header (record 0235).
+    private const string WriterPragmas = "PRAGMA auto_vacuum=INCREMENTAL; " + CommonPragmas + " PRAGMA cache_size=-16384;";
 
     // The readers are query-only.
     private const string ReaderPragmas = CommonPragmas + " PRAGMA query_only=1;";
@@ -117,6 +118,11 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     /// Gets or sets a test hook called at the start of each retention step with the writer lock held.
     /// </summary>
     internal Func<Task>? RetentionStepStarted { get; set; }
+
+    /// <summary>
+    /// Gets or sets a test hook called once from the progress handler of the backup copy.
+    /// </summary>
+    internal Action? CopyStepTaken { get; set; }
 
     #endregion // Properties
 
@@ -1258,6 +1264,50 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     }
 
     #endregion // IRetentionStore
+
+    #region IMaintenanceStore
+
+    // Skeleton: removed with the implementation
+#pragma warning disable RH2003
+    /// <inheritdoc/>
+    public long GetDatabaseBytes()
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <inheritdoc/>
+    public Task<BackupCopyOutcome> CopyToAsync(FileStream target, CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <inheritdoc/>
+    public Task<VacuumState> VacuumStateAsync(CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <inheritdoc/>
+    public Task<long> VacuumStepAsync(int pages, CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <inheritdoc/>
+    public Task<bool> CheckpointAsync(CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+
+    /// <inheritdoc/>
+    public void RemoveStaleStaging()
+    {
+        throw new NotImplementedException();
+    }
+
+#pragma warning restore RH2003
+
+    #endregion // IMaintenanceStore
 
     #region IRollupReader
 

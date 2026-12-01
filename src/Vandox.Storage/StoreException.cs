@@ -1,3 +1,5 @@
+using Microsoft.Data.Sqlite;
+
 namespace Vandox.Storage;
 
 /// <summary>
@@ -28,4 +30,18 @@ public class StoreException : Exception
     }
 
     #endregion // Constructors
+
+    #region Properties
+
+    /// <summary>
+    /// Gets a value indicating whether SQLite reported that another connection holds the lock.
+    /// </summary>
+    public bool IsBusy => InnerException is SqliteException { SqliteErrorCode: 5 };
+
+    /// <summary>
+    /// Gets a value indicating whether SQLite reported that the volume is full.
+    /// </summary>
+    public bool IsFull => InnerException is SqliteException { SqliteErrorCode: 13 };
+
+    #endregion // Properties
 }

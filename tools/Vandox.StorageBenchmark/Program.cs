@@ -327,8 +327,21 @@ public static class Program
         return UsageError;
     }
 
+    // Skeleton: removed with the implementation
+#pragma warning disable S1144, RH2003
     /// <summary>
-    /// Runs the retention measurement: <c>&lt;directory&gt; --retention [--size N]</c>.
+    /// Runs the backup measurement: <c>&lt;directory&gt; --backup [--size N]</c>.
+    /// </summary>
+    /// <param name="args">The arguments</param>
+    /// <returns>The exit code: 0 on success, 1 on a failure, 2 on a usage error</returns>
+    private static Task<int> RunBackupAsync(string[] args)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore S1144, RH2003
+
+    /// <summary>
+    /// Runs the retention measurement:<c>&lt;directory&gt; --retention [--size N]</c>.
     /// </summary>
     /// <param name="args">The arguments</param>
     /// <returns>The exit code: 0 on success, 1 on a failure, 2 on a usage error</returns>
