@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Vandox.Core.Configuration;
 
 /// <summary>
@@ -5,6 +7,16 @@ namespace Vandox.Core.Configuration;
 /// </summary>
 public sealed class BackupConfig
 {
+    #region Constants
+
+    private const int MaxKeepDigits = 3;
+    private const int MaxKeep = 100;
+    private const int MaxIntervalDigits = 5;
+    private const int MinIntervalHours = 1;
+    private const int MaxIntervalHours = 168;
+
+    #endregion // Constants
+
     #region Properties
 
     /// <summary>
@@ -29,9 +41,6 @@ public sealed class BackupConfig
 
     #region Methods
 
-    // Skeleton: removed with the implementation
-#pragma warning disable RH2003, S2325
-
     /// <summary>
     /// Parses a number of backups to keep: one to three ASCII digits without a leading zero, from 1 to 100.
     /// </summary>
@@ -40,7 +49,43 @@ public sealed class BackupConfig
     /// <returns><c>true</c> when the text is a number in range</returns>
     public static bool TryParseKeep(string text, out int keep)
     {
-        throw new NotImplementedException();
+        keep = 0;
+
+        if (text.Length is < 1 or > MaxKeepDigits || text[0] == '0' || text.All(char.IsAsciiDigit) == false)
+        {
+            return false;
+        }
+
+        var value = int.Parse(text, NumberStyles.None, CultureInfo.InvariantCulture);
+
+        if (value > MaxKeep)
+        {
+            return false;
+        }
+
+        keep = value;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Parses a backup interval: a whole number of minutes or hours of one to five ASCII digits, from one hour to 168 hours.
+    /// </summary>
+    /// <param name="text">The text</param>
+    /// <param name="interval">The interval; zero when the text is not valid</param>
+    /// <returns><c>true</c> when the text is an interval in range</returns>
+    public static bool TryParseInterval(string text, out TimeSpan interval)
+    {
+        if (ConfigDuration.TryParse(text, MaxIntervalDigits, out var value) && value >= TimeSpan.FromHours(MinIntervalHours) && value <= TimeSpan.FromHours(MaxIntervalHours))
+        {
+            interval = value;
+
+            return true;
+        }
+
+        interval = TimeSpan.Zero;
+
+        return false;
     }
 
     /// <summary>
@@ -50,7 +95,12 @@ public sealed class BackupConfig
     /// <exception cref="FormatException"><see cref="Interval"/> is not valid; the loader refuses such a value</exception>
     public TimeSpan GetInterval()
     {
-        throw new NotImplementedException();
+        if (TryParseInterval(Interval, out var interval))
+        {
+            return interval;
+        }
+
+        throw new FormatException("backup.interval is not a valid interval");
     }
 
     /// <summary>
@@ -60,10 +110,13 @@ public sealed class BackupConfig
     /// <exception cref="FormatException"><see cref="Keep"/> is not valid; the loader refuses such a value</exception>
     public int GetKeep()
     {
-        throw new NotImplementedException();
-    }
+        if (TryParseKeep(Keep, out var keep))
+        {
+            return keep;
+        }
 
-#pragma warning restore RH2003, S2325
+        throw new FormatException("backup.keep is not a valid number");
+    }
 
     #endregion // Methods
 }

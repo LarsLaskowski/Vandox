@@ -26,6 +26,9 @@ public static class BackendConfigLoader
     private const int MaxPortDigits = 5;
     private const string WindowReason = "must be a whole number of minutes or hours from 1m to 24h, such as 30m or 1h";
     private const string RetentionReason = "must be a whole number of days from 1d to 9999d, such as 30d, or unlimited";
+    private const string CleanPathReason = "must be an absolute, clean path (no trailing slash, no . or .. elements)";
+    private const string BackupKeepReason = "must be a whole number from 1 to 100, such as 7";
+    private const string BackupIntervalReason = "must be a whole number of minutes or hours from 1h to 168h, such as 24h or 12h";
     private const string LogFileReason = "must be an absolute, clean path of a file in a directory (no trailing slash, no . or .. elements)";
 
     #endregion // Constants
@@ -180,7 +183,8 @@ public static class BackendConfigLoader
         Require(webPort != ingestPort, file, lines, KeyIngestListen, "must not use the same port as web.listen");
         Require(config.Ingest.AgentId is null || WireFormat.ValidateAgentId(config.Ingest.AgentId) is null, file, lines, KeyIngestAgentId, AgentIdReason);
         Require(IngestConfig.TryParseMinFree(config.Ingest.MinFree, out _), file, lines, KeyIngestMinFree, MinFreeReason);
-        Require(IsCleanAbsolutePath(config.Storage.Directory), file, lines, "storage.directory", "must be an absolute, clean path (no trailing slash, no . or .. elements)");
+        Require(IsCleanAbsolutePath(config.Storage.Directory), file, lines, "storage.directory", CleanPathReason);
+        ValidateBackup(config, file, lines);
         Require(config.Log.Level is "debug" or "info" or "warn" or "error", file, lines, "log.level", "must be one of debug, info, warn, error");
         Require(IsLogFilePath(config.Import.PleskPanelLog), file, lines, "import.plesk_panel_log", LogFileReason);
         Require(IsLogFilePath(config.Import.SwCpServerErrorLog), file, lines, "import.sw_cp_server_error_log", LogFileReason);
@@ -200,6 +204,38 @@ public static class BackendConfigLoader
         Require(RetentionPeriod.TryParse(config.Retention.Snapshots, out _), file, lines, "retention.snapshots", RetentionReason);
         Require(RetentionPeriod.TryParse(config.Retention.Events, out _), file, lines, "retention.events", RetentionReason);
         Require(RetentionPeriod.TryParse(config.Retention.Incidents, out _), file, lines, "retention.incidents", RetentionReason);
+    }
+
+    /// <summary>
+    /// Checks the backup options: a clean absolute directory that is not the storage directory or inside it, an interval of one
+    /// to 168 hours and a number of backups to keep from 1 to 100.
+    /// </summary>
+    /// <param name="config">The configuration</param>
+    /// <param name="file">The path of the file, for error messages</param>
+    /// <param name="lines">The lines of the keys the file set</param>
+    private static void ValidateBackup(BackendConfig config, string file, Dictionary<string, int> lines)
+    {
+        var directory = config.Backup.Directory;
+
+        if (directory is not null)
+        {
+            Require(IsCleanAbsolutePath(directory), file, lines, "backup.directory", CleanPathReason);
+            Require(IsSameOrInside(directory, config.Storage.Directory) == false, file, lines, "backup.directory", "must not be storage.directory or a directory inside it");
+        }
+
+        Require(BackupConfig.TryParseInterval(config.Backup.Interval, out _), file, lines, "backup.interval", BackupIntervalReason);
+        Require(BackupConfig.TryParseKeep(config.Backup.Keep, out _), file, lines, "backup.keep", BackupKeepReason);
+    }
+
+    /// <summary>
+    /// Tells, by the text of two clean paths, whether a path is another path or lies inside it.
+    /// </summary>
+    /// <param name="path">The path</param>
+    /// <param name="parent">The directory</param>
+    /// <returns><c>true</c> when the path is the directory or a path below it</returns>
+    private static bool IsSameOrInside(string path, string parent)
+    {
+        return parent == "/" || path == parent || path.StartsWith($"{parent}/", StringComparison.Ordinal);
     }
 
     /// <summary>

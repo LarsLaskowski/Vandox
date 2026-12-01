@@ -17,6 +17,7 @@ public static class Program
 {
     #region Constants
 
+    private const string SizeOption = "--size";
     private const int DefaultBatches = 5;
     private const int DefaultSize = 10000;
     private const int UsageError = 2;
@@ -32,7 +33,7 @@ public static class Program
     /// <summary>
     /// Runs the measurement.
     /// </summary>
-    /// <param name="args">The directory for the temporary database, then optionally <c>--batches N</c>, <c>--size N</c> and <c>--warmup</c>, or <c>--log-lines N</c> or <c>--search-lines N</c> with optionally <c>--size N</c>, or <c>--backfill</c> or <c>--retention</c> with optionally <c>--size N</c>, or <c>--query</c> or <c>--programs</c> or <c>--connections</c> or <c>--processes-view</c> or <c>--network-view</c> or <c>--services-view</c></param>
+    /// <param name="args">The directory for the temporary database, then optionally <c>--batches N</c>, <c>--size N</c> and <c>--warmup</c>, or <c>--log-lines N</c> or <c>--search-lines N</c> with optionally <c>--size N</c>, or <c>--backfill</c> or <c>--backup</c> or <c>--retention</c> with optionally <c>--size N</c>, or <c>--query</c> or <c>--programs</c> or <c>--connections</c> or <c>--processes-view</c> or <c>--network-view</c> or <c>--services-view</c></param>
     /// <returns>The exit code: 0 on success, 1 on a failure, 2 on a usage error</returns>
     public static async Task<int> Main(string[] args)
     {
@@ -84,7 +85,7 @@ public static class Program
             }
         }
 
-        await Console.Error.WriteLineAsync("usage: Vandox.StorageBenchmark <existing directory on the volume to measure> [--batches N] [--size N] [--warmup] | --log-lines N [--size N] | --search-lines N [--size N] | --backfill [--size N] | --retention [--size N] | --query | --programs | --connections | --processes-view | --network-view | --services-view").ConfigureAwait(false);
+        await Console.Error.WriteLineAsync("usage: Vandox.StorageBenchmark <existing directory on the volume to measure> [--batches N] [--size N] [--warmup] | --log-lines N [--size N] | --search-lines N [--size N] | --backfill [--size N] | --backup [--size N] | --retention [--size N] | --query | --programs | --connections | --processes-view | --network-view | --services-view").ConfigureAwait(false);
 
         return UsageError;
     }
@@ -98,7 +99,7 @@ public static class Program
     {
         var size = args.Length == 4 ? ReadNumber(args, 2) : DefaultSize;
 
-        if (Directory.Exists(args[0]) && (args.Length == 2 || (args.Length == 4 && args[2] == "--size")) && size > 0 && size <= StorageLimits.MaxBatchRecords - 20)
+        if (Directory.Exists(args[0]) && (args.Length == 2 || (args.Length == 4 && args[2] == SizeOption)) && size > 0 && size <= StorageLimits.MaxBatchRecords - 20)
         {
             using var stop = new CancellationTokenSource();
 
@@ -136,6 +137,7 @@ public static class Program
         return args[1] switch
                {
                    BackfillBenchmark.Option => RunBackfillAsync,
+                   BackupBenchmark.Option => RunBackupAsync,
                    ConnectionBenchmark.Option => RunConnectionsAsync,
                    NetworkViewBenchmark.Option => RunNetworkViewAsync,
                    ProcessesViewBenchmark.Option => RunProcessesViewAsync,
@@ -327,21 +329,40 @@ public static class Program
         return UsageError;
     }
 
-    // Skeleton: removed with the implementation
-#pragma warning disable S1144, RH2003
     /// <summary>
     /// Runs the backup measurement: <c>&lt;directory&gt; --backup [--size N]</c>.
     /// </summary>
     /// <param name="args">The arguments</param>
     /// <returns>The exit code: 0 on success, 1 on a failure, 2 on a usage error</returns>
-    private static Task<int> RunBackupAsync(string[] args)
+    private static async Task<int> RunBackupAsync(string[] args)
     {
-        throw new NotImplementedException();
+        var size = args.Length == 4 ? ReadNumber(args, 2) : DefaultSize;
+
+        if (Directory.Exists(args[0]) && (args.Length == 2 || (args.Length == 4 && args[2] == SizeOption)) && size > 0 && size <= StorageLimits.MaxBatchRecords)
+        {
+            using var stop = new CancellationTokenSource();
+
+            try
+            {
+                await BackupBenchmark.RunAsync(args[0], size, stop.Token).ConfigureAwait(false);
+
+                return 0;
+            }
+            catch (Exception exception) when (exception is IOException or StoreException or UnauthorizedAccessException)
+            {
+                await Console.Error.WriteLineAsync($"failed: {exception.GetType().Name}: {exception.Message}").ConfigureAwait(false);
+
+                return 1;
+            }
+        }
+
+        await Console.Error.WriteLineAsync("usage: Vandox.StorageBenchmark <existing directory on the volume to measure> --backup [--size N]").ConfigureAwait(false);
+
+        return UsageError;
     }
-#pragma warning restore S1144, RH2003
 
     /// <summary>
-    /// Runs the retention measurement:<c>&lt;directory&gt; --retention [--size N]</c>.
+    /// Runs the retention measurement: <c>&lt;directory&gt; --retention [--size N]</c>.
     /// </summary>
     /// <param name="args">The arguments</param>
     /// <returns>The exit code: 0 on success, 1 on a failure, 2 on a usage error</returns>
@@ -349,7 +370,7 @@ public static class Program
     {
         var size = args.Length == 4 ? ReadNumber(args, 2) : DefaultSize;
 
-        if (Directory.Exists(args[0]) && (args.Length == 2 || (args.Length == 4 && args[2] == "--size")) && size > 0 && size <= StorageLimits.MaxBatchRecords)
+        if (Directory.Exists(args[0]) && (args.Length == 2 || (args.Length == 4 && args[2] == SizeOption)) && size > 0 && size <= StorageLimits.MaxBatchRecords)
         {
             using var stop = new CancellationTokenSource();
 
@@ -429,7 +450,7 @@ public static class Program
                     }
                     break;
 
-                case "--size" when number > 0:
+                case SizeOption when number > 0:
                     {
                         size = number;
                     }

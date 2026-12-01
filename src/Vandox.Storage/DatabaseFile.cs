@@ -28,8 +28,6 @@ internal static class DatabaseFile
         return created;
     }
 
-    // Skeleton: removed with the implementation
-#pragma warning disable RH2003
     /// <summary>
     /// Checks that the database file exists and is a regular file, and that the <c>-wal</c> and <c>-shm</c> files are
     /// regular files if present; creates nothing.
@@ -38,9 +36,15 @@ internal static class DatabaseFile
     /// <exception cref="StoreException">The file is missing or an entry is not a regular file</exception>
     internal static void RequireExisting(string path)
     {
-        throw new NotImplementedException();
+        if (FileProbe.GetKind(path, followLinks: false) == FileKind.Missing)
+        {
+            throw new StoreException($"store: checking {path}: no such file");
+        }
+
+        RequireRegular(path);
+        RequireRegularIfPresent($"{path}-wal");
+        RequireRegularIfPresent($"{path}-shm");
     }
-#pragma warning restore RH2003
 
     /// <summary>
     /// Creates the file exclusively with mode 0600, or checks the existing entry.
