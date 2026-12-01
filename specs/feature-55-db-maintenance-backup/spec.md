@@ -71,12 +71,14 @@ inside the file, but it never shrinks: the database has no `auto_vacuum` (record
 - E11: `vandoxd compact` while the service runs fails after the busy timeout with a message to stop the service, exit 1. With less free
   space on the storage file system than its method needs (a multiple of the file size, at most two, stated in the area document) it is
   refused before writing, naming the space needed, exit 1. Interrupted or failed, the database stays as it was, exit 1.
-- E12: Before writing, an attempt needs free space on the backup file system of at least `vandox.db` plus `-wal`, and, when that is the
-  file system of `storage.directory` (usual on the Synology NAS), `ingest.min_free` left after the copy, so a backup never brings
-  ingest to its floor. Otherwise it is refused before writing, cause `not enough free space for a backup`. The install guide states the
-  space backups take: about `backup.keep` + 1 times the database.
-- E13: A temporary file left by a crash (the service's temporary pattern and SQLite's `-journal` of it, named in the area document) is
-  removed by the next attempt when it is a regular file, never through a link.
+- E12: A backup is made and checked as a staging copy in `storage.directory` and then copied to the backup file system (record 0234).
+  Before writing, an attempt needs free space of at least `vandox.db` plus `-wal` on the storage file system with `ingest.min_free`
+  left after it, and the same size again on the backup file system; when the two are one file system (usual on the Synology NAS, and
+  assumed unless shown otherwise), both copies and `ingest.min_free` on it. So a backup never brings ingest to its floor. Otherwise it
+  is refused before writing, cause `not enough free space for a backup`. The install guide states the space backups take: about
+  `backup.keep` + 2 times the database while one runs, `backup.keep` after it.
+- E13: A temporary or staging file left by a crash (the service's patterns and SQLite's `-journal` of the staging file, named in the
+  area document) is removed by the next attempt when it is a regular file, never through a link.
 - E14: A backup named later than now plus 5 minutes (clock set back) does not count for the due rule, the display or rotation; each
   attempt logs one warning naming it.
 
@@ -192,3 +194,9 @@ Devil's Advocate, spec challenge (2 major, 7 minor):
 8. Minor — the source of "passed at <time>" after a restart. Accepted: S10 says it is the time in the newest backup's name.
 9. Minor — after a restore, numbers the backend acknowledged after the backup are gone from the agent's spool. Accepted: S9 and the
    guide say the period appears as a `sequence_missing` gap; AC2 checks that a batch after the restore opens it.
+
+## Amendments
+
+| Criterion | Change | Reason | Step | Decided by |
+| --------- | ------ | ------ | ---- | ---------- |
+| AC11 | The space of E12 also counts the staging copy on the storage file system (with `ingest.min_free` after it); two file systems count as one unless shown different. The install guide's figure becomes `backup.keep` + 2 while a backup runs. | Security plan review: SQLite reopens a `/proc/self/fd` target by name, so the copy is made in the storage directory (record 0234); `st_dev` differs between Synology subvolumes of one volume. | 2b Plan revise | Product Manager |

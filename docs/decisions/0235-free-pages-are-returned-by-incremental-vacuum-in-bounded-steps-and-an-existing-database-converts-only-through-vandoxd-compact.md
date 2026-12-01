@@ -26,7 +26,9 @@ automatically at start-up.
 3. **Convert at start-up.** Rewrites the whole file while ingest waits. Rejected by the Product Manager.
 4. **`vandoxd compact` as an in-place `VACUUM`.** Stages a copy of the database in `/tmp`, against the memory limit. Rejected.
 5. **`vandoxd compact` as `VACUUM INTO` a temporary file beside `vandox.db` under an exclusive lock, then a rename over it** (chosen):
-   needs free space of one file size on the storage volume, no RAM, and leaves the database unchanged until the rename.
+   needs free space on the storage volume of the file size plus one page per `page_size / 5` pages and one page more (the
+   pointer-map pages a conversion adds; probe: 7 pages more on a 20 MB file), no RAM, and leaves the database unchanged until the
+   rename. It runs only as the owner of `vandox.db` and renames only after a completed checkpoint left the `-wal` empty.
 
 ## Decision
 
@@ -42,3 +44,5 @@ run with the service stopped, rewrites it in incremental mode through `VACUUM IN
 - Until an operator runs `vandoxd compact`, an upgraded installation keeps the behavior of record 0212 and logs a warning at start.
 - `vandoxd compact` detects a running service only through the database lock, which it holds from before the copy until after the
   rename; the upgrade notes stop the container first all the same.
+- Run as another user (root through `sudo docker run` without `--user`), `compact` would leave a `vandox.db` the service cannot
+  open; it refuses before writing when its effective user is not the file's owner.
