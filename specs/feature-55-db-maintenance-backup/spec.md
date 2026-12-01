@@ -14,7 +14,7 @@ inside the file, but it never shrinks: the database has no `auto_vacuum` (record
 
 ## Scenarios
 
-- S1: Given `backup.directory` names a mounted directory (in the supported deployment `./backups` at `/backups`), when a backup is due,
+- S1: Given `backup.directory` names a mounted directory (a host folder bind-mounted at `/backups`), when a backup is due,
   then the service writes a consistent copy there named `vandox-<yyyyMMddTHHmmssZ>.db` (UTC creation time), mode `0600`, while
   ingest, the web UI and retention keep working, and logs the name, size and duration.
 - S2: SQLite's integrity check runs on the copy before it gets the backup name, so every file under a backup name passed it.
@@ -86,16 +86,23 @@ inside the file, but it never shrinks: the database has no `auto_vacuum` (record
 - N2: A backup, its check, a vacuum step and `vandoxd compact` hold memory independent of the file size, within the 512 MiB container
   limit, and stage no copy of the database in the `tmpfs` on `/tmp`.
 - N3: New options `backup.directory` (default none: off), `backup.interval` (`24h`), `backup.keep` (`7`), with rules and error texts in
-  [Configuration options](../../docs/areas/configuration-options.md). The compose file mounts `./backups` at `/backups`, the example
-  `vandoxd.yaml` sets `backup.directory: /backups`, and the install guide creates the folder owned by `65532:65532` (or the `user:` IDs).
+  [Configuration options](../../docs/areas/configuration-options.md). The compose file and the `docker run` command of
+  `docs/INSTALL.md` (step 4, *Without Compose*) mount `./backups` at `/backups`, the example `vandoxd.yaml` sets
+  `backup.directory: /backups`, and the install guide creates the folder owned by the container's user (`65532:65532`, or the
+  `user:`/`--user` IDs).
 - N4: A backup holds all stored data: mode `0600`, only inside `backup.directory`, following no link (security area 9). The section is
   behind the web login and shows no file content.
 - N5: Log lines: one per backup (success: name, size, duration; failure: cause), one per rotation that deleted files (count), one per
   vacuum pass that freed space (bytes), the warning of S7 and of E14; names and counts only, never stored text.
 - N6: An existing schema-18 database keeps working unchanged until `vandoxd compact` runs; nothing converts it at start-up.
-- N7: The backend runs on the Product Manager's Synology NAS; backups go to a shared folder on that NAS, bind-mounted at `/backups`,
-  owned by `65532`. The Product Manager dry-runs the restore guide and `vandoxd compact` there before the documentation review; the
-  plan records the backend version. The image has no shell, so the restore's file steps run on the host, per the setups of OQ5.
+- N7: The backend runs on the Product Manager's Synology NAS in a container set up by hand, without Compose; SSH with `sudo` is
+  available. Assumed from `docs/INSTALL.md` (step 4, *Without Compose*): it matches that `docker run` command, with a host directory
+  bind-mounted at `/data` and possibly `--user`. Backups go to a shared folder on that NAS, bind-mounted at `/backups`, owned by the
+  user the container runs as. The image has no shell, so every step runs on the NAS over SSH: `docker stop`/`docker start`, file steps
+  on the host directories, `vandoxd compact` as a one-off `docker run --rm` of the image with the container's user and mounts, and
+  adding the `/backups` mount means re-creating the container (`docker rm`, then the `docker run` command with the new `-v`). The
+  Product Manager dry-runs this variant before the documentation review; the plan records the backend version and the container's
+  actual data mount and user, and a mismatch with the assumption is fixed in the guide before review.
 
 ## Acceptance criteria
 
@@ -108,7 +115,7 @@ inside the file, but it never shrinks: the database has no `auto_vacuum` (record
   under a backup name, keeps older backups, logs an error line, leaves the service running, and the next attempt starts no sooner than
   1 hour later within the same run; a stale temporary file is removed by the next attempt (S4, E1–E5, E8, E13).
 - AC5: Backups and checks are off without `backup.directory`; invalid options stop the start with the documented texts; the compose
-  file and example configuration enable backups at `/backups` (S11, E1, E7, N3).
+  file, the `docker run` command of `docs/INSTALL.md` and the example configuration enable backups at `/backups` (S11, E1, E7, N3).
 - AC6: In incremental vacuum mode, free pages above the threshold are released in bounded steps; after a completed checkpoint the free
   space of the storage file system has grown by the released pages and the `-wal` is within its bound; an ingest batch waits for at
   most one step; a new database is created in that mode (S5, S6, E6, N2).
@@ -117,7 +124,8 @@ inside the file, but it never shrinks: the database has no `auto_vacuum` (record
 - AC8: The *Backup* section shows exactly the lines of S10 for each state: off, none yet, a backup, overdue, check passed, check failed,
   latest attempt failed (S10, S11, E4, N4).
 - AC9: The restore guide (stop, remove `-wal`/`-shm`, copy the backup to `vandox.db` with owner and mode, start, check) and the upgrade
-  notes for `vandoxd compact` give the steps for each setup OQ5 names and pass the Product Manager's dry run (S8, S9, E10, N7).
+  notes for `vandoxd compact` give the steps for both setups of OQ5, the `docker run` variant passing the Product Manager's dry run
+  (S8, S9, E10, N7).
 - AC10: The log lines of N5 are written as documented (N5).
 - AC11: An attempt short of the space E12 requires, on the storage file system and on another one, is refused before writing with its
   cause while ingest keeps storing; a backup named in the future is handled as E14 says (E12, E14).
@@ -134,7 +142,8 @@ inside the file, but it never shrinks: the database has no `auto_vacuum` (record
 ## Open questions
 
 - OQ1: Where do backups go, owned by whom, and who dry-runs the guide? — Answered: the Product Manager — a shared folder on the same
-  Synology NAS at `/backups`, owned by `65532`; the Product Manager dry-runs it there, the backend version recorded (N7).
+  Synology NAS at `/backups`, owned by `65532` (the container's user; with `--user`, those IDs, N7); the Product Manager dry-runs it
+  there, the backend version recorded (N7).
 - OQ2: Must the web UI show the backup state? — Answered: the Product Manager — the overview shows the last backup and integrity check
   besides the log lines, kept minimal (S10).
 - OQ3: How does an existing database get into incremental vacuum mode? — Answered: the Product Manager — a one-time sub-command with the
@@ -143,7 +152,10 @@ inside the file, but it never shrinks: the database has no `auto_vacuum` (record
 - OQ5: Which setup runs on the NAS, and which must the restore guide and the `vandoxd compact` steps cover? `docs/INSTALL.md` (step 4)
   supports the compose command line, a Container Manager project and `docker run` (or a wizard) with `./data`; the compose file defaults
   to the named volume `vandox-data` (under Docker's own directory, writable only as root or through a helper container), `./data` with
-  `user:` is the alternative. Does the NAS offer SSH and `sudo`? — open, escalated.
+  `user:` is the alternative. Does the NAS offer SSH and `sudo`? — Answered: the Product Manager — the container was set up by hand,
+  without Compose; SSH with `sudo` is available. The guide and the upgrade notes cover the `docker run` (or wizard) setup of
+  `docs/INSTALL.md` with a host data directory, dry-run by the Product Manager (N7), and the compose file, the supported deployment
+  (`docs/areas/backend-host.md`), with the named volume and `./data`; the compose steps are not dry-run and say so.
 
 ## Area documents
 
