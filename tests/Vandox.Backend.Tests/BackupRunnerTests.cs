@@ -284,6 +284,8 @@ public class BackupRunnerTests
     [DataRow("directory-is-file", BackupCause.DirectoryMissing)]
     [DataRow("not-writable", BackupCause.DirectoryNotWritable)]
     [DataRow("volume-full", BackupCause.VolumeFull)]
+    [DataRow("io-no-space", BackupCause.VolumeFull)]
+    [DataRow("io-quota", BackupCause.VolumeFull)]
     [DataRow("database-error", BackupCause.DatabaseError)]
     [DataRow("staging-removal-fails", BackupCause.DatabaseError)]
     [DataRow("write-error", BackupCause.WriteError)]
@@ -318,6 +320,54 @@ public class BackupRunnerTests
         Assert.AreEqual(OutsideContent, await File.ReadAllTextAsync(Outside, TestContext.CancellationToken), "nothing is written through a link");
         Assert.HasCount(1, Entries(FailedEventId, LogLevel.Error), "one error line");
         Assert.IsEmpty(Messages(WrittenEventId), "no written line");
+    }
+
+    /// <summary>
+    /// A rescan or rotation that fails after the rename leaves the written backup in place with its written line, and is a failed attempt with cause
+    /// <see cref="BackupCause.DirectoryNotWritable"/> and the exception's message.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    [TestCategory("AC10")]
+    public async Task BackupRunnerFailedRotationKeepsWrittenBackup()
+    {
+        // Arrange
+        var moved = Backups + ".moved";
+        var final = Path.Combine(Backups, Name(_now));
+        var clock = new ReadHookClock(_now, () => MoveAwayAfterRename(final, moved));
+        var runner = new BackupRunner(_store, Settings(), _status, Probes(), clock, _logger);
+
+        // Act
+        await runner.RunIfDueAsync(TestContext.CancellationToken);
+
+        // Assert
+        var snapshot = _status.Current;
+
+        Assert.AreEqual(BackupCause.DirectoryNotWritable, snapshot.FailedCause, "a failed rotation is a failed attempt of its own cause");
+        Assert.AreEqual(Name(_now), snapshot.Newest?.Name, "the written backup stays the newest");
+        Assert.AreSequenceEqual([Name(_now)], RegularEntries(moved), "the written backup is left in place");
+        Assert.HasCount(1, Messages(WrittenEventId), "the written line stays");
+        Assert.AreSequenceEqual(["backup failed DirectoryNotWritable the backup directory is missing or not a directory"], Messages(FailedEventId), "the cause and the exception's message");
+    }
+
+    /// <summary>
+    /// On Linux a write to a full volume raises an <see cref="IOException"/> whose <see cref="Exception.HResult"/> is the errno <c>ENOSPC</c> (28),
+    /// which the runner maps to <see cref="BackupCause.VolumeFull"/> (plan fact 25).
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public void BackupRunnerFullVolumeWriteRaisesNoSpaceErrno()
+    {
+        // Arrange
+        using var full = new FileStream("/dev/full", FileMode.Open, FileAccess.Write, FileShare.ReadWrite, bufferSize: 0);
+        var bytes = new byte[4096];
+
+        // Act
+        var exception = Assert.ThrowsExactly<IOException>(() => full.Write(bytes), "an unbuffered write to /dev/full");
+
+        // Assert
+        Assert.AreEqual(28, exception.HResult, "the errno ENOSPC");
     }
 
     /// <summary>
@@ -711,6 +761,18 @@ public class BackupRunnerTests
                 }
                 break;
 
+            case "io-no-space":
+                {
+                    _store.AddCopy(new IOException("No space left on device", 28));
+                }
+                break;
+
+            case "io-quota":
+                {
+                    _store.AddCopy(new IOException("Disk quota exceeded", 122));
+                }
+                break;
+
             case "database-error":
                 {
                     _store.AddCopy(ScriptedMaintenanceStore.Failed("store: backup"));
@@ -784,6 +846,19 @@ public class BackupRunnerTests
                     Assert.Fail($"unknown scenario {scenario}");
                 }
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Moves the backup directory away once the backup is renamed to its final name, so the rescan of the rotation fails.
+    /// </summary>
+    /// <param name="final">The final path of the backup</param>
+    /// <param name="moved">The path the directory is moved to</param>
+    private void MoveAwayAfterRename(string final, string moved)
+    {
+        if (File.Exists(final))
+        {
+            Directory.Move(Backups, moved);
         }
     }
 
