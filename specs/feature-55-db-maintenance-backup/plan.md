@@ -45,10 +45,10 @@ Probes: Python's SQLite 3.53.1 (the backend bundles e_sqlite3 3.53.4).
 | AC1 | `SqliteStoreCopyToWritesCheckedCopyWhileBatchesCommit` (a store with enough rows that one table's copy runs past 1,000 instructions, fact 22; asserts `CopyStepTaken` fired; a batch committed from it is acknowledged and absent from the copy; the target's bytes pass the check; staging file gone); `SqliteStoreCopyToWritesOnlyIntoTargetWhenNameIsSwapped` (Linux: from `CopyStepTaken` the test unlinks the temporary name and plants links at `<temp>`, `<temp> (deleted)` and `<temp>-journal` to an outside folder; afterwards the outside folder is empty, the share holds only the links, no `0644` file exists in share, outside folder or storage directory, the target's bytes pass the check); `BackupRunnerWritesDueBackupUnderItsName` (mode `0600`); `BackupRunnerRefusesSwappedTemporaryName` (`InTheWay`, no final name); `BackupRunnerIsDueAfterIntervalAndNotBefore`; `BackupFolderNamesParseAndFormat`; N1: fact 14; CI: smoke test finds `backups/vandox-*.db`, mode `0600` | `SqliteStoreMaintenanceTests.cs` (Storage); `BackupRunnerTests.cs`, `BackupFolderTests.cs` (Backend); smoke test |
 | AC2 | `SqliteStoreRestoredCopyOpensWithItsDataAndOpensSequenceGap` (seq 15 after 1–10 → gap 11–14); `SqliteStoreRestoredOlderCopyMigrates` (`RetentionSamples.UndoStepEighteen` on the copy and `schema_version` set to 17 in `meta`, as `SqliteStoreOpenTests.cs:175`) | `SqliteStoreMaintenanceTests.cs` |
 | AC3 | `BackupFolderRotateKeepsNewestAndTouchesNoOtherFile` (other names, links and directories with backup names untouched); `BackupRunnerRotatesOnlyAfterPassedCheck` | `BackupFolderTests.cs`, `BackupRunnerTests.cs` |
-| AC4 | `BackupRunnerMapsEachFailureToItsCause` (DataRow per cause); `BackupRunnerRetriesAfterOneHourWithinRun`; `BackupFolderRemovesStaleTemporaryFilesNotLinks`; `SqliteStoreCopyToRemovesStagingFile` (after a pass, a failed check and a cancel from `CopyStepTaken`; a stale regular staging file and its `-journal` removed; a link at the staging name neither followed nor removed, `StoreException`) | `BackupRunnerTests.cs`, `BackupFolderTests.cs`, `SqliteStoreMaintenanceTests.cs` |
+| AC4 | `BackupRunnerMapsEachFailureToItsCause` (DataRow per cause); `BackupRunnerRetriesAfterOneHourWithinRun`; `BackupFolderRemovesStaleTemporaryFilesNotLinks`; `SqliteStoreCopyToRemovesStagingFile` (after a pass, a failed check and a cancel from `CopyStepTaken`; a stale regular staging file and its `-journal` removed; a link at the staging name neither followed nor removed, `StoreException`); `SqliteStoreRemoveStaleStagingRemovesRegularFilesNotLinks` (no copy running; same cases); `BackupRunnerRemovesStaleStagingBeforeSpaceCheck` (the scripted store records the call order: `RemoveStaleStaging` before `GetDatabaseBytes`) | `BackupRunnerTests.cs`, `BackupFolderTests.cs`, `SqliteStoreMaintenanceTests.cs` |
 | AC5 | `BackendConfigLoaderReadsBackupOptions`; `BackendConfigLoaderRefusesBackupOptions`; `BackupConfigParsesKeep`; `BackupSettingsFromConfigIsNullWithoutDirectory`; `MaintenanceServiceLogsBackupsOffAndOn`; adapted `BackendConfigKeysListErrorLogPathsBeforeTimeZone` and the example test; CI: smoke test | `BackendConfigLoaderTests.cs`, `BackupConfigTests.cs` (Core); `BackupSettingsTests.cs`, `MaintenanceServiceTests.cs` (Backend) |
 | AC6 | `SqliteStoreOpenCreatesDatabaseInIncrementalVacuumMode`; `SqliteStoreVacuumStepReleasesPagesAndCheckpointTruncates` (`freelist_count` before − after equals the released count, released = min(free, pages); file shorter by at least released × page size, fact 21; `-wal` 0 bytes); `SqliteStoreCheckpointReportsBusyWithoutWaitingForReader`; `VacuumRunnerStepsBoundedAndCheckpointsAfterPass`; `VacuumRunnerRetriesPendingCheckpointBeforeSteps`; `VacuumRunnerStopsPassWhenBusy` | `SqliteStoreOpenTests.cs`, `SqliteStoreMaintenanceTests.cs` (Storage); `VacuumRunnerTests.cs` |
-| AC7 | `DatabaseCompactorConvertsAndShrinksLegacyDatabase` (legacy file: WAL set before the store opens it; after: mode 2, same records, no staging file, `0600`); `DatabaseCompactorLeavesIncrementalDatabaseUnchanged`; `DatabaseCompactorRefusesWhileStoreIsOpen` (busy, unchanged); `DatabaseCompactorRefusesBelowNeededSpace` (need of `NeededBytes`: need − 1 and unknown refused, need compacts); `DatabaseCompactorNeededBytesCountsPointerMapPages` (DataRows incl. 20,533,248 bytes at 4,096 → at least 7 pages more); `DatabaseCompactorRefusesOtherOwner` (`ownedByProcess` false → `WrongOwner`, nothing written); `DatabaseCompactorCheckpointCompletedOnlyWithEmptyWal` (DataRows: busy 0 and `-wal` absent or 0 → true; busy 1 or `-wal` > 0 → false); `DatabaseCompactorRefusesLinks`; `VacuumRunnerWarnsWhenNotIncremental`; `CompactCommandPrintsSizesAndExitCodes` (each outcome's text); `CommandLineParsesCompact`; CI: smoke test runs `compact` in the container | `DatabaseCompactorTests.cs` (Storage); `VacuumRunnerTests.cs`, `CompactCommandTests.cs`, `CommandLineTests.cs` |
+| AC7 | `DatabaseCompactorConvertsAndShrinksLegacyDatabase` (legacy file: WAL set before the store opens it; after: mode 2, same records, no staging file, `0600`); `DatabaseCompactorLeavesIncrementalDatabaseUnchanged`; `DatabaseCompactorRefusesWhileStoreIsOpen` (busy, unchanged); `DatabaseCompactorRefusesBelowNeededSpace` (need of `NeededBytes`: need − 1 and unknown refused, need compacts; a DataRow with a stale regular `vandox.db.compact` and `-journal` present compacts at the need, the stale files gone); `DatabaseCompactorNeededBytesCountsPointerMapPages` (DataRows incl. 20,533,248 bytes at 4,096 → at least 7 pages more); `DatabaseCompactorRefusesOtherOwner` (`ownedByProcess` false → `WrongOwner`, nothing written); `DatabaseCompactorCheckpointCompletedOnlyWithEmptyWal` (DataRows: busy 0 and `-wal` absent or 0 → true; busy 1 or `-wal` > 0 → false); `DatabaseCompactorRefusesLinks`; `VacuumRunnerWarnsWhenNotIncremental`; `CompactCommandPrintsSizesAndExitCodes` (each outcome's text); `CommandLineParsesCompact`; CI: smoke test runs `compact` in the container | `DatabaseCompactorTests.cs` (Storage); `VacuumRunnerTests.cs`, `CompactCommandTests.cs`, `CommandLineTests.cs` |
 | AC8 | `OverviewBackupViewDescribesEachState` (DataRow per state of AC8); `OverviewPageShowsBackupSection` | `OverviewBackupViewTests.cs`, `OverviewPageTests.cs` |
 | AC9 | manual: the Product Manager's dry run on the Synology NAS with the image built from the stamped head (below) | — |
 | AC10 | `BackupRunnerLogsWrittenRotatedFailedAndFuture`; `VacuumRunnerLogsReleasedBytes`; `CompactCommandLogsFailures`; `FileProbeGetDeviceComparesFileSystems`; `FileProbeGetOwnerIsEffectiveUser` (Linux); `FreeSpaceTotalProbeReadsVolumeSize` | `BackupRunnerTests.cs`, `VacuumRunnerTests.cs`, `CompactCommandTests.cs`, `FreeSpaceTests.cs` (Backend); `FileProbeTests.cs` (Core) |
@@ -65,18 +65,18 @@ smoke test lines are CI-only.
 **Storage (`src/Vandox.Storage`).**
 - `WriterPragmas` starts with `PRAGMA auto_vacuum=INCREMENTAL;` before the WAL pragma: effective only for a file without content.
 - `DatabaseCopy.WriteAsync` (shared by the backup and `compact`) writes a staging file in the storage directory only, the one
-  directory SQLite ever opens a path in (record 0234): remove a stale regular staging file and its `-journal` (any other entry →
-  `IOException`, never followed); create the staging file with `FileMode.CreateNew`, mode `0600` (as `DatabaseFile`), and close it;
+  directory SQLite ever opens a path in (record 0234): `DatabaseCopy.RemoveStaging` (the one helper every staging removal uses)
+  deletes a stale regular staging file and its `-journal` (any other entry → `IOException`, never followed); create the staging file with `FileMode.CreateNew`, mode `0600` (as `DatabaseFile`), and close it;
   `VACUUM INTO $path`; `CheckAsync` opens a read-only connection to it, attaches the progress handler and runs `PRAGMA
-  integrity_check(1)` (passed when the one row is `ok`). On a failed check or any exception it deletes the staging file and its
-  `-journal` (regular files only), then returns `CheckFailed` or rethrows. `firstStep` is called once from the source's progress
+  integrity_check(1)` (passed when the one row is `ok`). On a failed check or any exception it calls `RemoveStaging`, then returns `CheckFailed` or rethrows. `firstStep` is called once from the source's progress
   handler (test hook).
 - `SqliteStore.CopyToAsync(target)` opens its own connection (`ReadWrite`, pooling off, busy timeout 5 s, not `query_only`),
   attaches the progress handler at `ReaderQuery.ProgressInstructions` (1,000, never smaller) with `CopyStepTaken` as first step, and
   calls `DatabaseCopy.WriteAsync` with `<storage>/vandox.db.backup`. On `Passed` it opens the staging file with
   `FileProbe.OpenRegular` (no follow), copies it into `target` from position 0 with `Stream.CopyToAsync` and a 1 MiB buffer (memory
   independent of the size, N2; cancellable between blocks), and compares the lengths (`IOException` when they differ). The staging
-  file and its `-journal` are deleted in `finally`. SQLite errors and I/O errors on the staging file become `StoreException` ("store:
+  file and its `-journal` are deleted in `finally` (`RemoveStaging`). `RemoveStaleStaging()` calls `RemoveStaging` on
+  `<storage>/vandox.db.backup` alone, so a leftover of a crash never counts against the space check (E13). SQLite errors and I/O errors on the staging file (in `RemoveStaleStaging` too) become `StoreException` ("store:
   backup: …"; the runner's `DatabaseError`), cancellation through
   `ReaderQuery.Translate`. It holds no reader slot and not the writer lock.
 - `VacuumStepAsync(pages)` runs `PRAGMA incremental_vacuum($pages)` under the writer lock in one immediate transaction (as
@@ -86,7 +86,8 @@ smoke test lines are CI-only.
 - `VacuumStateAsync` reads `auto_vacuum`, `page_size`, `freelist_count` on a reader.
 - `DatabaseCompactor.CompactAsync`: `DatabaseFile.RequireExisting` (regular `vandox.db`, `-wal`/`-shm` regular if present);
   `ownedByProcess(vandox.db)` `false` → `WrongOwner` before anything is written (`null`, unknown off Linux, passes); open a
-  connection with `locking_mode=EXCLUSIVE` and `BEGIN EXCLUSIVE; COMMIT` (busy → `StoreException` with `IsBusy`); mode 2 →
+  connection with `locking_mode=EXCLUSIVE` and `BEGIN EXCLUSIVE; COMMIT` (busy → `StoreException` with `IsBusy`); then
+  `RemoveStaging(vandox.db.compact)` before any size is read; mode 2 →
   `AlreadyIncremental`; `BytesBefore` = `vandox.db` + `-wal`; `BytesNeeded` = `NeededBytes(BytesBefore, page_size)` =
   `BytesBefore + page_size × (⌈(BytesBefore / page_size) / (page_size / 5)⌉ + 1)` (pointer-map pages, fact 21; the formula goes into
   the area document); free space below it or unknown → `NotEnoughSpace`; `wal_checkpoint(TRUNCATE)`, then
@@ -109,7 +110,7 @@ Error texts (`config: <file>:<line>: <key>: <reason>`):
   then `VacuumRunner.RunAsync` — in turn, never at once.
 - `BackupRunner.RunIfDueAsync`: scan; `BackupStatus.Scanned`; due when the newest backup (name time at most now + 5 minutes) is older
   than `Interval` or absent, and no failure of this run lies within the last hour. Then: remove stale temporaries (regular files
-  only); space (E12) with `D` = `GetDatabaseBytes()`: the two directories are one file system unless `Device` of both is known and
+  only) and `store.RemoveStaleStaging()`, both before the space check; space (E12) with `D` = `GetDatabaseBytes()`: the two directories are one file system unless `Device` of both is known and
   differs **and** `TotalSize` of both is known and differs (fact 20; event 88 `SameVolume` logs this result); one file system: free
   space of `storage.directory` at least `2 × D + MinFreeBytes`; two: storage at least `D + MinFreeBytes` and backup at least `D`;
   a needed free space unknown or short → `NotEnoughSpace`; stamp = now truncated to the second (UTC); final name taken (any entry) →
@@ -209,11 +210,11 @@ Vandox.Core:
 - `FileProbe`: `public static long? GetDevice(string path)`, `public static long? GetOwner(string path)`, `public static long? GetEffectiveUserId()`, `public static bool IsSameFile(string path, SafeFileHandle handle)` (regular, not followed, same device and inode)
 
 Vandox.Storage:
-- `public interface IMaintenanceStore` — `long GetDatabaseBytes();`, `Task<BackupCopyOutcome> CopyToAsync(FileStream target, CancellationToken cancellationToken);`, `Task<VacuumState> VacuumStateAsync(CancellationToken cancellationToken);`, `Task<long> VacuumStepAsync(int pages, CancellationToken cancellationToken);`, `Task<bool> CheckpointAsync(CancellationToken cancellationToken);` (implemented by `SqliteStore`)
+- `public interface IMaintenanceStore` — `long GetDatabaseBytes();`, `Task<BackupCopyOutcome> CopyToAsync(FileStream target, CancellationToken cancellationToken);`, `Task<VacuumState> VacuumStateAsync(CancellationToken cancellationToken);`, `Task<long> VacuumStepAsync(int pages, CancellationToken cancellationToken);`, `Task<bool> CheckpointAsync(CancellationToken cancellationToken);`, `void RemoveStaleStaging();` (implemented by `SqliteStore`)
 - `public enum BackupCopyOutcome { Passed, CheckFailed }`
 - `public sealed class VacuumState` — `public bool Incremental { get; init; }`, `public long PageSize { get; init; }`, `public long FreePages { get; init; }`
 - `SqliteStore`: `internal Action? CopyStepTaken { get; set; }`
-- `internal static class DatabaseCopy` — `internal static Task<BackupCopyOutcome> WriteAsync(SqliteConnection source, string stagingPath, Action? firstStep, CancellationToken cancellationToken)`, `internal static Task<bool> CheckAsync(string databasePath, CancellationToken cancellationToken)`
+- `internal static class DatabaseCopy` — `internal static Task<BackupCopyOutcome> WriteAsync(SqliteConnection source, string stagingPath, Action? firstStep, CancellationToken cancellationToken)`, `internal static Task<bool> CheckAsync(string databasePath, CancellationToken cancellationToken)`, `internal static void RemoveStaging(string stagingPath)`
 - `public static class DatabaseCompactor` — `public static Task<CompactResult> CompactAsync(string directory, Func<string, long?> freeSpace, Func<string, bool?> ownedByProcess, CancellationToken cancellationToken)`, `internal static long NeededBytes(long bytesBefore, long pageSize)`, `internal static bool CheckpointCompleted(long busy, long? walBytes)`
 - `public sealed class CompactResult` — `public CompactOutcome Outcome { get; init; }`, `public long BytesBefore { get; init; }`, `public long BytesAfter { get; init; }`, `public long BytesNeeded { get; init; }`, `public long? BytesAvailable { get; init; }`
 - `public enum CompactOutcome { Compacted, AlreadyIncremental, NotEnoughSpace, CheckFailed, WrongOwner, WalNotEmpty }`
@@ -246,7 +247,7 @@ Real in the skeleton: the `ServeCommand` registrations, the `OverviewPage` injec
 
 The files of the table, under `tests/Vandox.Core.Tests/`, `tests/Vandox.Storage.Tests/` and `tests/Vandox.Backend.Tests/` as
 marked (unmarked ones: Backend), plus the double `tests/Vandox.Backend.Tests/ScriptedMaintenanceStore.cs` (its `CopyToAsync` writes bytes into the target and can run a
-hook that swaps the temporary name). `FileProbeTests.cs` and `FreeSpaceTests.cs` exist and are extended.
+hook that swaps the temporary name; it records the order of its calls). `FileProbeTests.cs` and `FreeSpaceTests.cs` exist and are extended.
 
 Existing call sites, adapted by the Tester: `OverviewPageHarness.cs` registers a `BackupStatus`; `BackendConfigLoaderTests`
 (the exact key order at line 803, the example test at line 30 with the three backup keys and `/backups`); `CommandLineTests` where it
@@ -350,6 +351,16 @@ Security, plan review (`CHANGES_REQUIRED`, 2 blocking, 5 non-blocking):
 - N5 — accepted: fact 11 covers `VACUUM INTO` of the staging file, its `integrity_check` and `DatabaseCompactor`, each polled with
   `SQLITE_TMPDIR` on an empty directory.
 
+Security, delta round (`APPROVED`, 1 non-blocking; B1, B2 and N1–N5 confirmed resolved):
+
+- Stale staging file removed only after the space check, so a crash leftover could block every later backup on a tight volume and
+  `compact` likewise (against E13). Accepted, fixed now as recommended: `DatabaseCopy.RemoveStaging` is the one removal helper
+  (regular files only, never followed); `IMaintenanceStore.RemoveStaleStaging()` removes `vandox.db.backup` and its `-journal`, and
+  `BackupRunner` calls it with the stale-temporary removal before the space check; `DatabaseCompactor` removes `vandox.db.compact`
+  and its `-journal` right after the exclusive lock, before any size is read. Tests: `BackupRunnerRemovesStaleStagingBeforeSpaceCheck`,
+  `SqliteStoreRemoveStaleStagingRemovesRegularFilesNotLinks` and a stale-file DataRow of `DatabaseCompactorRefusesBelowNeededSpace`
+  (*Tests per criterion*, AC4 and AC7).
+
 ## Challenge
 
 Devil's Advocate, plan challenge (2 major, 4 minor):
@@ -369,48 +380,3 @@ Devil's Advocate, plan challenge (2 major, 4 minor):
    instructions and the test asserts the hook fired; the Dev attaches the handler at `ReaderQuery.ProgressInstructions`, never smaller
    (fact 22).
 6. Minor — `SqliteStoreRestoredOlderCopyMigrates` needs `schema_version` 17. Accepted: set in `meta` as `SqliteStoreOpenTests.cs:175`.
-
-## Security notes
-
-Security, plan review (mode `plan`, delta confirmation). HEAD f936e8b3a71d291fc0236cece89121e3fc0733a0. I reviewed the change since my previous round (480c1d7..HEAD): `specs/feature-55-db-maintenance-backup/plan.md`, `spec.md` (AC11 amendment), the new record 0234 and the 0235 edit. I ran no probes. None of the fixes rests on a new measured claim that needs one before approval: facts 11, 12 and 20 are marked unverified and each has a test or a dry-run pass condition that covers it.
-
-**Previous findings: all resolved**
-
-- **B1 (resolved).** SQLite now only ever opens paths in `storage.directory`:
-  - `vandox.db.backup`, `vandox.db.compact` and their `-journal` files.
-  - The staging file is created with `CreateNew` and mode 0600 before `VACUUM INTO`.
-  - The integrity check runs on a separate read-only connection.
-  - The bytes reach `backup.directory` only through the handle of the `CreateNew` 0600 temporary file (O_CREAT|O_EXCL fails on a planted link). It is then flushed, checked with `IsSameFile` and renamed.
-  - The staging file is opened with the existing `FileProbe.OpenRegular` (no follow, `src/Vandox.Core/IO/FileProbe.cs:106`). Mode 0600 follows the `DatabaseFile` pattern (`UnixCreateMode`, `src/Vandox.Storage/DatabaseFile.cs:49`).
-  - The test `SqliteStoreCopyToWritesOnlyIntoTargetWhenNameIsSwapped` plants links at all three names I reported (`<temp>`, `<temp> (deleted)`, `<temp>-journal`) and asserts that no 0644 file appears anywhere.
-  - What remains is the rename race and planted backup names inside the share. That is documented in record 0234, in *Security considerations* and in the restore-guide sentence.
-- **B2 (resolved).** The directories count as two file systems only when both the device and the statfs total size are known and both differ. Unknown means one file system, so the rule fails safe. The AC11 row "different device, same total size" covers this, and the dry run's pass condition (`SameVolume`=true on the NAS) checks fact 20 on the real host.
-- **N1 (resolved).** Areas 2 and 13 are listed with the right scope (`.squad/project.md:19,79`).
-- **N2 (resolved).** `CheckpointCompleted` (busy 0 and `-wal` absent or empty) runs before the copy and again before `File.Move`. The exclusive lock is held throughout, and a failure gives `WalNotEmpty`. The DataRow test covers both conditions.
-- **N3 (resolved).** The dry-run checklist records `stat` and `synoacltool -get` output, and the restore-guide sentence is in *Documentation updates* and record 0234.
-- **N4 (resolved).** `WrongOwner` is returned before anything is written, based on `stx_uid` (no follow) against `geteuid`. Leaving unknown open off Linux is acceptable for development hosts, as stated.
-- **N5 (resolved).** Fact 11 now covers the staging `VACUUM INTO`, its `integrity_check` and `DatabaseCompactor`, each polled with `SQLITE_TMPDIR`.
-
-**New finding from the revision**
-
-- **[NON-BLOCKING] A stale staging file can block every later backup on a tight volume.**
-  - Plan.md lines 67–69 put the removal of a stale `vandox.db.backup` (and `-journal`) inside `DatabaseCopy.WriteAsync`, which runs only once `CopyToAsync` is called.
-  - Plan.md lines 111–115 run `BackupRunner`'s E12 space check before that call, and the backup-folder stale removal does not touch the storage directory.
-  - So after a crash or kill during the staging stage, the leftover file (up to D bytes) still counts against the storage file system's free space. If free space is then below `2 × D + MinFreeBytes` (one file system), every attempt fails with `NotEnoughSpace`. The removal is never reached, and the leftover file keeps up to D bytes of the space ingest needs.
-  - This contradicts spec E13 ("removed by the next attempt"). `compact` has the same ordering for `vandox.db.compact`: its `NeededBytes` check runs before `WriteAsync`.
-  - Smallest fix: add `void RemoveStaleStaging()` to `IMaintenanceStore` (regular files only, never followed, the same rule as in `WriteAsync`). `BackupRunner` calls it together with `RemoveStale`, before the space check. `DatabaseCompactor` removes `vandox.db.compact` and its `-journal` right after taking the exclusive lock, before `NeededBytes`.
-  - Test: `BackupRunnerRemovesStaleStagingBeforeSpaceCheck` (the scripted store records the call order) and a DataRow in `DatabaseCompactorRefusesBelowNeededSpace` with a stale `vandox.db.compact` present.
-  - Recommendation: fix now
-
-**Checked and found clean**
-
-- I searched for other users of the names `vandox.db.backup` and `vandox.db.compact`; nothing in `src`, `docs` or the deploy files uses them, so the stale removal deletes nothing an operator made.
-- Event 92 logs only names matching the fixed ASCII pattern.
-- In `compact`, the close after the rename only unlinks the old, empty `-wal`.
-- The integrity check's read-only connection works on the staging file's delete-journal mode.
-
-Relevant files:
-- /home/user/Vandox/specs/feature-55-db-maintenance-backup/plan.md
-- /home/user/Vandox/specs/feature-55-db-maintenance-backup/spec.md
-- /home/user/Vandox/docs/decisions/0234-backups-are-made-with-vacuum-into-a-staging-file-in-the-storage-directory-and-copied-into-an-exclusively-created-file.md
-- /home/user/Vandox/docs/decisions/0235-free-pages-are-returned-by-incremental-vacuum-in-bounded-steps-and-an-existing-database-converts-only-through-vandoxd-compact.md
