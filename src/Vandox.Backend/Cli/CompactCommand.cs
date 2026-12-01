@@ -63,6 +63,53 @@ internal static class CompactCommand
     }
 
     /// <summary>
+    /// Writes the summary of a compaction or logs why it did not happen.
+    /// </summary>
+    /// <param name="result">The result</param>
+    /// <param name="logger">The logger</param>
+    /// <param name="stdout">Standard output</param>
+    /// <returns>The exit code</returns>
+    internal static async Task<int> ReportAsync(CompactResult result, ILogger logger, TextWriter stdout)
+    {
+        switch (result.Outcome)
+        {
+            case CompactOutcome.Compacted:
+            case CompactOutcome.AlreadyIncremental:
+                {
+                    await stdout.WriteAsync(FormatSummary(result)).ConfigureAwait(false);
+
+                    return 0;
+                }
+
+            case CompactOutcome.NotEnoughSpace:
+                {
+                    logger.CompactNeedsSpace(result.BytesNeeded, result.BytesAvailable ?? -1);
+                }
+                break;
+
+            case CompactOutcome.CheckFailed:
+                {
+                    logger.CompactFailed(CheckFailedText);
+                }
+                break;
+
+            case CompactOutcome.WrongOwner:
+                {
+                    logger.CompactFailed(WrongOwnerText);
+                }
+                break;
+
+            default:
+                {
+                    logger.CompactFailed(WalNotEmptyText);
+                }
+                break;
+        }
+
+        return 1;
+    }
+
+    /// <summary>
     /// Returns whether a file belongs to the user of the process.
     /// </summary>
     /// <param name="path">The path of the file</param>
@@ -101,53 +148,6 @@ internal static class CompactCommand
 
             return 1;
         }
-    }
-
-    /// <summary>
-    /// Writes the summary of a compaction or logs why it did not happen.
-    /// </summary>
-    /// <param name="result">The result</param>
-    /// <param name="logger">The logger</param>
-    /// <param name="stdout">Standard output</param>
-    /// <returns>The exit code</returns>
-    private static async Task<int> ReportAsync(CompactResult result, ILogger logger, TextWriter stdout)
-    {
-        switch (result.Outcome)
-        {
-            case CompactOutcome.Compacted:
-            case CompactOutcome.AlreadyIncremental:
-                {
-                    await stdout.WriteAsync(FormatSummary(result)).ConfigureAwait(false);
-
-                    return 0;
-                }
-
-            case CompactOutcome.NotEnoughSpace:
-                {
-                    logger.CompactNeedsSpace(result.BytesNeeded, result.BytesAvailable ?? -1);
-                }
-                break;
-
-            case CompactOutcome.CheckFailed:
-                {
-                    logger.CompactFailed(CheckFailedText);
-                }
-                break;
-
-            case CompactOutcome.WrongOwner:
-                {
-                    logger.CompactFailed(WrongOwnerText);
-                }
-                break;
-
-            default:
-                {
-                    logger.CompactFailed(WalNotEmptyText);
-                }
-                break;
-        }
-
-        return 1;
     }
 
     #endregion // Methods

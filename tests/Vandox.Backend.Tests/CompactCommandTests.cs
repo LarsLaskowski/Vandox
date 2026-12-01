@@ -103,6 +103,41 @@ public class CompactCommandTests
     }
 
     /// <summary>
+    /// Each refusal of the compactor, a failed check of the copy, a database of another user and a write-ahead log that could not be emptied, ends with
+    /// exit code 1, one error line with its text and nothing on standard output.
+    /// </summary>
+    /// <param name="outcome">The outcome</param>
+    /// <param name="error">The expected text of the failure</param>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC7")]
+    [TestCategory("AC10")]
+    [DataRow(CompactOutcome.CheckFailed, "the integrity check of the compacted copy failed; the database is unchanged")]
+    [DataRow(CompactOutcome.WrongOwner, "vandox.db belongs to another user; run compact as the container's user")]
+    [DataRow(CompactOutcome.WalNotEmpty, "the write-ahead log could not be emptied; the database is unchanged")]
+    public async Task CompactCommandReportsEachRefusal(CompactOutcome outcome, string error)
+    {
+        // Arrange
+        var logger = new ListLogger();
+        using var stdout = new StringWriter(CultureInfo.InvariantCulture);
+        var result = new CompactResult
+                     {
+                         Outcome = outcome
+                     };
+
+        // Act
+        var code = await CompactCommand.ReportAsync(result, logger, stdout);
+
+        // Assert
+        Assert.AreEqual(1, code, "exit code");
+        Assert.AreEqual(string.Empty, stdout.ToString(), "nothing on standard output");
+        Assert.HasCount(1, logger.Messages, "one line");
+        Assert.AreEqual(97, logger.Entries[0].EventId.Id, "the event id");
+        Assert.AreEqual(Microsoft.Extensions.Logging.LogLevel.Error, logger.Entries[0].Level, "the level");
+        Assert.AreEqual($"compact failed {error}", logger.Messages[0], "the text of the failure");
+    }
+
+    /// <summary>
     /// A missing database or a database in use fails with exit code 1 and an error line with the text of the failure, and the database stays as it was.
     /// </summary>
     /// <param name="scenario">The failure to arrange: <c>busy</c> or <c>missing</c></param>

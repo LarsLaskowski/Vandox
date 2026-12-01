@@ -383,11 +383,18 @@ public sealed class BackupRunner
 
         _logger.BackupWritten(name, bytes, seconds);
 
-        var deleted = BackupFolder.Rotate(_settings.Directory, BackupFolder.Scan(_settings.Directory, finished), _settings.Keep);
-
-        if (deleted > 0)
+        try
         {
-            _logger.BackupsRotated(deleted);
+            var deleted = BackupFolder.Rotate(_settings.Directory, BackupFolder.Scan(_settings.Directory, finished), _settings.Keep);
+
+            if (deleted > 0)
+            {
+                _logger.BackupsRotated(deleted);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Fail(BackupCause.DirectoryNotWritable, exception.Message);
         }
     }
 
