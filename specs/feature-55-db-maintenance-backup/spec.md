@@ -1,7 +1,7 @@
 # Spec: Database maintenance and backup
 
 Source: Issue #55
-Status: Draft
+Status: Approved by Product Manager
 
 ## Problem
 
@@ -47,7 +47,7 @@ inside the file, but it never shrinks: the database has no `auto_vacuum` (record
   - Only when the latest attempt failed after the newest backup: `Last attempt failed at <time>: <reason>`, one fixed text per cause
     (E1–E5, E8, E12), never SQLite's message or file content.
   Failures are held by the running service; after a restart the section shows what the directory holds until the next attempt.
-- S11: Without `backup.directory` (the option's default) no backup and no check runs, and the start-up line says backups are off.
+- S11: Without `backup.directory` (the option's default) no backup and no check runs, and the service logs at start that backups are off.
 
 ## Errors and edge cases
 
