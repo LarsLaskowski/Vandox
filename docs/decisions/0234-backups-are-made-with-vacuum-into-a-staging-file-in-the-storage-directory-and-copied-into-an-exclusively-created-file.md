@@ -28,7 +28,7 @@ creates `<name>-journal` by name, which a planted link turns into a failure.
 4. **`VACUUM INTO` the `/proc/self/fd/<n>` path of an exclusively created temporary file in the backup folder.** SQLite reopens by
    name (above), so the copy and its journal can be redirected by a writer of the share. Rejected (Security, plan review).
 5. **`VACUUM INTO` a private `0700` subdirectory of the backup folder.** Holds only where the share enforces POSIX modes; a Synology
-   share can grant access through ACLs that ignore them, and no measurement shows which applies. Rejected.
+   share can grant access through ACLs that ignore them, and no measurement shows which applies. Rejected by the Product Manager in favour of option 6 and its larger space need.
 6. **`VACUUM INTO` a staging file in `storage.directory`, checked there, then copied byte for byte into an exclusively created
    `0600` file in the backup folder through its handle** (chosen). Every path SQLite opens lies in the storage directory, which only
    the service's user writes; the backup folder sees only .NET handles.

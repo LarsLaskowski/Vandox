@@ -331,7 +331,7 @@ Security, plan review (`CHANGES_REQUIRED`, 2 blocking, 5 non-blocking):
   run on a `CreateNew` `0600` staging file `vandox.db.backup` in `storage.directory`; its bytes are copied through .NET handles into
   the `CreateNew` `0600` temporary file in `backup.directory`, flushed to disk, confirmed with `IsSameFile` and renamed. No path SQLite
   opens lies in the backup folder; its stale pattern loses `-journal`. Fact 5, record 0234 (options 4–6, *Consequences*) and the
-  residual in *Security considerations* are corrected; E12 and the install guide count the staging copy (spec amendment of AC11, put to
+  residual in *Security considerations* are corrected; E12 and the install guide count the staging copy (spec amendment of AC11, accepted by
   the Product Manager). Test: `SqliteStoreCopyToWritesOnlyIntoTargetWhenNameIsSwapped` (links at `<temp>`,
   `<temp> (deleted)`, `<temp>-journal` planted from `CopyStepTaken` after the unlink; nothing outside the temporary file, no `0644`
   file) and `BackupRunnerRefusesSwappedTemporaryName`. Option B (a private `0700` subfolder) lost: it holds only where the share
