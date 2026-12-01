@@ -12,7 +12,8 @@ Retention frees pages inside `vandox.db` but never shrinks it (record
 [0212](0212-retention-frees-space-inside-the-database-file-not-on-the-volume.md)). SQLite returns free pages to the volume only
 through `VACUUM` or through `auto_vacuum`, which must be set before the first table exists or be switched by one full `VACUUM`.
 Probes with SQLite 3.53 showed: `PRAGMA auto_vacuum=INCREMENTAL` is ignored once `journal_mode=WAL` has written the header of a new
-file and takes effect when it comes first; `PRAGMA incremental_vacuum(N)` releases one page per row it returns; the released pages
+file and takes effect when it comes first; `PRAGMA incremental_vacuum(N)` releases one page per step of the statement, and Microsoft.Data.Sqlite's `ExecuteNonQuery` steps it
+to its end; the released pages
 leave the file only at a checkpoint, and a `TRUNCATE` checkpoint reports busy while a reader holds a snapshot; a full in-place
 `VACUUM` builds its copy as a temporary database, which in the container lies in the `tmpfs` on `/tmp`, in RAM. The Product
 Manager decided that an existing database is converted by an explicit sub-command run with the service stopped, never

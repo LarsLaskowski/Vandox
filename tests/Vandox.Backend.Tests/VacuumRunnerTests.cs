@@ -222,6 +222,97 @@ public class VacuumRunnerTests
     }
 
     /// <summary>
+    /// A mode check the store cannot answer reports no incremental mode: a busy database with a warning, any other error with an error line carrying
+    /// the store's message.
+    /// </summary>
+    /// <param name="busy">Whether the store is busy, else failed</param>
+    /// <param name="eventId">The expected event id</param>
+    /// <param name="level">The expected level</param>
+    /// <param name="message">The expected message</param>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC10")]
+    [DataRow(true, BusyEventId, LogLevel.Warning, "vacuum step busy")]
+    [DataRow(false, FailedEventId, LogLevel.Error, "vacuum step failed store: vacuum state: disk I/O error")]
+    public async Task VacuumRunnerCheckModeLogsStoreFailure(bool busy, int eventId, LogLevel level, string message)
+    {
+        // Arrange
+        var store = Store(0);
+        var logger = new ListLogger();
+        var runner = new VacuumRunner(store, logger);
+
+        store.StateFailure = busy ? ScriptedMaintenanceStore.Busy("store: vacuum state") : ScriptedMaintenanceStore.Failed("store: vacuum state");
+
+        // Act
+        var checkedMode = await runner.CheckModeAsync(TestContext.CancellationToken);
+
+        // Assert
+        Assert.IsFalse(checkedMode, "a failed check reports no incremental mode");
+        Assert.HasCount(1, logger.Messages, "one line");
+        Assert.AreEqual(eventId, logger.Entries[0].EventId.Id, "the event id");
+        Assert.AreEqual(level, logger.Entries[0].Level, "the level");
+        Assert.AreEqual(message, logger.Messages[0], "the message");
+    }
+
+    /// <summary>
+    /// A mode check cancelled by the service's stop reports no incremental mode and logs nothing.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    public async Task VacuumRunnerCheckModeEndsQuietlyWhenStopped()
+    {
+        // Arrange
+        using var stop = new CancellationTokenSource();
+        var store = Store(0);
+        var logger = new ListLogger();
+        var runner = new VacuumRunner(store, logger);
+
+        await stop.CancelAsync();
+        store.StateFailure = new OperationCanceledException(stop.Token);
+
+        // Act
+        var checkedMode = await runner.CheckModeAsync(stop.Token);
+
+        // Assert
+        Assert.IsFalse(checkedMode, "a stopped check reports no incremental mode");
+        Assert.IsEmpty(logger.Messages, "no line");
+    }
+
+    /// <summary>
+    /// A pass cancelled by the service's stop during a step ends without a checkpoint and without an error line, logs the bytes of the steps done, and
+    /// the next pass checkpoints them first.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task VacuumRunnerRunEndsQuietlyWhenStoppedDuringStep()
+    {
+        // Arrange
+        using var stop = new CancellationTokenSource();
+        var store = Store(40000);
+        var logger = new ListLogger();
+        var runner = new VacuumRunner(store, logger);
+
+        await stop.CancelAsync();
+        store.AddStep(2048);
+        store.AddStep(new OperationCanceledException(stop.Token));
+
+        // Act
+        await runner.RunAsync(stop.Token);
+
+        var stoppedCalls = store.Calls.ToList();
+
+        store.ClearCalls();
+        await runner.RunAsync(TestContext.CancellationToken);
+
+        // Assert
+        Assert.AreSequenceEqual([ScriptedMaintenanceStore.State, ScriptedMaintenanceStore.Step, ScriptedMaintenanceStore.Step], stoppedCalls, "the pass ends at the stopped step without a checkpoint");
+        Assert.AreSequenceEqual(["vacuum released 8388608"], [.. logger.Messages.Take(1)], "the bytes of the step done, 2,048 pages of 4,096 bytes");
+        Assert.DoesNotContain(entry => entry.EventId.Id is BusyEventId or FailedEventId, logger.Entries, "no busy or failed line");
+        Assert.AreSequenceEqual([ScriptedMaintenanceStore.State, ScriptedMaintenanceStore.Checkpoint, ScriptedMaintenanceStore.Step], [.. store.Calls.Take(3)], "the next pass checkpoints the steps done first");
+    }
+
+    /// <summary>
     /// Creates a scripted store in incremental mode with a number of free pages.
     /// </summary>
     /// <param name="freePages">The free pages</param>

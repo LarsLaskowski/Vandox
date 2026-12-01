@@ -112,6 +112,11 @@ internal sealed class ScriptedMaintenanceStore : IMaintenanceStore
     internal Exception? RemoveStagingFailure { get; set; }
 
     /// <summary>
+    /// Gets or sets the exception the next reads of the vacuum state throw, or <c>null</c>.
+    /// </summary>
+    internal Exception? StateFailure { get; set; }
+
+    /// <summary>
     /// Gets the calls in the order they arrived.
     /// </summary>
     internal IReadOnlyList<string> Calls
@@ -354,6 +359,11 @@ internal sealed class ScriptedMaintenanceStore : IMaintenanceStore
         lock (_lock)
         {
             Record(State);
+
+            if (StateFailure is not null)
+            {
+                return Task.FromException<VacuumState>(StateFailure);
+            }
 
             return Task.FromResult(new VacuumState
                                    {

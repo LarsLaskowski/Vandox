@@ -164,6 +164,45 @@ public class CommandLineTests
     }
 
     /// <summary>
+    /// The sub-command compact takes its own config flag and no argument, and its usage names the flag and that the service must be stopped.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC7")]
+    public void CommandLineParsesCompact()
+    {
+        // Act
+        var plain = CommandLine.Parse(["compact"]);
+        var inherited = CommandLine.Parse(["-config", "x", "compact"]);
+        var own = CommandLine.Parse(["compact", "-config", "x"]);
+        var inline = CommandLine.Parse(["compact", "-config=x"]);
+        var help = CommandLine.Parse(["compact", "-h"]);
+        var extra = CommandLine.Parse(["compact", "extra"]);
+        var unknown = CommandLine.Parse(["compact", "-verbose"]);
+        var withHealthcheck = CommandLine.Parse(["-healthcheck", "compact"]);
+        var missing = CommandLine.Parse(["compact", "-config"]);
+
+        // Assert
+        Assert.IsTrue(plain.Compact, "the sub-command is set");
+        Assert.IsFalse(plain.Incidents || plain.Templates || plain.Report, "no other sub-command");
+        Assert.AreEqual("compact", plain.UsageFor, "usage of the sub-command");
+        Assert.AreEqual("/etc/vandox/vandoxd.yaml", plain.ConfigPath, "default config path");
+        Assert.AreEqual(string.Empty, plain.Error, "no error");
+        Assert.IsNull(plain.ImportPath, "no import");
+        Assert.AreEqual("x", inherited.ConfigPath, "the main flag is inherited");
+        Assert.IsTrue(inherited.Compact, "the sub-command after a main flag");
+        Assert.AreEqual("x", own.ConfigPath, "the sub-command flag");
+        Assert.AreEqual("x", inline.ConfigPath, "the sub-command flag with an equals sign");
+        Assert.IsTrue(help.Help, "the help flag");
+        Assert.AreEqual("compact", help.UsageFor, "help shows the usage of the sub-command");
+        Assert.AreEqual("vandoxd compact: no argument is expected", extra.Error, "an argument is refused");
+        Assert.AreEqual("flag provided but not defined: -verbose", unknown.Error, "an unknown flag");
+        Assert.AreEqual("unexpected argument \"compact\"", withHealthcheck.Error, "not together with the health check");
+        Assert.AreEqual("flag needs an argument: -config", missing.Error, "a config flag without value");
+        Assert.AreEqual("Usage of vandoxd compact [-config file]:\n  rewrites the database in incremental vacuum mode; run it with the service stopped\n  -config string\n    \tpath of the configuration file\n", CommandLine.Usage("compact"), "usage of the sub-command");
+        Assert.Contains("  vandoxd [flags] compact [-config file]\n    \trewrite the database in incremental vacuum mode; run it with the service stopped\n", CommandLine.Usage(string.Empty), "the general usage names the sub-command");
+    }
+
+    /// <summary>
     /// Bad command lines name the problem.
     /// </summary>
     /// <param name="arguments">The arguments, joined with a bar</param>
