@@ -70,5 +70,21 @@ internal static class StoreCommand
         }
     }
 
+#pragma warning disable RH2003 // Skeleton: removed with the implementation
+    /// <summary>
+    /// Loads the configuration and creates the logger, then runs the command; logs and returns 1 when the configuration is invalid.
+    /// </summary>
+    /// <param name="configPath">The path of the configuration file</param>
+    /// <param name="environment">The environment as name and value pairs</param>
+    /// <param name="stderr">Standard error: the log</param>
+    /// <param name="hooks">The hooks of the host</param>
+    /// <param name="run">The command, run with the configuration, the logger and the clock</param>
+    /// <returns>The exit code</returns>
+    internal static Task<int> RunConfiguredAsync(string configPath, IEnumerable<KeyValuePair<string, string>> environment, TextWriter stderr, ServeHooks hooks, Func<BackendConfig, ILogger, TimeProvider, Task<int>> run)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore RH2003 // Skeleton: removed with the implementation
+
     #endregion // Methods
 }

@@ -5,7 +5,7 @@ namespace Vandox.Backend.Cli;
 
 /// <summary>
 /// Parses the command line: <c>vandoxd [flags]</c> and the sub-commands <c>vandoxd [flags] import [-config file] path</c>,
-/// <c>incidents</c>, <c>templates</c> and <c>report [-config file] [-lang en|de]</c>. A flag may start with one or two dashes and
+/// <c>incidents</c>, <c>templates</c>, <c>compact</c> and <c>report [-config file] [-lang en|de]</c>. A flag may start with one or two dashes and
 /// take its value as the next argument or after an equals sign.
 /// </summary>
 public static class CommandLine
@@ -21,6 +21,7 @@ public static class CommandLine
     private const string IncidentsName = "incidents";
     private const string TemplatesName = "templates";
     private const string ReportName = "report";
+    private const string CompactName = "compact";
     private const string HashPasswordName = "hash-password";
     private const string ConfigName = "config";
     private const string LanguageName = "lang";
@@ -63,7 +64,7 @@ public static class CommandLine
     /// <summary>
     /// Returns the usage text.
     /// </summary>
-    /// <param name="usageFor">The sub-command the usage is for: <c>import</c>, <c>incidents</c>, <c>templates</c>, <c>report</c>, or anything else for the main command</param>
+    /// <param name="usageFor">The sub-command the usage is for: <c>import</c>, <c>incidents</c>, <c>templates</c>, <c>report</c>, <c>compact</c>, or anything else for the main command</param>
     /// <returns>The text</returns>
     public static string Usage(string usageFor)
     {
@@ -82,6 +83,11 @@ public static class CommandLine
             return $"Usage of {BinaryName} templates [-config file]:\n  -config string\n    \tpath of the configuration file\n";
         }
 
+        if (usageFor == CompactName)
+        {
+            return $"Usage of {BinaryName} compact [-config file]:\n  rewrites the database in incremental vacuum mode; run it with the service stopped\n  -config string\n    \tpath of the configuration file\n";
+        }
+
         if (usageFor == HashPasswordName)
         {
             return $"Usage of {BinaryName} hash-password:\n  reads the password from the first line of standard input and prints its argon2id hash\n";
@@ -92,7 +98,7 @@ public static class CommandLine
             return $"Usage of {BinaryName} report [-config file] [-lang en|de]:\n  -config string\n    \tpath of the configuration file\n  -lang string\n    \tlanguage of the report: en or de (default \"en\")\n";
         }
 
-        return $"Usage of {BinaryName}:\n  -config string\n    \tpath of the configuration file (default \"{ConfigConstants.DefaultBackendFile}\")\n  -healthcheck\n    \tprobe /healthz of the running service and exit 0 when it is healthy\n  -version\n    \tprint the version and exit\n\nSub-command:\n  {BinaryName} [flags] import [-config file] <path>\n    \timport the log directory, archive or file at <path>\n  {BinaryName} [flags] incidents [-config file]\n    \trebuild the incidents from the stored data\n  {BinaryName} [flags] templates [-config file]\n    \trebuild the log template statistics from the stored log lines\n  {BinaryName} [flags] report [-config file] [-lang en|de]\n    \twrite the forensics report of the stored data as Markdown\n  {BinaryName} hash-password\n    \tread a password from standard input and print its argon2id hash\n";
+        return $"Usage of {BinaryName}:\n  -config string\n    \tpath of the configuration file (default \"{ConfigConstants.DefaultBackendFile}\")\n  -healthcheck\n    \tprobe /healthz of the running service and exit 0 when it is healthy\n  -version\n    \tprint the version and exit\n\nSub-command:\n  {BinaryName} [flags] import [-config file] <path>\n    \timport the log directory, archive or file at <path>\n  {BinaryName} [flags] incidents [-config file]\n    \trebuild the incidents from the stored data\n  {BinaryName} [flags] templates [-config file]\n    \trebuild the log template statistics from the stored log lines\n  {BinaryName} [flags] report [-config file] [-lang en|de]\n    \twrite the forensics report of the stored data as Markdown\n  {BinaryName} [flags] compact [-config file]\n    \trewrite the database in incremental vacuum mode; run it with the service stopped\n  {BinaryName} hash-password\n    \tread a password from standard input and print its argon2id hash\n";
     }
 
     /// <summary>
@@ -103,7 +109,7 @@ public static class CommandLine
     /// <param name="index">The position of the argument</param>
     private static void ParseArgument(CommandOptions options, IReadOnlyList<string> args, int index)
     {
-        if (options.Healthcheck || args[index] is not (ImportName or IncidentsName or TemplatesName or ReportName or HashPasswordName))
+        if (options.Healthcheck || args[index] is not (ImportName or IncidentsName or TemplatesName or ReportName or CompactName or HashPasswordName))
         {
             options.Error = $"unexpected argument {Terminal.Quote(args[index])}";
         }
@@ -339,7 +345,7 @@ public static class CommandLine
     }
 
     /// <summary>
-    /// Parses the arguments of the sub-command <c>incidents</c>, <c>templates</c> or <c>report</c>.
+    /// Parses the arguments of the sub-command <c>incidents</c>, <c>templates</c>, <c>report</c> or <c>compact</c>.
     /// </summary>
     /// <param name="options">The options</param>
     /// <param name="args">The arguments</param>
@@ -353,6 +359,7 @@ public static class CommandLine
         options.Incidents = name == IncidentsName;
         options.Templates = name == TemplatesName;
         options.Report = name == ReportName;
+        options.Compact = name == CompactName;
 
         if (ParseSubFlags(options, args, ref index) && index < args.Count)
         {

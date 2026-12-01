@@ -69,6 +69,11 @@ public static class BackendApp
             return await ReportCommand.RunAsync(options.ConfigPath, options.Language, environment, stdout, stderr, hooks, cancellationToken).ConfigureAwait(false);
         }
 
+        if (options.Compact)
+        {
+            return await CompactCommand.RunAsync(options.ConfigPath, environment, stdout, stderr, hooks, cancellationToken).ConfigureAwait(false);
+        }
+
         if (options.HashPassword)
         {
             return await HashPasswordCommand.RunAsync(hooks.Input ?? Console.In, stdout, stderr, cancellationToken).ConfigureAwait(false);

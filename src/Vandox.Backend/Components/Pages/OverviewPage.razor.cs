@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components;
 using Vandox.Backend.Hosting;
 using Vandox.Backend.Incidents;
 using Vandox.Backend.Logs;
+using Vandox.Backend.Maintenance;
 using Vandox.Backend.Overview;
 using Vandox.Backend.Security;
 using Vandox.Storage;
@@ -57,6 +58,12 @@ public sealed partial class OverviewPage : ComponentBase, IAsyncDisposable
     /// </summary>
     [Inject]
     private IIncidentBrowser Incidents { get; set; } = null!;
+
+    /// <summary>
+    /// Gets or sets the state of the backups.
+    /// </summary>
+    [Inject]
+    private BackupStatus Backups { get; set; } = null!;
 
     /// <summary>
     /// Gets or sets the clock.

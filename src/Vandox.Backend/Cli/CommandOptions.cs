@@ -48,6 +48,11 @@ public sealed class CommandOptions
     public bool Report { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the sub-command <c>compact</c> was given.
+    /// </summary>
+    public bool Compact { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the sub-command <c>hash-password</c> was given.
     /// </summary>
     public bool HashPassword { get; set; }
@@ -63,7 +68,7 @@ public sealed class CommandOptions
     public string Error { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets which usage text belongs to the error: <c>import</c>, <c>incidents</c> or <c>templates</c> for a sub-command, empty for the main command.
+    /// Gets or sets which usage text belongs to the error: <c>import</c>, <c>incidents</c>, <c>templates</c> or <c>compact</c> for a sub-command, empty for the main command.
     /// </summary>
     public string UsageFor { get; set; } = string.Empty;
 

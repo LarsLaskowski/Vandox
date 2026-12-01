@@ -72,5 +72,10 @@ public sealed class OverviewModel
     /// </summary>
     public string IncidentsText { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets the texts of the backup section.
+    /// </summary>
+    public OverviewBackup Backup { get; set; } = new();
+
     #endregion // Properties
 }

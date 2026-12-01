@@ -53,6 +53,18 @@ internal sealed class FreeSpace
         }
     }
 
+#pragma warning disable RH2003 // Skeleton: removed with the implementation
+    /// <summary>
+    /// Reads the total bytes of the volume of a directory through <see cref="DriveInfo"/>.
+    /// </summary>
+    /// <param name="directory">The directory</param>
+    /// <returns>The total bytes; <c>null</c> on any failure</returns>
+    internal static long? TotalProbe(string directory)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore RH2003 // Skeleton: removed with the implementation
+
     /// <summary>
     /// Reads the bytes available to this process on the volume of the storage directory.
     /// </summary>
