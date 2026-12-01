@@ -324,6 +324,35 @@ public class DatabaseCompactorTests
     }
 
     /// <summary>
+    /// A database that fails the integrity check of its copy is refused as <see cref="CompactOutcome.CheckFailed"/>: the file stays byte for byte as it was and no staging file is left.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC7")]
+    public async Task DatabaseCompactorRefusesWhenCopyFailsCheck()
+    {
+        // Arrange
+        using var storage = new TempDirectory();
+        var path = Path.Combine(storage.Path, StorageLimits.FileName);
+
+        await CreateLegacyWithFreePagesAsync(storage.Path);
+        await MaintenanceSamples.BreakIntegrityAsync(path, TestContext.CancellationToken);
+
+        SqliteConnection.ClearAllPools();
+
+        var hash = MaintenanceSamples.Hash(path);
+
+        // Act
+        var result = await DatabaseCompactor.CompactAsync(storage.Path, _ => long.MaxValue, _ => true, TestContext.CancellationToken);
+
+        // Assert
+        Assert.AreEqual(CompactOutcome.CheckFailed, result.Outcome, "outcome");
+        Assert.AreEqual(hash, MaintenanceSamples.Hash(path), "vandox.db is unchanged");
+        Assert.AreEqual("0", await MaintenanceSamples.ScalarAsync(path, AutoVacuum, TestContext.CancellationToken), "the database is not converted");
+        AssertNoStaging(storage.Path);
+    }
+
+    /// <summary>
     /// Lists the entries of the storage directory except the regular <c>-wal</c> and <c>-shm</c> files SQLite itself creates and removes.
     /// </summary>
     /// <param name="directory">The storage directory</param>

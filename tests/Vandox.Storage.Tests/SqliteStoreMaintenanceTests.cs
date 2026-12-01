@@ -389,6 +389,99 @@ public class SqliteStoreMaintenanceTests
     }
 
     /// <summary>
+    /// The size of the database is the size of <c>vandox.db</c> plus its <c>-wal</c>, and the <c>-wal</c> counts as zero when it is absent.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public async Task SqliteStoreGetDatabaseBytesSumsDatabaseAndWal()
+    {
+        // Arrange
+        using var storage = new TempDirectory();
+        var path = Path.Combine(storage.Path, StorageLimits.FileName);
+        await using var store = await SqliteStore.OpenAsync(storage.Path, TestContext.CancellationToken);
+
+        await MaintenanceSamples.WriteRecordsAsync(store, 50, TestContext.CancellationToken);
+
+        var walBytes = new FileInfo($"{path}-wal").Length;
+        var fileBytes = new FileInfo(path).Length;
+
+        // Act
+        var withWal = store.GetDatabaseBytes();
+
+        File.Delete($"{path}-wal");
+
+        var withoutWal = store.GetDatabaseBytes();
+
+        // Assert
+        Assert.IsGreaterThan(0L, walBytes, "the written batch is in the -wal");
+        Assert.AreEqual(fileBytes + walBytes, withWal, "the file and its -wal");
+        Assert.AreEqual(fileBytes, withoutWal, "the file alone when the -wal is absent");
+    }
+
+    /// <summary>
+    /// When the target holds more bytes than the staging file, the copy ends in a store error that names the two lengths, and the staging file is removed.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public async Task SqliteStoreCopyToFailsWhenTargetLengthDiffers()
+    {
+        // Arrange
+        using var storage = new TempDirectory();
+        using var share = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(storage.Path, TestContext.CancellationToken);
+
+        await MaintenanceSamples.WriteRecordsAsync(store, 50, TestContext.CancellationToken);
+
+        await using var target = MaintenanceSamples.CreateTarget(Path.Combine(share.Path, TemporaryName));
+
+        // A copy of 50 records is well below 4 MiB, so the zeros the target holds before the copy outlast it.
+        target.SetLength(4L * 1024 * 1024);
+
+        // Act
+        var failure = await Assert.ThrowsExactlyAsync<StoreException>(() => store.CopyToAsync(target, TestContext.CancellationToken), "a target longer than the copy is refused");
+
+        // Assert
+        Assert.StartsWith("store: backup: the copy is 4194304 bytes, the staging file ", failure.Message, "the message names the lengths");
+        Assert.IsInstanceOfType<IOException>(failure.InnerException, "the cause is the length mismatch");
+        Assert.IsFalse(failure.IsFull, "a mismatch is not a full volume");
+        AssertStaging(storage.Path, linkPlanted: false);
+    }
+
+    /// <summary>
+    /// A vacuum step that cannot get the write lock within the busy timeout fails as a store error with <see cref="StoreException.IsBusy"/>.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task SqliteStoreVacuumStepFailsAsBusyWhileAnotherWriterHoldsLock()
+    {
+        // Arrange
+        using var storage = new TempDirectory();
+        var path = Path.Combine(storage.Path, StorageLimits.FileName);
+        await using var store = await SqliteStore.OpenAsync(storage.Path, TestContext.CancellationToken);
+
+        await MaintenanceSamples.WriteRecordsAsync(store, 10, TestContext.CancellationToken);
+
+        await using var holder = new SqliteConnection($"Data Source={path};Pooling=False");
+
+        await holder.OpenAsync(TestContext.CancellationToken);
+
+        using var begin = holder.CreateCommand();
+
+        begin.CommandText = "BEGIN IMMEDIATE";
+        await begin.ExecuteNonQueryAsync(TestContext.CancellationToken);
+
+        // Act
+        var failure = await Assert.ThrowsExactlyAsync<StoreException>(() => store.VacuumStepAsync(10, TestContext.CancellationToken), "the step cannot write while the lock is held");
+
+        // Assert
+        Assert.IsTrue(failure.IsBusy, "the failure is a busy database");
+        Assert.StartsWith("store: vacuum: ", failure.Message, "the message names the operation");
+    }
+
+    /// <summary>
     /// Returns the kind of the staging entry a removal leaves for a layout.
     /// </summary>
     /// <param name="layout">The layout</param>
