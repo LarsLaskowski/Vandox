@@ -14,7 +14,7 @@ sub-command in [Log import](log-import.md).
   `-version` and `-h`. `-version` wins over the other flags and prints the version line to standard output. `-h` prints the usage to
   standard error and exits 0.
 - The first positional argument `import` starts the import sub-command, `incidents` the incident reconstruction, `templates` the template rebuild,
-  `report` the forensics report, `hash-password` the password hash; any other positional argument is a usage error.
+  `report` the forensics report, `compact` the conversion to incremental vacuum mode, `hash-password` the password hash; any other positional argument is a usage error.
 - `vandoxd hash-password` reads a password from standard input and prints its argon2id hash for the secret
   `VANDOX_WEB_PASSWORD_HASH` ([Web login](web-login.md), *Creating the hash*). It takes no flag but `-h`/`-help`, reads no configuration
   and is not combined with `-healthcheck`.
@@ -49,6 +49,14 @@ sub-command in [Log import](log-import.md).
   **1** when the run was interrupted (`report interrupted`) or the store failed (`report failed` with the store's text), with an
   incomplete report on standard output that is to be discarded. Apart from the migration every sub-command runs when it opens the
   database, it writes nothing to the store.
+- `vandoxd [flags] compact [-config file]` rewrites the database in incremental vacuum mode with the service stopped and prints the size
+  before and after ([Database maintenance](database-maintenance.md), *`vandoxd compact`*). Its flags are `-config` and `-h`/`-help`
+  (usage to standard error, exit 0); any positional argument after `compact` is a usage error (`vandoxd compact: no argument is
+  expected`, exit 2), and it is not combined with `-healthcheck`. It loads the configuration (invalid: exit 1) and opens the database
+  file itself, not through the store. Exit **0** when the database was compacted or already in the mode (standard output: `Size before:` and `Size after:` in bytes, or `The database is
+  already in incremental vacuum mode; nothing to do.`); **1** when it refused (service running, too little space, another owner of the
+  file, a `-wal` that could not be emptied), failed or was interrupted, with the reason as a log line on standard error and the
+  database unchanged.
 - Exit codes: **0** after a clean shutdown, a printed version or help; **1** when the configuration or the database cannot be loaded or
   opened, or serving fails; **2** for a usage error (unknown flag, flag without value, unexpected argument), with the message and the
   usage on standard error.
@@ -108,6 +116,8 @@ sub-command in [Log import](log-import.md).
   `HourlyValues`, `TemplateHours`, `Incidents`, `Holds`), `retention program rollup` (76, information, `Snapshots`, `Skipped`, `Buckets`), `retention removal program rollups` (77, information,
   `FiveMinuteRows`, `HourlyRows`), `retention connection rollup` (79, information, `Snapshots`, `Skipped`, `Buckets`, `Trimmed`), `retention removal connection rollups` (80, information, `FiveMinuteRows`, `HourlyRows`), `retention step busy` (71, warning, `Operation`) and `retention step failed`
   (72, error, `Operation`, `Error`, the store's error text). A pass that changed nothing writes nothing.
+- The maintenance service writes the lines 87 to 94, 95 and 96 under the logger `maintenance`, and `vandoxd compact` the lines 97 to 99
+  under `vandoxd`; they are listed in [Database maintenance](database-maintenance.md), *Log lines*.
 - The live incident pass ([Incidents](incidents.md), *When incidents are built*) writes four lines under the logger `live incidents`, with
   counts as attributes and never stored text: `live incidents start` (event 86, information, `AfterId`, the first pass of this version,
   which sets the cursor), `live incidents pass` (83, information, `Records`, `Created`, `Updated`, `Unchanged`, `Skipped`, after a pass that
@@ -125,6 +135,8 @@ finish, the database is closed, the service logs `vandoxd stopped` and exits 0.
 - The retention job is a hosted service of the service process only: it folds metric values into rollups and removes expired data in
   bounded steps from start-up on ([Retention and rollups](retention.md)). The stop signal ends it between steps; a step that has begun
   commits or rolls back first, and the drain and the close of the database come after it.
+- The maintenance service (backups and vacuum passes, [Database maintenance](database-maintenance.md)) is a hosted service beside it, with
+  one pass at start and one every 5 minutes. The stop signal cancels a running backup, which removes its partial file, and cancels a vacuum pass; the steps done stay committed and the next pass checkpoints them.
 - The live incident service is a second hosted service beside it: a pass at start and every 30 seconds ([Incidents](incidents.md), *When
   incidents are built*). No failure of a pass reaches the host; the stop signal cancels a pass that has begun and ends the service.
 - A second signal ends the process at once. The deadline and the health timeout are constants, not options.
@@ -163,7 +175,9 @@ finish, the database is closed, the service logs `vandoxd stopped` and exits 0.
   userspace mode) makes Docker report a port binding error, and the container does not start (*Exposure and trust*). A changed
   `ingest.listen` port needs the matching change in the file.
 - Volumes: the named volume `vandox-data` at `/data` (Docker copies the image's ownership into a new volume), `./import` read-only at
-  `/import`, the configuration file read-only at `/etc/vandox/vandoxd.yaml`.
+  `/import`, the host directory `./backups` at `/backups` (the example configuration sets `backup.directory: /backups`; the directory must
+  belong to the container's user, `65532:65532` or the IDs of `user:`, and be writable by nobody else; the compose file says so), the configuration file read-only at
+  `/etc/vandox/vandoxd.yaml`.
 - The web password hash is a **file secret** the same way (`VANDOX_WEB_PASSWORD_HASH_FILE=/run/secrets/vandox_web_password_hash`),
   created with `vandoxd hash-password` ([Web login](web-login.md), *Creating the hash*); the file has the owner and mode of the token
   file, and the service refuses to start without a valid hash.
@@ -175,8 +189,9 @@ finish, the database is closed, the service logs `vandoxd stopped` and exits 0.
 - A CI smoke test starts this very file with the freshly built image (with `INGEST_BIND_ADDRESS=127.0.0.1` and `ingest.agent_id:
   agent-1` in its copy of `vandoxd.yaml`) and checks health, the web port, that 8081 is bound on exactly `127.0.0.1`, that the gzip of
   the golden batch posted with the token is answered `204` and a repeat too, that a wrong token gets `401`, that `/healthz` on the
-  ingest port gets `404`, that `docker compose config` without the variable fails and names it, memory limit, restart policy, read-only root, user, ownership of `/data` and of everything else in the image, a clean stop
-  (exit 0, `vandoxd stopped`) and that the database survives re-creating the container.
+  ingest port gets `404`, that `docker compose config` without the variable fails and names it, memory limit, restart policy, read-only root, user, ownership of `/data` and of everything else in the image, that the first backup appears under `backups/` as a regular file with mode `0600` owned by `65532:65532`,
+  a clean stop (exit 0, `vandoxd stopped`), that `vandoxd compact` run in the container with `docker compose run --rm` reports the
+  incremental vacuum mode and exits 0, and that the database survives re-creating the container.
 
 ## Exposure and trust
 
@@ -230,7 +245,8 @@ finish, the database is closed, the service logs `vandoxd stopped` and exits 0.
   and log lines: [Ingest endpoint](ingest-endpoint.md).
 - The configuration file and the secrets: [Configuration and secrets](configuration-and-secrets.md); the options: [Configuration
   options](configuration-options.md).
-- The retention job, its periods and its steps: [Retention and rollups](retention.md). The import sub-command: [Log import](log-import.md). The incident reconstruction (the sub-command and the service's pass), the template statistics and the forensics report
+- The retention job, its periods and its steps: [Retention and rollups](retention.md). The backups, the vacuum passes and `compact`
+  themselves: [Database maintenance](database-maintenance.md). The import sub-command: [Log import](log-import.md). The incident reconstruction (the sub-command and the service's pass), the template statistics and the forensics report
   themselves: [Incidents](incidents.md), [Log templates](log-templates.md), [Forensics report](forensics-report.md).
 - The database: [Storage](storage.md). The batch format: [Wire format](wire-format.md). The agent's sending: [Agent
   sending](agent-sending.md).
@@ -242,6 +258,6 @@ finish, the database is closed, the service logs `vandoxd stopped` and exits 0.
 
 `Vandox.Backend` (`Cli/CommandLine`, `Hosting/BackendApp`, `ServeCommand` (the drain in a `finally`), `ListenerRoutes`, `PortRoutingMiddleware`,
 `SecurityHeadersMiddleware`, `HealthEndpoint`, `PingChecker`, `Cli/HealthCheckCommand`, `Cli/StoreCommand`, `Cli/TemplatesCommand`,
-`Retention/RetentionService`, `Incidents/LiveIncidentService` (registered in `ServeCommand` beside it), `Logging/JsonLineLogger` with `[LoggerMessage]` methods in `Hosting/BackendLog`; the web UI as a Blazor Web App in the Interactive Server render
+`Retention/RetentionService`, `Maintenance/MaintenanceService`, `Cli/CompactCommand`, `Incidents/LiveIncidentService` (registered in `ServeCommand` beside it), `Logging/JsonLineLogger` with `[LoggerMessage]` methods in `Hosting/BackendLog`; the web UI as a Blazor Web App in the Interactive Server render
 mode), `deploy/backend/` (Dockerfile, compose file, example configuration), `.github/scripts/smoke-test-backend.sh`. The ingest endpoint's
 types are listed in [Ingest endpoint](ingest-endpoint.md), *Implementation*.

@@ -123,9 +123,10 @@ needs in [Storage writing](storage-writing.md).
   job never ends because of it.
 - **Shutdown.** The job checks for the stop between steps. A step that has begun commits or rolls back; shutdown waits for at most
   that one step, and the store is closed after it.
-- Retention frees space **inside** `vandox.db`; the file does not shrink and nothing runs `VACUUM`. New data reuses the freed pages, so
-  the file stops growing once the periods are full. Ingest stopped at the free-space floor `ingest.min_free` resumes only when space
-  on the volume is freed ([Ingest endpoint](ingest-endpoint.md)); shrinking the file is a separate feature (#55).
+- Retention frees space **inside** `vandox.db`; it runs no `VACUUM` itself. New data reuses the freed pages, so
+  the file stops growing once the periods are full; a database in incremental vacuum mode also gets its free pages returned to the volume
+  by the vacuum passes of [Database maintenance](database-maintenance.md). Ingest stopped at the free-space floor `ingest.min_free` resumes only when space
+  on the volume is freed ([Ingest endpoint](ingest-endpoint.md)), which an existing database gets only after `vandoxd compact`.
 
 ## Log lines
 
@@ -159,7 +160,7 @@ operation and SQLite's message). A pass that changed nothing writes nothing.
   periods ([Connection rollups](connection-rollups.md), *Disk and time*).
 - A resend of a record whose stored copy was removed is acknowledged and not stored again ([Storage writing](storage-writing.md),
   *Deduplication*); its residual is stated there.
-- A record is removed for good: there is no undo and no backup function.
+- A record is removed for good: there is no undo; the scheduled backups of [Database maintenance](database-maintenance.md) are the only way back.
 
 ## Related decisions
 

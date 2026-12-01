@@ -4,7 +4,7 @@
 #
 # Checks the health check, the login (the hash comes from the image's own hash-password), the web UI's static files and security policy, the port bindings, the ingest endpoint (accepts the golden batch, refuses a wrong token, serves nothing else, and compose refuses to start without INGEST_BIND_ADDRESS), the resource limits, the owner and mode of /data in the image
 # (65532:65532, 0700; /data is the only entry the image adds that is owned by the container user, apart from
-# the base image's /home/nonroot), the graceful stop and that the database survives re-creating the container.
+# the base image's /home/nonroot), the graceful stop, that the first backup is written (mode 0600), that `vandoxd compact` runs in the container, and that the database survives re-creating the container.
 # Reads no repository secret, pushes nothing and uses no network beyond
 # loopback. sudo is used only to give the generated token file to the container user (as the README tells
 # the operator) and to remove the temporary project directory it owns.
@@ -44,7 +44,9 @@ cp "$repo/deploy/backend/docker-compose.yml" "$repo/deploy/backend/vandoxd.yaml"
 sed -i 's/^  # agent_id: web-1$/  agent_id: agent-1/' "$dir/vandoxd.yaml"
 grep -qx '  agent_id: agent-1' "$dir/vandoxd.yaml" || fail "could not set ingest.agent_id in the copy of vandoxd.yaml"
 cmp -s "$repo/deploy/backend/vandoxd.yaml" "$dir/vandoxd.yaml" && fail "the copy of vandoxd.yaml did not change"
-mkdir "$dir/secrets" "$dir/import"
+mkdir "$dir/secrets" "$dir/import" "$dir/backups"
+# The backup directory belongs to the container user, as docker-compose.yml tells the operator.
+sudo chown 65532:65532 "$dir/backups"
 token="$(openssl rand -hex 32)"
 printf '%s\n' "$token" >"$dir/secrets/vandox_agent_token"
 sudo chown 65532:65532 "$dir/secrets/vandox_agent_token"
@@ -182,6 +184,25 @@ check_ingest() {
 
 check_ingest
 
+# The service writes its first backup right after the start (backup.directory of the example is /backups): waits
+# for one file under a backup name, for at most 60 seconds, and checks that it is a regular file with mode 0600
+# and that no temporary file is left.
+check_backup() {
+  local -a files
+  for _ in $(seq 1 60); do
+    files=()
+    mapfile -t files < <(find "$dir/backups" -maxdepth 1 -type f -name 'vandox-????????T??????Z.db')
+    [[ "${#files[@]}" -gt 0 ]] && break
+    sleep 1
+  done
+  [[ "${#files[@]}" -eq 1 ]] || fail "found ${#files[@]} backup files in backups/ after 60 s, want exactly 1"
+  [[ "$(stat -c '%a %u:%g' "${files[0]}")" = "600 65532:65532" ]] || fail "backup file is '$(stat -c '%a %u:%g' "${files[0]}")', want 600 65532:65532"
+  [[ -s "${files[0]}" ]] || fail "the backup file is empty"
+  [[ -z "$(find "$dir/backups" -maxdepth 1 -name '*.tmp')" ]] || fail "a temporary file is left in backups/"
+}
+
+check_backup
+
 exposed="$(docker image inspect --format '{{json .Config.ExposedPorts}}' "$image")"
 case "$exposed" in
   null | "{}") ;;
@@ -239,6 +260,13 @@ compose stop
 [[ "$(docker inspect --format '{{.State.ExitCode}}' "$first")" = "0" ]] || fail "container did not exit with code 0 on stop"
 logs="$(docker logs "$first" 2>&1)"
 grep -q 'vandoxd stopped' <<<"$logs" || fail "log has no 'vandoxd stopped' line"
+
+# `vandoxd compact` runs in the container as its user (the service is stopped): a database created by this
+# version is already in incremental vacuum mode, so it is reported and left unchanged, exit 0.
+if ! compact_out="$(compose run --rm -T vandoxd compact 2>&1)"; then
+  fail "vandoxd compact failed: $compact_out"
+fi
+grep -q 'already in incremental vacuum mode' <<<"$compact_out" || fail "vandoxd compact did not report the incremental mode: $compact_out"
 
 # Re-create the container; the named volume stays (no -v).
 compose down

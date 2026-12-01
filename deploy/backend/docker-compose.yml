@@ -20,6 +20,13 @@
 #                                Give it the same owner and mode as the token file. The service refuses to
 #                                start without a valid hash (docs/areas/web-login.md).
 #   import/                      directory for the log import (mounted read-only)
+#   backups/                     directory for the database backups (docs/areas/database-maintenance.md); it
+#                                must belong to the container's user, and nobody else may write to it, because a
+#                                restore trusts its files:
+#                                  mkdir backups && sudo chown 65532:65532 backups
+#                                With `user:` below, use those IDs. While a backup runs, the backups and the
+#                                database take about backup.keep + 2 times the size of the database on one volume
+#                                (docs/INSTALL.md, Back up and restore).
 #   .env                         INGEST_BIND_ADDRESS=<this host's tailnet address, `tailscale ip -4`> (required)
 #                                WEB_BIND_ADDRESS=<address of this host the reverse proxy reaches> (optional)
 #
@@ -74,6 +81,8 @@ services:
       # data directory owned by that user instead: replace this line with `- ./data:/data`.
       - vandox-data:/data
       - ./import:/import:ro
+      # Backups (backup.directory in vandoxd.yaml); the host directory must belong to the container's user.
+      - ./backups:/backups
       - ./vandoxd.yaml:/etc/vandox/vandoxd.yaml:ro
     secrets:
       - vandox_agent_token

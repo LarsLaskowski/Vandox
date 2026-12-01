@@ -220,6 +220,9 @@ section, keeps the defaults, which ship the journal at `info` and more severe an
 | `ingest.agent_id` | none (optional) | the agent ID rule of the [wire format](wire-format.md): 1 to 64 characters of `A-Z a-z 0-9 . _ -`, starting with a letter or digit |
 | `ingest.min_free` | `1GiB` | a whole number of MiB or GiB from `0MiB` to `1024GiB`, the rule of `spool.min_free`; zero switches the check off |
 | `storage.directory` | `/data` | absolute, clean path |
+| `backup.directory` | none (off) | absolute, clean path that is not `storage.directory` and not inside it |
+| `backup.interval` | `24h` | a whole number of minutes or hours from `1h` to `168h` |
+| `backup.keep` | `7` | a whole number from 1 to 100 |
 | `log.level` | `info` | `debug`, `info`, `warn` or `error` |
 | `import.plesk_panel_log` | `/var/log/plesk/panel.log` | absolute, clean path of a file in a directory |
 | `import.sw_cp_server_error_log` | `/var/log/sw-cp-server/error_log` | absolute, clean path of a file in a directory |
@@ -254,6 +257,16 @@ section, keeps the defaults, which ship the journal at `info` and more severe an
   or `1GiB`; a bare number, a sign, a leading zero, `MB` or `GB` and more than `1024GiB` are refused); the error reads
   `ingest.min_free: must be a whole number of MiB or GiB from 0MiB to 1024GiB, such as 0MiB or 1GiB`. The web UI and the import do
   not check it.
+- The backup options ([Database maintenance](database-maintenance.md)) switch the scheduled backup on and set its rhythm and number.
+  `backup.directory` has no default: while it is unset, or the section is null or holds only comments, no backup and no check runs. It
+  must be an absolute, clean path; the two directories are compared as text, and the same path or one inside `storage.directory` is
+  refused, because a restore replaces the files of the data directory. `backup.interval` is one to five ASCII digits
+  followed by `m` or `h`, from 1 hour to 168 hours (`24h`, `12h`, `90m`; `30m`, `0h`, `169h`, `1d` and `1h30m` are refused). `backup.keep`
+  is one to three ASCII digits without a leading zero, from 1 to 100 (`7`; `0`, `07`, `101` and `+7` are refused). The errors read
+  `backup.directory: must be an absolute, clean path (no trailing slash, no . or .. elements)`, `backup.directory: must not be
+  storage.directory or a directory inside it`, `backup.interval: must be a whole number of minutes or hours from 1h to 168h, such as
+  24h or 12h` and `backup.keep: must be a whole number from 1 to 100, such as 7`. The directory is never created; a missing one fails
+  each attempt, not the start.
 - A duration (`incidents.window_before`, `incidents.window_after`; [Incidents](incidents.md)) is one to four ASCII digits followed by
   `m` (minutes) or `h` (hours), nothing before or after, and from 1 minute to 24 hours (`30m`, `1h`, `24h`, `1440m`). A sign, a space,
   a fraction, another digit script, a second unit (`1h30m`), a missing unit (`60`) and any other unit (`1d`, `1s`) are rejected. The
@@ -281,6 +294,7 @@ section, keeps the defaults, which ship the journal at `info` and more severe an
 
 ## Related decisions
 
+- [0234](../decisions/0234-backups-are-made-with-vacuum-into-a-staging-file-in-the-storage-directory-and-copied-into-an-exclusively-created-file.md) — why `backup.directory` must lie outside `storage.directory` and the backup is written there through an exclusively created file.
 - [0049](../decisions/0049-strict-configuration-file-schema-and-errors.md) — why the file is strict and errors never echo values.
 - [0105](../decisions/0105-forwarded-headers-only-from-trusted-proxies-failed-logins-locked-per-client-and-capped.md) — why
   `web.trusted_proxies` is a comma-separated string.

@@ -12,7 +12,8 @@ import tracks files on top of this store in [Log import](log-import.md).
 ## Database file and connections
 
 - The backend keeps all data in one SQLite database, `vandox.db` in `storage.directory`, with FTS5 for log search. There is no external
-  database. A backup is a copy of the file together with its `-wal` and `-shm` files.
+  database. The service writes a checked backup of it on a schedule ([Database maintenance](database-maintenance.md)); a restore
+  replaces `vandox.db` by a backup and removes the old `-wal` and `-shm`.
 - `storage.directory` must exist; the backend never creates it. The file is created exclusively with mode `0600` inside it. A symbolic
   link or any other entry that is not a regular file in place of `vandox.db`, `vandox.db-wal` or `vandox.db-shm` is refused, because
   SQLite would write next to the link target, outside `storage.directory`.
@@ -28,6 +29,10 @@ import tracks files on top of this store in [Log import](log-import.md).
   31 s were measured without it). It matters only against another process that opens the same file, such as `vandoxd import`,
   `vandoxd templates` or a backup; an ingest write that hits it fails and is answered `503`.
 - Two processes may open the database at once.
+- **`auto_vacuum`.** A database is created in incremental vacuum mode (`auto_vacuum=INCREMENTAL`, set before the first page is written, so
+  before WAL mode). A file made by an earlier version is in mode 0 and stays so until `vandoxd compact` rewrites it with the service
+  stopped; the service works in both modes, and only in the incremental one does it return free pages to the volume in bounded steps
+  ([Database maintenance](database-maintenance.md), *Vacuum*).
 - Every SQL statement is a constant or composed of constant fragments; every value from a request, batch, file or address is bound as a
   parameter, never written into the text. A helper that takes the statement text suppresses CA2100 at its one `CommandText`
   assignment with that reason.
@@ -164,7 +169,8 @@ What each step after the first adds, and how data stored before it reads:
 
 The backend removes expired data and keeps rollups of the raw metric values, of the process snapshots and of the connection snapshots in a background job. The periods, what outlives them, the
 steps and the log lines are in [Retention and rollups](retention.md). In the file: retention deletes rows in bounded steps and never
-vacuums, so the file does not shrink and freed pages are reused; the stream rows of agents and the clock samples are never removed.
+vacuums itself, so freed pages are reused; in incremental vacuum mode a separate pass returns them to the volume
+([Database maintenance](database-maintenance.md)); the stream rows of agents and the clock samples are never removed.
 
 ## Write throughput
 
@@ -204,6 +210,8 @@ stored once") is tested against the real store; fakes for other consumers only r
 - [0225](../decisions/0225-connection-snapshots-are-folded-into-per-state-program-and-address-buckets-ended-buckets-trimmed.md) — why the connection rollup tables,
   the watermark of connection snapshots, the trim indexes and the index `records_connection_fold` exist.
 - [0228](../decisions/0228-mariadb-status-members-are-indexed-and-folded-on-the-time-series-step-axis.md) — why the index `records_mariadb_status` exists.
+- [0234](../decisions/0234-backups-are-made-with-vacuum-into-a-staging-file-in-the-storage-directory-and-copied-into-an-exclusively-created-file.md) and
+  [0235](../decisions/0235-free-pages-are-returned-by-incremental-vacuum-in-bounded-steps-and-an-existing-database-converts-only-through-vandoxd-compact.md) — why a backup is a checked staging copy and why the file is in incremental vacuum mode.
 - [0204](../decisions/0204-sql-command-text-meets-ca2100-through-justified-suppressions-at-the-command-helpers.md) — why a helper that takes
   the statement text suppresses CA2100 with a reason instead of the callers assigning it.
 
@@ -215,6 +223,7 @@ stored once") is tested against the real store; fakes for other consumers only r
 - The meaning of the records and the batch format: [Wire format](wire-format.md), [Wire format records](wire-format-records.md).
 - How import files are found, hashed and resumed: [Log import](log-import.md).
 - The container's volumes and memory limit: [Backend host](backend-host.md).
+- Backups, vacuum passes and `vandoxd compact`: [Database maintenance](database-maintenance.md).
 
 ## Implementation
 

@@ -133,6 +133,46 @@ the first round pays the start-up of the database): the numbers of a batch are a
 costs a few index seeks. There is no "before" for this scenario, because `origin/main` keeps no gaps; the nearest comparison is the contiguous batch above. The program
 removes its database afterwards and asserts nothing.
 
+## Backup
+
+Criterion (issue #55, [0234](decisions/0234-backups-are-made-with-vacuum-into-a-staging-file-in-the-storage-directory-and-copied-into-an-exclusively-created-file.md)):
+the write criterion of *Storage write throughput* holds while a backup runs: the median of five batches of 10,000 records stays under one
+second on the reference host while the backup's two stages run, the `VACUUM INTO` of the staging copy with its integrity check, and the byte
+copy into the backup file. The `auto_vacuum` mode of new databases (incremental) must not slow the write path by more than 3 per cent.
+
+### Procedure
+
+`tools/Vandox.StorageBenchmark` has a scenario for it. On the data volume of the reference host (the staging copy and the backup file need
+about twice the size of the store there in addition), with an existing folder on that volume:
+
+```bash
+dotnet publish/Vandox.StorageBenchmark.dll <existing folder on the data volume> --backup [--size N]
+```
+
+The program builds a store of about 1 GiB in a subfolder, times five batches of `N` metric points (default 10,000) while nothing else runs, then
+five more batches while `CopyToAsync` of the store runs into a file created beside it (`CreateNew`; restarted until the five batches have ended and
+one copy has finished). It prints each batch with the stage the copy was in (`VACUUM INTO` and check, byte copy), the medians alone, during
+a copy and per stage, the seconds of each copy stage, and whether the criterion was met; it removes the subfolder afterwards and asserts nothing.
+The effect of the `auto_vacuum` mode is the first scenario of *Storage write throughput*, run before and after the change of the pragma.
+
+### Results
+
+| Measurement | Host | CPU | Date | Result |
+| ----------- | ---- | --- | ---- | ------ |
+| storage benchmark, median of five batches, before / after the `auto_vacuum` pragma | development host (4 vCPU) | Intel Xeon 2.10 GHz | 2026-12-01 | 377 ms / 391.5 ms (median of the medians, +3.8 %; +3.1 % of the means) |
+| `--backup`, 1 GiB store, median of five batches alone | development host (4 vCPU) | Intel Xeon 2.10 GHz | 2026-12-01 | 1,030 ms (856 to 1,030 ms over runs) |
+| `--backup`, median of the batches during a copy | development host (4 vCPU) | Intel Xeon 2.10 GHz | 2026-12-01 | 893 ms; single batches up to 1.8 s |
+| `--backup`, duration of one copy of 1 GiB (`VACUUM INTO`, check and byte copy) | development host (4 vCPU) | Intel Xeon 2.10 GHz | 2026-12-01 | 29.6 s |
+
+The difference of the pragma (3.1 to 3.8 per cent) lies within the run-to-run spread of the storage benchmark on the development host (about
+15 per cent either way), so it is not a measured slowdown; the Lead decided to accept it as noise. The batches during a copy were not slower than
+those alone (the median alone is the larger of the two in these runs); `VACUUM INTO` and the byte copy take no writer lock. The "alone" median of
+this scenario, on a store of 1 GiB, is itself near one second on the development host: the comparison that counts is the one between "alone" and
+"during a copy", and the criterion on the reference host.
+The reference host (Celeron J3455, SSD volume of the NAS) has not been measured; its row is added from the dry run of the guide. At or above one
+second there during a copy, the backup's two stages are paced (a pause after each 1 MiB block and in the progress handler of the
+`VACUUM INTO`) at the cost of a longer snapshot and a larger `-wal`.
+
 ## Retention steps
 
 Criterion (issue #46, AC6): one step of the retention job stays within the work of one ingest batch, so ingest waits for at most one step

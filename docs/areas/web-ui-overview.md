@@ -3,7 +3,7 @@
 ## Scope
 
 The page `/` of the web UI: what it shows about the monitored server (data freshness and backfill, the agent's spool, services, key
-figures, incidents), the texts it uses, the sources and the staleness rules of each value, how it refreshes over its live connection,
+figures, incidents, backup), the texts it uses, the sources and the staleness rules of each value, how it refreshes over its live connection,
 what it reads from the store and how it caps its data. The user relies on it to see at a glance whether the server is healthy and
 whether the data shown is current.
 
@@ -79,9 +79,25 @@ whether the data shown is current.
   kill lies after now. Without any incident the page says `No incidents are stored. Run vandoxd incidents after an import.`
 - Victims are external text.
 
+### Backup
+
+After the incidents the page has a section *Backup* ([Database maintenance](database-maintenance.md)), with the times, ages and sizes
+of *Page and refresh*. It is read from the state the maintenance service keeps in memory at each refresh, so it adds no store call, shows
+no file content and no exception text, and after a restart shows what the backup directory held at the first scan until the next attempt.
+
+- With backups off (no `backup.directory`) the section holds only `Backups are off: set backup.directory to enable them.`
+- *Last backup*: `<time> (<age> ago), <file name>, <size>` of the newest file under a backup name, followed by `overdue` (marked `stale`)
+  when it is older than twice `backup.interval`; without one `No backup has been made yet.`
+- *Integrity check*: `passed at <time>`, the time in the newest backup's name (so also after a restart); `failed at <time>: the database
+  may be damaged. See the restore guide.` when a check failed after the newest backup; `not run yet` when there is no backup and no
+  failed check.
+- Only when the latest attempt failed after the newest backup: `Last attempt failed at <time>: <reason>`, one fixed text per cause
+  ([Database maintenance](database-maintenance.md), *Causes of a failed attempt*), never SQLite's message. The state of failures is held by
+  the running service.
+
 ## Limits and errors
 
-- **Store reads.** Each of the five calls takes one slot of the views' read gate ([Web UI](web-ui.md), *Store reads of the views*);
+- **Store reads.** The *Backup* section reads no store. Each of the five calls takes one slot of the views' read gate ([Web UI](web-ui.md), *Store reads of the views*);
   the page makes no further store call. The reads are described in [Storage reading](storage-reading.md),
   *Overview reads*.
 - **Memory per circuit** is bounded by the caps: one model of at most 256 unit rows, 16 mounts and 20 incident summaries, with external
@@ -107,4 +123,4 @@ whether the data shown is current.
 
 `Vandox.Backend`: `Components/Pages/OverviewPage` (markup and code), `Overview/OverviewView` (the model from the reads), `OverviewText`,
 `OverviewRefresher`, `CircuitConnection` (connection state of a circuit, registered scoped and as a circuit handler) and
-`GatedOverviewReader` (the gate); the reads are `IOverviewReader` of `Vandox.Storage`.
+`GatedOverviewReader` (the gate), `Overview/OverviewBackupView` (the *Backup* section from the state of `Maintenance/BackupStatus`); the reads are `IOverviewReader` of `Vandox.Storage`.

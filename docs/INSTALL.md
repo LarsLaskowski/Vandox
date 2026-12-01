@@ -40,7 +40,7 @@ Create one directory for Vandox on the Docker host and copy the two deployment f
 sudo mkdir -p /volume1/docker/vandox && sudo chown "$USER" /volume1/docker/vandox && cd /volume1/docker/vandox
 curl -fsSLO https://raw.githubusercontent.com/LarsLaskowski/Vandox/v0.1.0/deploy/backend/docker-compose.yml
 curl -fsSLO https://raw.githubusercontent.com/LarsLaskowski/Vandox/v0.1.0/deploy/backend/vandoxd.yaml
-mkdir -p secrets import data
+mkdir -p secrets import data backups
 ```
 
 In `docker-compose.yml`, replace `networlddev/vandox:latest` with `networlddev/vandox:0.1.0`, so an upgrade happens only when you
@@ -57,6 +57,8 @@ user of the host instead, so the files stay yours:
 - With a host user, the database goes into `data/` of the project directory: `sudo chown -R "$VANDOX_USER" data && sudo chmod 0700 data`.
   In `docker-compose.yml`, set `user: "1026:100"` (with your IDs) and replace `vandox-data:/data` with `./data:/data`; both lines
   are prepared there as comments.
+- From v0.3.0 on, the backend writes its backups to `backups/` (mounted at `/backups`, see *Back up and restore*). Give the folder to
+  the container's user and nobody else: `sudo chown "$VANDOX_USER" backups`. Nobody else may write to it, because a restore trusts its files.
 
 ## 2. Configure
 
@@ -72,7 +74,7 @@ web:
 ```
 
 Without `import.time_zone` a traditional-format syslog file, a MariaDB, Dovecot, Plesk or web server error log and the legacy
-monitoring log fail at their first line without a zone (journal exports and RFC 3339 syslog files carry their offset); it can be set later and the import run again. If the Plesk server writes its panel or web server error logs to
+monitoring log fail at their first line without a zone (journal exports and RFC 3339 syslog files carry their offset); it can be set later and the import run again. From v0.3.0 on, the example file also has a `backup:` section (`directory: /backups`, `interval: 24h`, `keep: 7`) that switches the daily backups on; remove its `directory` line to switch them off (*Back up and restore*). If the Plesk server writes its panel or web server error logs to
 other paths than the defaults, set the `import.*_log` paths too (README, *Configuration*). Every other key may stay at its default.
 
 ## 3. Create the secrets
@@ -140,6 +142,7 @@ sudo docker run -d --name vandoxd --restart unless-stopped \
   -e VANDOX_AGENT_TOKEN_FILE=/run/secrets/vandox_agent_token \
   -e VANDOX_WEB_PASSWORD_HASH_FILE=/run/secrets/vandox_web_password_hash \
   -v "$PWD/data:/data" \
+  -v "$PWD/backups:/backups" \
   -v "$PWD/import:/import:ro" \
   -v "$PWD/vandoxd.yaml:/etc/vandox/vandoxd.yaml:ro" \
   -v "$PWD/secrets/vandox_agent_token:/run/secrets/vandox_agent_token:ro" \
@@ -148,8 +151,8 @@ sudo docker run -d --name vandoxd --restart unless-stopped \
 ```
 
 In a container manager's wizard the same settings are: the image `networlddev/vandox:0.1.0`; the port `127.0.0.1:8080` → `8080`
-(or the host's LAN address, see step 5); the five folder and file mappings above, `import`, `vandoxd.yaml` and the secrets
-read-only; the two environment variables; automatic restart; a memory limit of 512 MB. Where the wizard offers them, also set the
+(or the host's LAN address, see step 5); the six folder and file mappings above, `import`, `vandoxd.yaml` and the secrets
+read-only (`backups` from v0.3.0 on, writable); the two environment variables; automatic restart; a memory limit of 512 MB. Where the wizard offers them, also set the
 user, a read-only root file system, `/tmp` as tmpfs and no added capabilities; the container runs without them as well, only less
 confined. The image sets `ASPNETCORE_URLS` to an empty value on purpose: leave it empty, because the ports come from `web.listen`
 in `vandoxd.yaml`, not from that variable.
@@ -238,9 +241,11 @@ sudo docker exec vandoxd dotnet /app/vandoxd.dll report > forensics.md
 
 - **Upgrade:** change the image tag in `docker-compose.yml` and run `sudo docker compose up -d` (without Compose:
   `sudo docker stop vandoxd && sudo docker rm vandoxd`, then the `docker run` command of step 4 with the new tag). The database is
-  migrated on start; an older version refuses a newer database, so back up the data first.
-- **Back up:** stop the container and copy the volume `vandox_vandox-data`, or the directory `data/` when the container runs as
-  a host user (`vandox.db` with its `-wal` and `-shm` files).
+  migrated on start; an older version refuses a newer database, so back up the data first. Coming from a version before v0.3.0, add the
+  backup folder and run `compact` once: *Back up and restore*, *Upgrade from a version before v0.3.0*.
+- **Back up:** from v0.3.0 on the backend writes a checked backup of the database every day; how to use and restore it is in *Back up
+  and restore* at the end of this guide. Before v0.3.0, stop the container and copy the volume `vandox_vandox-data`, or the directory
+  `data/` when the container runs as a host user (`vandox.db` with its `-wal` and `-shm` files).
 - **Newer logs:** copy a newer archive of the same logs and import it: a log that grew is continued after the part imported
   before, and a rotated copy that was imported already is skipped. A newer journal export is imported as a whole, so export only
   the new period (`journalctl -o export --since ...`).
@@ -356,3 +361,132 @@ with the `POST` line of *Tailscale on the monitored server*, step 4, which must 
 
 When the agent has run beside the legacy monitoring script of the Plesk server, [Retire the legacy monitoring
 script](RETIRE_LEGACY_MONITORING.md) compares the two, keeps the script's history and takes the script out of root's crontab.
+
+## Back up and restore (v0.3.0)
+
+From v0.3.0 on the backend writes a backup of its database into `backups/` (`/backups` in the container) once a day, without
+stopping, and keeps the newest seven. Each file is named `vandox-<yyyyMMddTHHmmssZ>.db` (UTC), has mode `0600`, and passed SQLite's
+integrity check before it got that name; a copy that fails the check is deleted, and the overview page (*Backup*) and the log say
+so. The rules and the log lines are in [Database maintenance](areas/database-maintenance.md); the options `backup.directory`,
+`backup.interval` and `backup.keep` are in the README (*Configuration*).
+
+**What it takes.** While a backup runs, the database exists as a staging copy next to `data/`, as the new backup and as the `backup.keep`
+older ones, so the volume needs about `backup.keep` + 2 times the size of the database (`sudo du -h data/vandox.db*`), plus the
+`ingest.min_free` that ingest keeps free; when `data/` and `backups/` are on one volume, which is assumed unless the backend finds them
+different, it is that volume. Afterwards the backups take `backup.keep` times the size. A backup that finds less space is not
+started, the overview says *not enough free space for a backup* and ingest keeps storing. Lower `backup.keep` on a small volume.
+
+**What it does not do.** A backup on the same disk as the database does not survive the loss of that disk. Copy `backups/` to another
+device with the NAS's own tools; Vandox neither uploads nor encrypts backups.
+
+**Set the variables.** The blocks below run in the project directory of step 1 and use these variables; set them in the shell you run
+them in. `VANDOX_USER` is the one of step 1 (`65532:65532` with the image's user and the named volume of Compose).
+
+```
+VANDOX_USER=1026:100
+DATA="$PWD/data"
+```
+
+### Add the backup folder to an existing container
+
+For a container started with `docker run` the mount can only be added by creating the container again. Create the folder and give it
+to the container's user (the first link stops the block when `VANDOX_USER` is empty); run it again at any time:
+
+```
+test -n "$VANDOX_USER" && mkdir -p backups && sudo chown "$VANDOX_USER" backups && ls -ld backups
+```
+
+Add the `backup:` section of the new example file to your `vandoxd.yaml` (a file without it keeps backups off), then stop and remove the
+container and run the `docker run` command of step 4 again, with the `-v "$PWD/backups:/backups"` line and the new image tag. With Compose, take the new
+`docker-compose.yml` (its `./backups:/backups` line) and run `sudo docker compose up -d`. Shortly after the start `backups/` holds the first backup; the overview shows it
+under *Backup*.
+
+### Upgrade from a version before v0.3.0
+
+New databases are created so that deleted data gives its space back to the volume. A database made by an earlier version keeps working as
+before, and the backend logs `vacuum mode not incremental` at its start, but it returns no space until `vandoxd compact` has rewritten it
+once, with the service stopped. `compact` needs free space on the data volume of about the size of the database (the backend refuses
+with the size it needs, and changes nothing), runs as the user that owns `vandox.db` and takes at most as long as a backup of the same size
+(a backup of 1 GiB took about 30 seconds on a development host). It prints the size before and after. If it fails or is interrupted, `vandox.db` is as
+it was; run it again.
+
+With `docker run`, run it as a one-off container of the new image, with the user and the data and configuration mounts of the
+container, before the new container starts. The block stops the old container (stopping a stopped container is no error), so it can be
+run again; set `TAG` to the new version, for example `TAG=0.3.0`:
+
+```
+test -d "$DATA" && test -n "$VANDOX_USER" && test -n "$TAG" && test -f "$PWD/vandoxd.yaml" \
+  && sudo docker stop vandoxd \
+  && sudo docker run --rm --user "$VANDOX_USER" --read-only --tmpfs /tmp \
+       -v "$DATA:/data" -v "$PWD/vandoxd.yaml:/etc/vandox/vandoxd.yaml:ro" \
+       networlddev/vandox:"$TAG" compact
+```
+
+It ends with `Size before:` and `Size after:` in bytes, or `The database is already in incremental vacuum mode; nothing to do.`
+Then create the container again as above. `compact` refuses with `vandox.db belongs to another user; run compact as the container's user`
+when `VANDOX_USER` is not the owner of `data/vandox.db`; it refuses with `the database is in use; stop the service first` while the
+container runs.
+
+With Compose, the one-off container takes the service's user and mounts, so the block needs no variables beyond the project directory (the Compose steps of this
+section have not been run on a device; use them as a starting point):
+
+```
+test -f docker-compose.yml && sudo docker compose stop vandoxd && sudo docker compose run --rm -T vandoxd compact
+```
+
+Then `sudo docker compose up -d`. Compose runs `compact` as the `user:` of the file; with the image's user and the named volume, it is `65532`.
+
+From then on the backend gives free pages back to the volume in steps of at most 2,048 pages between other writes; the files do not
+shrink at once, because only a finished checkpoint shortens them.
+
+### Restore a backup
+
+A restore replaces `vandox.db` with a backup and removes the old `-wal` and `-shm`, because SQLite would apply a stale `-wal` to the
+restored file and damage it. **Restore only from a folder that only the container's user can write:** a file in a folder others can
+write was not necessarily written or checked by the backend. Look at the backups with `ls -l backups/` and take one: the name is the UTC
+time of the copy.
+
+With `docker run` and `data/` in the project directory, set `BACKUP` to the file and run the block. Its first links stop it when `BACKUP`
+or `DATA` or `VANDOX_USER` is empty or wrong; every later link stops it on a failure, and running it again from the start is safe (at
+worst the container stays stopped):
+
+```
+BACKUP="$PWD/backups/vandox-20261201T031500Z.db"
+```
+
+```
+test -f "$BACKUP" && test -d "$DATA" && test -n "$VANDOX_USER" \
+  && sudo docker stop vandoxd \
+  && sudo rm -f "$DATA/vandox.db-wal" "$DATA/vandox.db-shm" \
+  && sudo cp "$BACKUP" "$DATA/vandox.db" \
+  && sudo chown "$VANDOX_USER" "$DATA/vandox.db" \
+  && sudo chmod 0600 "$DATA/vandox.db" \
+  && sudo docker start vandoxd
+```
+
+With Compose, `DATA` is the data directory `./data`, or, with the named volume (and `VANDOX_USER=65532:65532`), the volume's host directory, readable as root only:
+
+```
+DATA="$(sudo docker volume inspect -f '{{.Mountpoint}}' vandox_vandox-data)"
+```
+
+and the block stops and starts the service through Compose (the Compose steps have not been run on a device):
+
+```
+test -f "$BACKUP" && test -d "$DATA" && test -n "$VANDOX_USER" \
+  && sudo docker compose stop vandoxd \
+  && sudo rm -f "$DATA/vandox.db-wal" "$DATA/vandox.db-shm" \
+  && sudo cp "$BACKUP" "$DATA/vandox.db" \
+  && sudo chown "$VANDOX_USER" "$DATA/vandox.db" \
+  && sudo chmod 0600 "$DATA/vandox.db" \
+  && sudo docker compose start vandoxd
+```
+
+Check the result: `sudo docker logs vandoxd` shows a `database opened` line with `"created":false`, and `sudo docker ps` shows the container
+`healthy`. A backup of an older version is migrated at the start; a backup made by a **newer** version than the one now running is refused
+at the start like any newer database, so restore into that version or a later one. The pages show the data of the backup's time.
+
+**The gap.** The agent has deleted the records the backend acknowledged after the backup from its spool, so after the restore its next batch
+numbers a range the restored database does not hold. The backend records that range as a gap with the cause `sequence_missing`
+([Storage writing](areas/storage-writing.md), *Sequence gaps*); it marks the period the backup lacks.
+That is expected, and not an error.
