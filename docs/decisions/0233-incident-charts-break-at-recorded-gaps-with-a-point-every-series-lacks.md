@@ -1,6 +1,6 @@
 # 0233: Incident charts break at recorded gaps with a point every series lacks
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-30
 - **Area:** Incidents view
 - **Source:** Issue #54

@@ -1,6 +1,6 @@
 # 0232: The gap list shows a backend gap only where no more specific gap explains it
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-30
 - **Area:** Time-series queries
 - **Source:** Issue #54

@@ -1,6 +1,6 @@
 # 0231: The agent records its downtime at start from the saved uptime
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-30
 - **Area:** Agent
 - **Source:** Issue #54
