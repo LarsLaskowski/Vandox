@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 
 using Vandox.Backend.Incidents;
 using Vandox.Backend.Logs;
+using Vandox.Backend.Maintenance;
 using Vandox.Backend.Overview;
 using Vandox.Storage;
 
@@ -27,6 +28,11 @@ public class OverviewPageTests
     /// The stale mark after a value: a space, then the static span, which the test renderer writes as the encoded text of its markup frame.
     /// </summary>
     private const string StaleMarkup = " &lt;span class=&quot;stale&quot;&gt;stale&lt;/span&gt;";
+
+    /// <summary>
+    /// The overdue mark after the last backup: a space, then the static span with the class of the stale mark, written as <see cref="StaleMarkup"/> is.
+    /// </summary>
+    private const string OverdueMarkup = " &lt;span class=&quot;stale&quot;&gt;overdue&lt;/span&gt;";
 
     #endregion // Constants
 
@@ -655,6 +661,85 @@ public class OverviewPageTests
     }
 
     /// <summary>
+    /// After the incidents the page shows the backup section from the state of the backups: the last backup, the passed check and a failed attempt after
+    /// that backup, without the text of backups that are off.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC8")]
+    public async Task OverviewPageShowsBackupSection()
+    {
+        // Arrange
+        await using var harness = Harness(new TimerSignalingClock(Now));
+
+        harness.Backups.Written(Backup(Now.AddHours(-2)));
+        harness.Backups.Failed(Now.AddMinutes(-10), BackupCause.NotEnoughSpace);
+
+        // Act
+        await harness.AddAsync();
+        await harness.WaitForHtmlAsync(html => html.Contains(Updated(Now), StringComparison.Ordinal));
+
+        // Assert
+        var html = harness.Html();
+
+        Assert.IsGreaterThan(html.IndexOf("<h2>Incidents</h2>", StringComparison.Ordinal), html.IndexOf("<h2>Backup</h2>", StringComparison.Ordinal), "the backup section follows the incidents");
+        Assert.Contains("<dt>Last backup</dt>", html, "the label of the last backup");
+        Assert.Contains("<dd>2026-10-01 08:00:00 (2 h 0 min ago), vandox-20261001T080000Z.db, 1.5 MiB</dd>", html, "the last backup without the overdue mark");
+        Assert.Contains("<dt>Integrity check</dt>", html, "the label of the integrity check");
+        Assert.Contains("<dd>passed at 2026-10-01 08:00:00</dd>", html, "the passed check");
+        Assert.Contains("<p class=\"failure\">Last attempt failed at 2026-10-01 09:50:00: not enough free space for a backup</p>", html, "the failed attempt with its cause");
+        Assert.DoesNotContain("Backups are off", html, "no text of backups that are off");
+    }
+
+    /// <summary>
+    /// A last backup older than twice the interval carries the overdue mark.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC8")]
+    public async Task OverviewPageMarksOverdueBackup()
+    {
+        // Arrange
+        await using var harness = Harness(new TimerSignalingClock(Now));
+
+        harness.Backups.Scanned(Backup(Now.AddHours(-49)));
+
+        // Act
+        await harness.AddAsync();
+        await harness.WaitForHtmlAsync(html => html.Contains(Updated(Now), StringComparison.Ordinal));
+
+        // Assert
+        var html = harness.Html();
+
+        Assert.Contains("<dd>2026-09-29 09:00:00 (2 d 1 h ago), vandox-20260929T090000Z.db, 1.5 MiB" + OverdueMarkup + "</dd>", html, "the overdue backup with its mark");
+        Assert.DoesNotContain("<p class=\"failure\">", html, "no failed attempt");
+    }
+
+    /// <summary>
+    /// With backups off the section shows only the text that says how to turn them on.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC8")]
+    public async Task OverviewPageShowsBackupsOff()
+    {
+        // Arrange
+        await using var harness = Harness(new TimerSignalingClock(Now), backups: new BackupStatus(false, TimeSpan.Zero));
+
+        // Act
+        await harness.AddAsync();
+        await harness.WaitForHtmlAsync(html => html.Contains(Updated(Now), StringComparison.Ordinal));
+
+        // Assert
+        var html = harness.Html();
+
+        Assert.Contains("<h2>Backup</h2>", html, "the heading of the section");
+        Assert.Contains("<p>Backups are off: set backup.directory to enable them.</p>", html, "the text of backups that are off");
+        Assert.DoesNotContain("<dt>Last backup</dt>", html, "no last backup");
+        Assert.DoesNotContain("<dt>Integrity check</dt>", html, "no integrity check");
+    }
+
+    /// <summary>
     /// Checks that a page left during its first refresh still shows the waiting text, made every read of the refresh and released its pause.
     /// </summary>
     /// <param name="harness">The harness</param>
@@ -729,14 +814,30 @@ public class OverviewPageTests
     /// </summary>
     /// <param name="clock">The clock of the page</param>
     /// <param name="dispatcher">The dispatcher of the renderer, or <c>null</c> for the default one</param>
+    /// <param name="backups">The state of the backups, or <c>null</c> for the harness's default</param>
     /// <returns>The harness</returns>
-    private static OverviewPageHarness Harness(TimeProvider clock, Dispatcher? dispatcher = null)
+    private static OverviewPageHarness Harness(TimeProvider clock, Dispatcher? dispatcher = null, BackupStatus? backups = null)
     {
-        var harness = new OverviewPageHarness(clock, dispatcher);
+        var harness = new OverviewPageHarness(clock, dispatcher, backups);
 
         harness.Reader.Freshness = Freshness(Now.AddSeconds(-30));
 
         return harness;
+    }
+
+    /// <summary>
+    /// Creates a backup file of 1.5 MiB named after its time.
+    /// </summary>
+    /// <param name="createdAt">The time of the backup</param>
+    /// <returns>The file</returns>
+    private static BackupFile Backup(DateTimeOffset createdAt)
+    {
+        return new BackupFile
+               {
+                   Name = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"vandox-{createdAt.UtcDateTime:yyyyMMdd'T'HHmmss}Z.db"),
+                   CreatedAt = createdAt,
+                   Bytes = 1_572_864
+               };
     }
 
     /// <summary>

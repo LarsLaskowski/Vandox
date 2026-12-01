@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using Vandox.Backend.Components.Pages;
+using Vandox.Backend.Maintenance;
 using Vandox.Backend.Overview;
 using Vandox.Backend.Security;
 using Vandox.Storage;
@@ -11,7 +12,7 @@ using Vandox.Storage;
 namespace Vandox.Backend.Tests;
 
 /// <summary>
-/// Renders the overview page with a fake overview reader, a fake incident browser, a given clock, the circuit connection and the session activity of one circuit.
+/// Renders the overview page with a fake overview reader, a fake incident browser, the state of the backups, a given clock, the circuit connection and the session activity of one circuit.
 /// </summary>
 internal sealed class OverviewPageHarness : IAsyncDisposable
 {
@@ -50,9 +51,11 @@ internal sealed class OverviewPageHarness : IAsyncDisposable
     /// </summary>
     /// <param name="clock">The clock of the page</param>
     /// <param name="dispatcher">The dispatcher of the renderer, or <c>null</c> for the default one</param>
-    internal OverviewPageHarness(TimeProvider clock, Dispatcher? dispatcher = null)
+    /// <param name="backups">The state of the backups, or <c>null</c> for backups that are on every 24 hours with nothing recorded yet</param>
+    internal OverviewPageHarness(TimeProvider clock, Dispatcher? dispatcher = null, BackupStatus? backups = null)
     {
         Clock = clock;
+        Backups = backups ?? new BackupStatus(true, TimeSpan.FromHours(24));
         Reader = new FakeOverviewReader();
         Browser = new FakeIncidentBrowser();
         Connection = new CircuitConnection();
@@ -62,6 +65,7 @@ internal sealed class OverviewPageHarness : IAsyncDisposable
         _services = new ServiceCollection().AddLogging(builder => builder.AddProvider(new ListLoggerProvider(Logger)))
                                            .AddSingleton<IOverviewReader>(Reader)
                                            .AddSingleton<IIncidentBrowser>(Browser)
+                                           .AddSingleton(Backups)
                                            .AddSingleton(Clock)
                                            .AddSingleton(Connection)
                                            .AddSingleton(Activity)
@@ -88,6 +92,11 @@ internal sealed class OverviewPageHarness : IAsyncDisposable
     /// Gets the incident browser.
     /// </summary>
     internal FakeIncidentBrowser Browser { get; }
+
+    /// <summary>
+    /// Gets the state of the backups.
+    /// </summary>
+    internal BackupStatus Backups { get; }
 
     /// <summary>
     /// Gets the connection of the circuit.
