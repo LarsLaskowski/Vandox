@@ -1,6 +1,5 @@
 namespace Vandox.Backend.Maintenance;
 
-#pragma warning disable RH2003 // Skeleton: removed with the implementation
 /// <summary>
 /// The texts of the causes of a failed backup.
 /// </summary>
@@ -15,9 +14,20 @@ public static class BackupCauseText
     /// <returns>The text</returns>
     public static string Of(BackupCause cause)
     {
-        throw new NotImplementedException();
+        return cause switch
+               {
+                   BackupCause.DirectoryMissing => "the backup directory is missing or not a directory",
+                   BackupCause.DirectoryNotWritable => "the backup directory is not writable",
+                   BackupCause.NotEnoughSpace => "not enough free space for a backup",
+                   BackupCause.VolumeFull => "the backup volume ran full",
+                   BackupCause.CheckFailed => "the integrity check failed: the database may be damaged",
+                   BackupCause.InTheWay => "a link or another entry is in the way of a backup file",
+                   BackupCause.Interrupted => "interrupted by the service's stop",
+                   BackupCause.DatabaseError => "the database could not be read",
+                   BackupCause.WriteError => "the backup file could not be written",
+                   _ => throw new ArgumentOutOfRangeException(nameof(cause), cause, "unknown cause")
+               };
     }
 
     #endregion // Methods
 }
-#pragma warning restore RH2003 // Skeleton: removed with the implementation

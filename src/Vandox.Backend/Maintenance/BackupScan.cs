@@ -22,12 +22,10 @@ public sealed class BackupScan
     /// </summary>
     public IReadOnlyList<string> Stale { get; init; } = [];
 
-#pragma warning disable S2325 // Skeleton: removed with the implementation
     /// <summary>
     /// Gets the newest backup, if any.
     /// </summary>
-    public BackupFile? Newest => null;
-#pragma warning restore S2325 // Skeleton: removed with the implementation
+    public BackupFile? Newest => Backups.MaxBy(file => file.CreatedAt);
 
     #endregion // Properties
 }

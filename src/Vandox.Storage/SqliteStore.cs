@@ -662,14 +662,13 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     }
 
     /// <summary>
-    /// Runs a statement in a writer transaction and reads every row it returns, as the work of <c>incremental_vacuum</c> is done
-    /// one row at a time.
+    /// Runs a statement in a writer transaction; <c>ExecuteNonQuery</c> steps it until it is done, so <c>incremental_vacuum</c> releases all its pages.
     /// </summary>
     /// <param name="transaction">The open transaction</param>
     /// <param name="sql">The statement</param>
     /// <param name="cancellationToken">Cancels the call</param>
-    /// <returns>A task that returns the number of rows</returns>
-    private async Task<long> ReadEveryRowAsync(SqliteTransaction transaction, string sql, CancellationToken cancellationToken)
+    /// <returns>A task that completes when the statement is done</returns>
+    private async Task ExecuteAsync(SqliteTransaction transaction, string sql, CancellationToken cancellationToken)
     {
         using var command = _writer.CreateCommand();
 
@@ -678,18 +677,7 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
         command.CommandText = sql;
 #pragma warning restore CA2100
 
-        var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-
-        await using var readerDisposal = reader.ConfigureAwait(false);
-
-        var rows = 0L;
-
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            rows++;
-        }
-
-        return rows;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1483,7 +1471,7 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
                                        {
                                            var before = await ScalarAsync(transaction, FreelistCount, token).ConfigureAwait(false);
 
-                                           await ReadEveryRowAsync(transaction, $"PRAGMA incremental_vacuum({pages.ToString(CultureInfo.InvariantCulture)})", token).ConfigureAwait(false);
+                                           await ExecuteAsync(transaction, $"PRAGMA incremental_vacuum({pages.ToString(CultureInfo.InvariantCulture)})", token).ConfigureAwait(false);
 
                                            return before - await ScalarAsync(transaction, FreelistCount, token).ConfigureAwait(false);
                                        },

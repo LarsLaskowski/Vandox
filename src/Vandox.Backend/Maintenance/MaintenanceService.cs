@@ -1,14 +1,21 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+using Vandox.Backend.Hosting;
+
 namespace Vandox.Backend.Maintenance;
 
-#pragma warning disable S4487, RH2003 // Skeleton: removed with the implementation
 /// <summary>
 /// The background job that writes the backups and returns free pages to the file system.
 /// </summary>
 public sealed class MaintenanceService : BackgroundService
 {
+    #region Constants
+
+    private static readonly TimeSpan _tick = TimeSpan.FromMinutes(5);
+
+    #endregion // Constants
+
     #region Fields
 
     private readonly BackupRunner? _backups;
@@ -40,14 +47,57 @@ public sealed class MaintenanceService : BackgroundService
 
     #endregion // Constructors
 
+    #region Methods
+
+    /// <summary>
+    /// Runs the backup runner, when backups are on, and then the vacuum runner.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token</param>
+    /// <returns>A task that completes when both have run</returns>
+    private async Task RunPassAsync(CancellationToken cancellationToken)
+    {
+        if (_backups is not null)
+        {
+            await _backups.RunIfDueAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (cancellationToken.IsCancellationRequested == false)
+        {
+            await _vacuum.RunAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    #endregion // Methods
+
     #region BackgroundService
 
     /// <inheritdoc/>
-    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        return Task.CompletedTask;
+        await Task.Yield();
+
+        if (_settings is null)
+        {
+            _logger.BackupsOff();
+        }
+
+        using var timer = new PeriodicTimer(_tick, _clock);
+
+        try
+        {
+            await _vacuum.CheckModeAsync(stoppingToken).ConfigureAwait(false);
+
+            do
+            {
+                await RunPassAsync(stoppingToken).ConfigureAwait(false);
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Stopping.
+        }
     }
 
     #endregion // BackgroundService
 }
-#pragma warning restore S4487, RH2003 // Skeleton: removed with the implementation

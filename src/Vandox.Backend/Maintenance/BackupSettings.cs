@@ -45,7 +45,21 @@ public sealed class BackupSettings
     /// <returns>The settings; <c>null</c> when no backup directory is configured</returns>
     public static BackupSettings? FromConfig(BackendConfig config)
     {
-        return new BackupSettings();
+        ArgumentNullException.ThrowIfNull(config);
+
+        if (string.IsNullOrEmpty(config.Backup.Directory))
+        {
+            return null;
+        }
+
+        return new BackupSettings
+               {
+                   Directory = config.Backup.Directory,
+                   StorageDirectory = config.Storage.Directory,
+                   Interval = config.Backup.GetInterval(),
+                   Keep = config.Backup.GetKeep(),
+                   MinFreeBytes = config.Ingest.GetMinFreeBytes()
+               };
     }
 
     #endregion // Methods

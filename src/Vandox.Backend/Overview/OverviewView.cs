@@ -133,6 +133,8 @@ public static class OverviewView
         FillFigures(model, data, now);
         FillIncidents(model, data, now);
 
+        model.Backup = OverviewBackupView.Build(data.Backup, now);
+
         return model;
     }
 

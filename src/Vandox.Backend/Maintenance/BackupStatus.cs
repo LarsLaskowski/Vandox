@@ -1,6 +1,5 @@
 namespace Vandox.Backend.Maintenance;
 
-#pragma warning disable S4487, S2325, RH2003 // Skeleton: removed with the implementation
 /// <summary>
 /// The state of the backups in memory: written by the backup runner, read by the overview page.
 /// </summary>
@@ -8,8 +7,13 @@ public sealed class BackupStatus
 {
     #region Fields
 
+    private readonly Lock _lock = new();
     private readonly bool _enabled;
     private readonly TimeSpan _interval;
+    private BackupFile? _newest;
+    private DateTimeOffset? _failedAt;
+    private BackupCause? _failedCause;
+    private DateTimeOffset? _checkFailedAt;
 
     #endregion // Fields
 
@@ -33,7 +37,24 @@ public sealed class BackupStatus
     /// <summary>
     /// Gets the current state.
     /// </summary>
-    public BackupSnapshot Current => new();
+    public BackupSnapshot Current
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return new BackupSnapshot
+                       {
+                           Enabled = _enabled,
+                           Interval = _interval,
+                           Newest = _newest,
+                           FailedAt = _failedAt,
+                           FailedCause = _failedCause,
+                           CheckFailedAt = _checkFailedAt
+                       };
+            }
+        }
+    }
 
     #endregion // Properties
 
@@ -45,7 +66,10 @@ public sealed class BackupStatus
     /// <param name="newest">The newest backup; <c>null</c> when there is none</param>
     internal void Scanned(BackupFile? newest)
     {
-        throw new NotImplementedException();
+        lock (_lock)
+        {
+            _newest = newest;
+        }
     }
 
     /// <summary>
@@ -55,7 +79,16 @@ public sealed class BackupStatus
     /// <param name="cause">The cause</param>
     internal void Failed(DateTimeOffset at, BackupCause cause)
     {
-        throw new NotImplementedException();
+        lock (_lock)
+        {
+            _failedAt = at;
+            _failedCause = cause;
+
+            if (cause == BackupCause.CheckFailed)
+            {
+                _checkFailedAt = at;
+            }
+        }
     }
 
     /// <summary>
@@ -64,9 +97,11 @@ public sealed class BackupStatus
     /// <param name="file">The backup file</param>
     internal void Written(BackupFile file)
     {
-        throw new NotImplementedException();
+        lock (_lock)
+        {
+            _newest = file;
+        }
     }
 
     #endregion // Methods
 }
-#pragma warning restore S4487, S2325, RH2003 // Skeleton: removed with the implementation
