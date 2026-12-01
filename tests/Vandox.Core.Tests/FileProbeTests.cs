@@ -128,6 +128,154 @@ public class FileProbeTests
     }
 
     /// <summary>
+    /// Entries of one file system report the same device, a separate file system another one, a link is not followed and a missing path is unknown.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC10")]
+    [TestCategory("AC11")]
+    public void FileProbeGetDeviceComparesFileSystems()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        var file = directory.Write("file.txt", "x");
+        var link = Path.Combine(directory.Path, "link");
+
+        File.CreateSymbolicLink(link, "/proc");
+
+        // Act
+        var folder = FileProbe.GetDevice(directory.Path);
+        var inside = FileProbe.GetDevice(file);
+        var linked = FileProbe.GetDevice(link);
+        var proc = FileProbe.GetDevice("/proc");
+        var missing = FileProbe.GetDevice(Path.Combine(directory.Path, "missing"));
+
+        // Assert
+        Assert.IsNotNull(folder, "the device of the directory is known");
+        Assert.AreEqual(folder, inside, "a file in the directory is on the same device");
+        Assert.AreNotEqual(folder, proc, "/proc is a file system of its own");
+        Assert.AreEqual(folder, linked, "a link is not followed: its own device, not that of /proc");
+        Assert.IsNull(missing, "a missing path has no device");
+    }
+
+    /// <summary>
+    /// The owner of an entry is the user <c>stat</c> reports, without following a link, and a file the process creates belongs to its effective user.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC7")]
+    [TestCategory("AC10")]
+    public void FileProbeGetOwnerIsEffectiveUser()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        var file = directory.Write("file.txt", "x");
+        var other = directory.Write("other.txt", "x");
+        var link = Path.Combine(directory.Path, "link");
+        var changed = Run("chown", $"4242 {other}").ExitCode == 0;
+
+        File.CreateSymbolicLink(link, other);
+
+        // Act
+        var user = FileProbe.GetEffectiveUserId();
+        var owner = FileProbe.GetOwner(file);
+        var root = FileProbe.GetOwner("/");
+        var linked = FileProbe.GetOwner(link);
+        var otherOwner = FileProbe.GetOwner(other);
+        var missing = FileProbe.GetOwner(Path.Combine(directory.Path, "missing"));
+
+        // Assert
+        Assert.AreEqual(ParseId(Run("id", "-u").Output), user, "the effective user is the one id -u reports");
+        Assert.AreEqual(user, owner, "a file the process created belongs to its effective user");
+        Assert.AreEqual(StatOwner("/"), root, "the owner of / is the one stat reports");
+        Assert.AreEqual(user, linked, "a link is not followed: the owner of the link itself");
+        Assert.AreEqual(changed ? 4242L : user, otherOwner, "the owner of a file given to another user (when the process may change it)");
+        Assert.AreEqual(StatOwner(other), otherOwner, "the owner of the other file is the one stat reports");
+        Assert.IsNull(missing, "a missing path has no owner");
+    }
+
+    /// <summary>
+    /// A path names the file behind an open handle only while it is that regular file itself: not after a swap, not through a link, not as a directory or a missing entry.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC1")]
+    [TestCategory("AC4")]
+    public void FileProbeIsSameFileMatchesOnlyTheOpenFile()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        var path = Path.Combine(directory.Path, "temp.db");
+        var moved = Path.Combine(directory.Path, "moved.db");
+        var link = Path.Combine(directory.Path, "link.db");
+        var other = directory.Write("other.db", "x");
+        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+
+        // Act
+        var same = FileProbe.IsSameFile(path, stream.SafeFileHandle);
+        var otherFile = FileProbe.IsSameFile(other, stream.SafeFileHandle);
+        var folder = FileProbe.IsSameFile(directory.Path, stream.SafeFileHandle);
+
+        File.Move(path, moved);
+        File.WriteAllText(path, "swapped");
+        File.CreateSymbolicLink(link, moved);
+
+        var swapped = FileProbe.IsSameFile(path, stream.SafeFileHandle);
+        var renamed = FileProbe.IsSameFile(moved, stream.SafeFileHandle);
+        var linked = FileProbe.IsSameFile(link, stream.SafeFileHandle);
+        var missing = FileProbe.IsSameFile(Path.Combine(directory.Path, "missing.db"), stream.SafeFileHandle);
+
+        // Assert
+        Assert.IsTrue(same, "the path of the open file");
+        Assert.IsFalse(otherFile, "another file");
+        Assert.IsFalse(folder, "a directory");
+        Assert.IsFalse(swapped, "a new file at the old name");
+        Assert.IsTrue(renamed, "the open file under its new name");
+        Assert.IsFalse(linked, "a link to the open file is not followed");
+        Assert.IsFalse(missing, "a missing entry");
+    }
+
+    /// <summary>
+    /// Reads the owner of a path with <c>stat</c>, not following a link.
+    /// </summary>
+    /// <param name="path">The path</param>
+    /// <returns>The user ID</returns>
+    private static long StatOwner(string path)
+    {
+        return ParseId(Run("stat", $"-c %u {path}").Output);
+    }
+
+    /// <summary>
+    /// Parses the numeric output of a system tool.
+    /// </summary>
+    /// <param name="output">The output</param>
+    /// <returns>The number</returns>
+    private static long ParseId(string output)
+    {
+        return long.Parse(output.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Runs a system tool and returns its exit code and standard output.
+    /// </summary>
+    /// <param name="program">The program</param>
+    /// <param name="arguments">The arguments</param>
+    /// <returns>The exit code and the output</returns>
+    private static (int ExitCode, string Output) Run(string program, string arguments)
+    {
+        var start = new ProcessStartInfo(program, arguments)
+                    {
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true
+                    };
+
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd();
+
+        process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        return (process.ExitCode, output);
+    }
+
+    /// <summary>
     /// Creates a FIFO with the system tool.
     /// </summary>
     /// <param name="path">The path of the FIFO</param>
