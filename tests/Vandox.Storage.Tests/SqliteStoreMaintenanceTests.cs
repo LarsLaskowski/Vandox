@@ -420,7 +420,7 @@ public class SqliteStoreMaintenanceTests
     }
 
     /// <summary>
-    /// When the target holds more bytes than the staging file, the copy ends in a store error that names the two lengths, and the staging file is removed.
+    /// When the target holds more bytes than the staging file, the copy ends in an I/O error that names the two lengths, and the staging file is removed.
     /// </summary>
     /// <returns>A task that completes when the test is done</returns>
     [TestMethod]
@@ -440,12 +440,35 @@ public class SqliteStoreMaintenanceTests
         target.SetLength(4L * 1024 * 1024);
 
         // Act
-        var failure = await Assert.ThrowsExactlyAsync<StoreException>(() => store.CopyToAsync(target, TestContext.CancellationToken), "a target longer than the copy is refused");
+        var failure = await Assert.ThrowsExactlyAsync<IOException>(() => store.CopyToAsync(target, TestContext.CancellationToken), "a target longer than the copy is refused");
 
         // Assert
-        Assert.StartsWith("store: backup: the copy is 4194304 bytes, the staging file ", failure.Message, "the message names the lengths");
-        Assert.IsInstanceOfType<IOException>(failure.InnerException, "the cause is the length mismatch");
-        Assert.IsFalse(failure.IsFull, "a mismatch is not a full volume");
+        Assert.StartsWith("the copy is 4194304 bytes, the staging file ", failure.Message, "the message names the lengths");
+        AssertStaging(storage.Path, linkPlanted: false);
+    }
+
+    /// <summary>
+    /// A target on a full volume fails the copy with the target's own <see cref="IOException"/>, its errno <c>ENOSPC</c> (28) intact and not wrapped in a
+    /// store error, and the staging file and its journal are removed.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public async Task SqliteStoreCopyToPassesFullTargetErrorUnwrapped()
+    {
+        // Arrange
+        using var storage = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(storage.Path, TestContext.CancellationToken);
+
+        await MaintenanceSamples.WriteRecordsAsync(store, 50, TestContext.CancellationToken);
+
+        await using var target = new FileStream("/dev/full", FileMode.Open, FileAccess.Write);
+
+        // Act
+        var failure = await Assert.ThrowsExactlyAsync<IOException>(() => store.CopyToAsync(target, TestContext.CancellationToken), "the error of the full target, not a store error");
+
+        // Assert
+        Assert.AreEqual(28, failure.HResult, "the errno ENOSPC");
         AssertStaging(storage.Path, linkPlanted: false);
     }
 

@@ -181,7 +181,7 @@ public class VacuumRunnerTests
         await runner.RunAsync(TestContext.CancellationToken);
 
         // Assert
-        List<string> warnings = incremental ? [] : ["vacuum mode not incremental"];
+        List<string> warnings = incremental ? [] : ["vacuum mode not incremental space is not returned to the volume until vandoxd compact has run with the service stopped"];
 
         Assert.AreEqual(incremental, checkedMode, "the check reports the mode");
         Assert.AreSequenceEqual(warnings, [.. logger.Messages.Where((_, position) => logger.Entries[position].EventId.Id == NotIncrementalEventId && logger.Entries[position].Level == LogLevel.Warning)], "one warning only when the mode is not incremental");

@@ -624,16 +624,19 @@ public class BackupRunnerTests
     }
 
     /// <summary>
-    /// A failed backup logs its cause and the message of the exception, which is empty for a failed check and a refusal for space.
+    /// A failed backup logs its cause and the message of the exception; a failure without an exception (a failed check, a refusal for space, an entry in
+    /// the way, the service's stop) logs the text of its cause instead.
     /// </summary>
     /// <param name="scenario">The failure to arrange</param>
     /// <param name="expected">The expected line</param>
     /// <returns>A task that completes when the test is done</returns>
     [TestMethod]
     [TestCategory("AC10")]
-    [DataRow("check-failed", "backup failed CheckFailed ")]
+    [DataRow("check-failed", "backup failed CheckFailed the integrity check failed: the database may be damaged")]
     [DataRow("database-error", "backup failed DatabaseError store: backup: disk I/O error")]
-    [DataRow("no-space", "backup failed NotEnoughSpace ")]
+    [DataRow("no-space", "backup failed NotEnoughSpace not enough free space for a backup")]
+    [DataRow("directory-at-final", "backup failed InTheWay a link or another entry is in the way of a backup file")]
+    [DataRow("interrupted", "backup failed Interrupted interrupted by the service's stop")]
     public async Task BackupRunnerLogsFailureWithCauseAndError(string scenario, string expected)
     {
         // Arrange
@@ -644,7 +647,7 @@ public class BackupRunnerTests
         var runner = Runner();
 
         // Act
-        await runner.RunIfDueAsync(TestContext.CancellationToken);
+        await RunAllowingCancelAsync(runner, stop.Token);
 
         // Assert
         Assert.AreSequenceEqual([expected], Messages(FailedEventId), "the cause and the error");
