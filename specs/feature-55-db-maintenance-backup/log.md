@@ -40,3 +40,5 @@ are quoted in full.
 | 2026-12-01 23:15 | 6 Project text (G3) | Orchestrator | wrote the area-9 text of the Dev's report into .squad/project.md (tasks.md row 10) |
 | 2026-12-01 23:15 | 6 Coverage (G3) | Tester | RESULT: DONE — ScriptedMaintenanceStore documented in docs/UNIT_TESTS.md; Deferred: none (opus/medium · 1,797 tokens · 3 tool uses · 14 s · 8 in · 988 out · 374,881 cache read · 188,342 cache write · 518,239 weighted · continued from 6 Coverage (G2)) |
 | 2026-12-02 16:58 | 7 Gate stamp | Orchestrator | PASS on 75d6ee88cfb5a7a68f11819e879f4e4e99917be0 (tier security): Format check pass; Analyzer gate pass; Test with coverage pass; Coverage gate pass; decision-check.py pass; scope-check.py pass · figure-check.py 0 hit(s) |
+| 2026-12-02 16:58 | 6 Documentation | Orchestrator | written in 6 Implement (G3) |
+| 2026-12-02 16:58 | 7 Early draft PR | Orchestrator | https://github.com/LarsLaskowski/Vandox/pull/521 |
