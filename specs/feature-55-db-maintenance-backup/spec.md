@@ -84,7 +84,7 @@ inside the file, but it never shrinks: the database has no `auto_vacuum` (record
 
 ## Non-functional requirements
 
-- N1: A backup never blocks ingest; the write criterion ([Storage](../../docs/areas/storage.md), *Write throughput*) holds while one runs.
+- N1: A backup never blocks ingest; while one runs, the median batch time of the write scenario ([Storage](../../docs/areas/storage.md), *Write throughput*) is at most twice its median without a backup on the same host.
 - N2: A backup, its check, a vacuum step and `vandoxd compact` hold memory independent of the file size, within the 512 MiB container
   limit, and stage no copy of the database in the `tmpfs` on `/tmp`.
 - N3: New options `backup.directory` (default none: off), `backup.interval` (`24h`), `backup.keep` (`7`), with rules and error texts in
@@ -200,3 +200,4 @@ Devil's Advocate, spec challenge (2 major, 7 minor):
 | Criterion | Change | Reason | Step | Decided by |
 | --------- | ------ | ------ | ---- | ---------- |
 | AC11 | The space of E12 also counts the staging copy on the storage file system (with `ingest.min_free` after it); two file systems count as one unless shown different. The install guide's figure becomes `backup.keep` + 2 while a backup runs. | Security plan review: SQLite reopens a `/proc/self/fd` target by name, so the copy is made in the storage directory (record 0234); `st_dev` differs between Synology subvolumes of one volume. | 2b Plan revise | Product Manager |
+| N1 | The absolute bar (the write criterion's under 1 s while a backup runs) becomes a relative bound: the median of the run medians during a backup is at most 2× the median of the alone medians on the same host. | On the reference host the alone median was already above 1 s (1,286 ms), so the absolute bar could not judge a backup's effect; measured 1.06×. | 7 Manual test | Product Manager |

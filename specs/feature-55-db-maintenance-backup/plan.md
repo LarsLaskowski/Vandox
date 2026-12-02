@@ -351,7 +351,7 @@ Dev, after the code is green, against the code:
   was not necessarily written or checked by the service, so restore only from a folder only the container's user can write; the
   space figure of E12 (`backup.keep` + 2 while a backup runs);
 - `docs/BENCHMARKS.md`: a *Backup* section with the `--backup` procedure and the Dev's dev-host row; after the dry run (Lead,
-  *Benchmark*): the criterion measured with the write scenario during a real backup (its procedure and pass condition), `--backup` as
+  *Benchmark*): the criterion measured with the write scenario during a real backup (its procedure and the PM's 2× pass condition), `--backup` as
   the backup's effect (ratio, a 1 GB store, no verdict), the reference row of the dry run, the real backup's duration and the result of
   the PM's run;
 - `tools/Vandox.StorageBenchmark/BackupBenchmark.cs`: the verdict line and its constant removed (Dev);

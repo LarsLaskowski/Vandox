@@ -156,5 +156,5 @@ stored text. `compact` writes its lines with the logger `vandoxd`, the rest with
 
 `Vandox.Backend`: `MaintenanceService` (the loop), `BackupRunner`, `BackupFolder`, `BackupStatus`, `VacuumRunner`, `CompactCommand`.
 `Vandox.Storage`: `DatabaseCopy` (staging copy and check), `DatabaseCompactor`, `SqliteStore` (`IMaintenanceStore`). `Vandox.Core`:
-`BackupConfig`, `FileProbe`. The backup's effect on the write criterion is measured with `tools/Vandox.StorageBenchmark --backup`
-(`docs/BENCHMARKS.md`, *Backup*).
+`BackupConfig`, `FileProbe`. While a backup runs, the median batch time of the write scenario stays at most twice its median without a backup on the
+same host (`docs/BENCHMARKS.md`, *Backup*); `tools/Vandox.StorageBenchmark --backup` shows the backup's own effect.
