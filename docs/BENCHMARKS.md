@@ -182,7 +182,7 @@ The effect of the `auto_vacuum` mode is the first scenario of *Storage write thr
 | `--backup`, 1 GiB store, median of five batches alone | development host (4 vCPU) | Intel Xeon 2.10 GHz | 2026-12-01 | 1,030 ms (856 to 1,030 ms over runs) |
 | `--backup`, median of the batches during a copy | development host (4 vCPU) | Intel Xeon 2.10 GHz | 2026-12-01 | 893 ms; single batches up to 1.8 s |
 | `--backup`, duration of one copy of 1 GiB (`VACUUM INTO`, check and byte copy) | development host (4 vCPU) | Intel Xeon 2.10 GHz | 2026-12-01 | 29.6 s |
-| `--backup`, median of five batches alone (self-contained build of `75d6ee8` on `/volume2`, the `vandoxd` container running beside it) | reference NAS | Celeron J3455 | 2026-12-02 | 3,874 / 3,975 / 3,875 / 3,788 / 4,040 ms, median 3,875 ms |
+| `--backup`, median of five batches alone (self-contained build of `75d6ee8` on the SSD data volume, the `vandoxd` container running beside it) | reference NAS | Celeron J3455 | 2026-12-02 | 3,874 / 3,975 / 3,875 / 3,788 / 4,040 ms, median 3,875 ms |
 | `--backup`, batches during a copy | reference NAS | Celeron J3455 | 2026-12-02 | 24 batches, median 4,638 ms (1.20 times), slowest 6,544 ms, all in `VACUUM INTO` and the check (110.1 s) |
 | `--backup`, byte copy of 888 MiB | reference NAS | Celeron J3455 | 2026-12-02 | 2.8 s, no batch in it |
 | real backup of the dry run, ingest running | reference NAS | Celeron J3455 | 2026-12-02 | 13.76 GB in 771.9 s (about 56 s per GB) |
