@@ -13,6 +13,11 @@ public sealed class VacuumRunner
     #region Constants
 
     /// <summary>
+    /// The remedy named in the log line of a database that is not in incremental vacuum mode.
+    /// </summary>
+    internal const string CompactRemedy = "space is not returned to the volume until vandoxd compact has run with the service stopped";
+
+    /// <summary>
     /// The free space, in bytes, from which a pass releases pages: 16 MiB.
     /// </summary>
     private const long ThresholdBytes = 16L << 20;
@@ -62,7 +67,7 @@ public sealed class VacuumRunner
 
             if (state.Incremental == false)
             {
-                _logger.VacuumNotIncremental();
+                _logger.VacuumNotIncremental(CompactRemedy);
             }
 
             return state.Incremental;

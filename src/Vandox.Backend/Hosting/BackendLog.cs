@@ -743,8 +743,9 @@ internal static partial class BackendLog
     /// Logs that the database is not in incremental vacuum mode.
     /// </summary>
     /// <param name="logger">The logger</param>
-    [LoggerMessage(EventId = 93, Level = LogLevel.Warning, Message = "vacuum mode not incremental")]
-    internal static partial void VacuumNotIncremental(this ILogger logger);
+    /// <param name="remedy">What the operator does about it</param>
+    [LoggerMessage(EventId = 93, Level = LogLevel.Warning, Message = "vacuum mode not incremental {Remedy}")]
+    internal static partial void VacuumNotIncremental(this ILogger logger, string remedy);
 
     /// <summary>
     /// Logs that a vacuum pass released bytes.

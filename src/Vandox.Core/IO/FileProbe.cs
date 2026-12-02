@@ -142,6 +142,18 @@ public static partial class FileProbe
     }
 
     /// <summary>
+    /// Creates a new file exclusively with mode <c>0600</c> and opens it for writing.
+    /// </summary>
+    /// <param name="path">The path of the file that must not exist</param>
+    /// <returns>The stream of the new file</returns>
+    public static FileStream CreateExclusive(string path)
+    {
+#pragma warning disable RH2003 // Skeleton: removed with the implementation
+        throw new NotImplementedException();
+#pragma warning restore RH2003
+    }
+
+    /// <summary>
     /// Returns the device of the file system holding a path, not following a link in the last element.
     /// </summary>
     /// <param name="path">The path</param>
