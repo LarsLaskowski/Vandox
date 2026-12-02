@@ -54,4 +54,4 @@ staging file is deleted after every attempt. The rules are in [Database maintena
   the bytes never leave the created file, so the swap reaches only names inside that folder. A file in a folder others can write was
   not necessarily written or checked by the service; the restore guide says to restore only from a folder only the container's user
   can write.
-- The copy is two stages (`VACUUM INTO`, then the byte copy); the write criterion is measured while both run.
+- The copy is two stages (`VACUUM INTO`, then the byte copy); the write criterion is measured while both run, against a bound relative to the same host's alone median (at most 2×, Product Manager, 2026-12-02); measured 1.06× on the reference host.
