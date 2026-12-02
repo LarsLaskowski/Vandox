@@ -24,6 +24,11 @@ internal sealed class ListLogger : ILogger
     /// </summary>
     internal List<Exception?> Exceptions { get; } = [];
 
+    /// <summary>
+    /// Gets the named values of each message, empty when the state carries none, in the order of <see cref="Messages"/>.
+    /// </summary>
+    internal List<IReadOnlyDictionary<string, object?>> Attributes { get; } = [];
+
     #endregion // Properties
 
     #region ILogger
@@ -47,6 +52,7 @@ internal sealed class ListLogger : ILogger
         Messages.Add(formatter(state, exception));
         Entries.Add((logLevel, eventId));
         Exceptions.Add(exception);
+        Attributes.Add(state is IEnumerable<KeyValuePair<string, object?>> values ? values.ToDictionary(pair => pair.Key, pair => pair.Value) : new Dictionary<string, object?>());
     }
 
     #endregion // ILogger

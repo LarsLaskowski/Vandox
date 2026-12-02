@@ -233,6 +233,71 @@ public class FileProbeTests
     }
 
     /// <summary>
+    /// An exclusive create makes a new file with mode <c>0600</c> that is open for writing, and refuses with an <see cref="IOException"/> any entry at the
+    /// name: a regular file, a directory, a link to a missing target and a link to a file outside, whose target stays untouched.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC1")]
+    public void FileProbeCreateExclusiveCreatesPrivateFileAndRefusesEntries()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        using var outside = new TempDirectory();
+        var created = Path.Combine(directory.Path, "new.db.tmp");
+        var regular = directory.Write("regular.db.tmp", "regular");
+        var folder = Path.Combine(directory.Path, "folder.db.tmp");
+        var dangling = Path.Combine(directory.Path, "dangling.db.tmp");
+        var linked = Path.Combine(directory.Path, "linked.db.tmp");
+        var target = outside.Write("target.txt", "outside");
+        var targetMode = File.GetUnixFileMode(target);
+
+        Directory.CreateDirectory(folder);
+        File.CreateSymbolicLink(dangling, Path.Combine(outside.Path, "missing.txt"));
+        File.CreateSymbolicLink(linked, target);
+
+        // Act
+        using (var stream = FileProbe.CreateExclusive(created))
+        {
+            stream.Write("x"u8);
+        }
+
+        string[] refused = [regular, folder, dangling, linked];
+        var refusals = refused.Select(Refusal).ToList();
+
+        // Assert
+        Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(created), "the new file has mode 0600");
+        Assert.AreEqual("x", File.ReadAllText(created), "the new file is open for writing");
+        Assert.AreSequenceEqual(["IOException", "IOException", "IOException", "IOException"], refusals, "a regular file, a directory, a link to a missing target and a link to a file outside are refused");
+        Assert.AreEqual("regular", File.ReadAllText(regular), "the regular file is untouched");
+        Assert.AreEqual(FileKind.Missing, FileProbe.GetKind(Path.Combine(outside.Path, "missing.txt"), followLinks: false), "nothing is created at the missing target");
+        Assert.AreEqual("outside", File.ReadAllText(target), "the target of the link is untouched");
+        Assert.AreEqual(targetMode, File.GetUnixFileMode(target), "the mode of the target of the link is untouched");
+    }
+
+    /// <summary>
+    /// Creates a file exclusively and names the kind of exception that refused it.
+    /// </summary>
+    /// <param name="path">The path</param>
+    /// <returns><c>IOException</c> for any <see cref="IOException"/>, the type name of another exception, or <c>created</c></returns>
+    private static string Refusal(string path)
+    {
+        try
+        {
+            using var stream = FileProbe.CreateExclusive(path);
+
+            return "created";
+        }
+        catch (IOException)
+        {
+            return nameof(IOException);
+        }
+        catch (Exception exception) when (exception is NotImplementedException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return exception.GetType().Name;
+        }
+    }
+
+    /// <summary>
     /// Reads the owner of a path with <c>stat</c>, not following a link.
     /// </summary>
     /// <param name="path">The path</param>

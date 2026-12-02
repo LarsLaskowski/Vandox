@@ -182,9 +182,11 @@ public class VacuumRunnerTests
 
         // Assert
         List<string> warnings = incremental ? [] : ["vacuum mode not incremental space is not returned to the volume until vandoxd compact has run with the service stopped"];
+        List<object?> remedies = incremental ? [] : [VacuumRunner.CompactRemedy];
 
         Assert.AreEqual(incremental, checkedMode, "the check reports the mode");
         Assert.AreSequenceEqual(warnings, [.. logger.Messages.Where((_, position) => logger.Entries[position].EventId.Id == NotIncrementalEventId && logger.Entries[position].Level == LogLevel.Warning)], "one warning only when the mode is not incremental");
+        Assert.AreSequenceEqual(remedies, [.. logger.Attributes.Where((_, position) => logger.Entries[position].EventId.Id == NotIncrementalEventId).Select(values => values.GetValueOrDefault("Remedy"))], "the remedy as its own attribute");
         Assert.DoesNotContain(ScriptedMaintenanceStore.Step, store.Calls, "no step");
         Assert.DoesNotContain(ScriptedMaintenanceStore.Checkpoint, store.Calls, "no checkpoint");
     }
