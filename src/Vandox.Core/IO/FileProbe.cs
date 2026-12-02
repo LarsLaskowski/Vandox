@@ -146,11 +146,22 @@ public static partial class FileProbe
     /// </summary>
     /// <param name="path">The path of the file that must not exist</param>
     /// <returns>The stream of the new file</returns>
+    /// <exception cref="IOException">An entry exists at the path</exception>
     public static FileStream CreateExclusive(string path)
     {
-#pragma warning disable RH2003 // Skeleton: removed with the implementation
-        throw new NotImplementedException();
-#pragma warning restore RH2003
+        var options = new FileStreamOptions
+                      {
+                          Mode = FileMode.CreateNew,
+                          Access = FileAccess.Write,
+                          Share = FileShare.None
+                      };
+
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(path, options);
     }
 
     /// <summary>

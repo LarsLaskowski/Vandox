@@ -20,8 +20,6 @@ internal static partial class BackupFolder
 
     private const string TemporarySuffix = ".tmp";
 
-    private const UnixFileMode PrivateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-
     private static readonly TimeSpan _futureTolerance = TimeSpan.FromMinutes(5);
 
     #endregion // Constants
@@ -153,19 +151,7 @@ internal static partial class BackupFolder
     /// <exception cref="IOException">An entry exists at the name</exception>
     internal static FileStream CreateTemporary(string directory, string name)
     {
-        var options = new FileStreamOptions
-                      {
-                          Mode = FileMode.CreateNew,
-                          Access = FileAccess.Write,
-                          Share = FileShare.None
-                      };
-
-        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-        {
-            options.UnixCreateMode = PrivateMode;
-        }
-
-        return new FileStream(Path.Combine(directory, name), options);
+        return FileProbe.CreateExclusive(Path.Combine(directory, name));
     }
 
     /// <summary>

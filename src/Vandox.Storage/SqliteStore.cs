@@ -418,25 +418,33 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     }
 
     /// <summary>
-    /// Copies a checked staging file into the open target from its start; the staging file is opened without following a link
-    /// and is removed afterwards.
+    /// Copies a checked staging file into the open target from its start in blocks; the staging file is opened without following a
+    /// link and is removed afterwards.
     /// </summary>
     /// <param name="staging">The path of the staging file</param>
     /// <param name="target">The file to write</param>
     /// <param name="cancellationToken">Cancels the copy between two blocks</param>
     /// <returns>A task that completes when the target holds the copy</returns>
-    /// <exception cref="IOException">The target and the staging file differ in length afterwards</exception>
+    /// <exception cref="StoreException">The staging file cannot be opened, read or removed</exception>
+    /// <exception cref="IOException">The target cannot be written, or differs in length from the staging file afterwards</exception>
     private static async Task CopyStagingAsync(string staging, FileStream target, CancellationToken cancellationToken)
     {
         try
         {
-            var source = FileProbe.OpenRegular(staging, followLinks: false);
+            var source = OpenStaging(staging);
 
             await using var sourceDisposal = source.ConfigureAwait(false);
 
             target.Position = 0;
 
-            await source.CopyToAsync(target, CopyBufferBytes, cancellationToken).ConfigureAwait(false);
+            var buffer = new byte[CopyBufferBytes];
+            int read;
+
+            while ((read = await ReadStagingAsync(source, buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            }
+
             await target.FlushAsync(cancellationToken).ConfigureAwait(false);
 
             if (target.Length != source.Length)
@@ -446,7 +454,82 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
         }
         finally
         {
+            RemoveStagingWrapped(staging);
+        }
+    }
+
+    /// <summary>
+    /// Opens the staging file without following a link.
+    /// </summary>
+    /// <param name="staging">The path of the staging file</param>
+    /// <returns>The stream</returns>
+    /// <exception cref="StoreException">The file cannot be opened</exception>
+    private static FileStream OpenStaging(string staging)
+    {
+        try
+        {
+            return FileProbe.OpenRegular(staging, followLinks: false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new StoreException($"{BackupContext}: {exception.Message}", exception);
+        }
+    }
+
+    /// <summary>
+    /// Reads the next block of the staging file.
+    /// </summary>
+    /// <param name="source">The staging file</param>
+    /// <param name="buffer">The block</param>
+    /// <param name="cancellationToken">Cancels the read</param>
+    /// <returns>The number of bytes read, zero at the end</returns>
+    /// <exception cref="StoreException">The file cannot be read</exception>
+    private static async Task<int> ReadStagingAsync(FileStream source, byte[] buffer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new StoreException($"{BackupContext}: {exception.Message}", exception);
+        }
+    }
+
+    /// <summary>
+    /// Removes the staging file.
+    /// </summary>
+    /// <param name="staging">The path of the staging file</param>
+    /// <exception cref="StoreException">The file cannot be removed</exception>
+    private static void RemoveStagingWrapped(string staging)
+    {
+        try
+        {
             DatabaseCopy.RemoveStaging(staging);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new StoreException($"{BackupContext}: {exception.Message}", exception);
+        }
+    }
+
+    /// <summary>
+    /// Writes the checked copy into the staging file.
+    /// </summary>
+    /// <param name="source">The open connection to the database</param>
+    /// <param name="staging">The path of the staging file</param>
+    /// <param name="cancellationToken">Cancels the copy</param>
+    /// <returns>The outcome of the check</returns>
+    /// <exception cref="StoreException">The staging file cannot be written</exception>
+    private async Task<BackupCopyOutcome> WriteStagingAsync(SqliteConnection source, string staging, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await DatabaseCopy.WriteAsync(source, staging, CopyStepTaken, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new StoreException($"{BackupContext}: {exception.Message}", exception);
         }
     }
 
@@ -1423,7 +1506,7 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
 
             await source.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-            var outcome = await DatabaseCopy.WriteAsync(source, staging, CopyStepTaken, cancellationToken).ConfigureAwait(false);
+            var outcome = await WriteStagingAsync(source, staging, cancellationToken).ConfigureAwait(false);
 
             if (outcome == BackupCopyOutcome.Passed)
             {
@@ -1435,10 +1518,6 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
         catch (SqliteException exception)
         {
             throw ReaderQuery.Translate(exception, BackupContext, cancellationToken);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            throw new StoreException($"{BackupContext}: {exception.Message}", exception);
         }
     }
 

@@ -159,19 +159,7 @@ internal static class DatabaseCopy
     /// <param name="stagingPath">The path of the staging file</param>
     private static void CreateStaging(string stagingPath)
     {
-        var options = new FileStreamOptions
-                      {
-                          Mode = FileMode.CreateNew,
-                          Access = FileAccess.Write,
-                          Share = FileShare.None
-                      };
-
-        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-        {
-            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        }
-
-        using var stream = new FileStream(stagingPath, options);
+        using var stream = FileProbe.CreateExclusive(stagingPath);
     }
 
     /// <summary>

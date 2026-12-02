@@ -283,7 +283,7 @@ public sealed class BackupRunner
 
         _lastFailure = now;
         _status.Failed(now, cause);
-        _logger.BackupFailed(cause.ToString(), error);
+        _logger.BackupFailed(cause.ToString(), error.Length == 0 ? BackupCauseText.Of(cause) : error);
     }
 
     /// <summary>

@@ -55,19 +55,7 @@ internal static class DatabaseFile
     {
         try
         {
-            var options = new FileStreamOptions
-                          {
-                              Mode = FileMode.CreateNew,
-                              Access = FileAccess.ReadWrite,
-                              Share = FileShare.ReadWrite
-                          };
-
-            if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-            {
-                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            }
-
-            using var stream = new FileStream(path, options);
+            using var stream = FileProbe.CreateExclusive(path);
 
             return true;
         }
