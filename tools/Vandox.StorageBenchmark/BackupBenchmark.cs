@@ -28,7 +28,6 @@ internal static class BackupBenchmark
     private const long TargetBytes = 1024L * 1024 * 1024;
     private const int FillSize = 10000;
     private const int PollMilliseconds = 20;
-    private const double CriterionMilliseconds = 1000;
     private const string AgentId = "benchmark";
     private const string BootId = "0123abcd-0123-0123-0123-0123456789ab";
 
@@ -105,7 +104,6 @@ internal static class BackupBenchmark
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"median of {all.Count} batches during a copy: {medianDuring:F0} ms ({medianDuring / medianAlone:F2} times), slowest {all.Max():F0} ms"));
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  during VACUUM INTO and the check: median {Median(vacuum):F0} ms ({vacuum.Count} batches)"));
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  during the byte copy: median {Median(bytes):F0} ms ({bytes.Count} batches)"));
-        Console.WriteLine(medianDuring < CriterionMilliseconds && Median(vacuum) < CriterionMilliseconds && (bytes.Count == 0 || Median(bytes) < CriterionMilliseconds) ? "write criterion during a copy (median of the batches under 1000 ms, each stage too): met" : "write criterion during a copy (median of the batches under 1000 ms, each stage too): NOT met");
     }
 
     /// <summary>

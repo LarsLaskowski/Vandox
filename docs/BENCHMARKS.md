@@ -136,14 +136,32 @@ removes its database afterwards and asserts nothing.
 ## Backup
 
 Criterion (issue #55, [0234](decisions/0234-backups-are-made-with-vacuum-into-a-staging-file-in-the-storage-directory-and-copied-into-an-exclusively-created-file.md)):
-the write criterion of *Storage write throughput* holds while a backup runs: the median of five batches of 10,000 records stays under one
-second on the reference host while the backup's two stages run, the `VACUUM INTO` of the staging copy with its integrity check, and the byte
-copy into the backup file. The `auto_vacuum` mode of new databases (incremental) must not slow the write path by more than 3 per cent.
+the write criterion of *Storage write throughput* holds while a backup runs: it is measured with the write scenario of that section (a fresh store,
+the median of five batches of 10,000 records under one second) on the volume of `data/`, while the backend makes a real backup (its two stages, the
+`VACUUM INTO` of the staging copy with its integrity check, and the byte copy into the backup file). The `auto_vacuum` mode of new databases (incremental) must not slow the write path by more than 3 per cent.
 
 ### Procedure
 
-`tools/Vandox.StorageBenchmark` has a scenario for it. On the data volume of the reference host (the staging copy and the backup file need
-about twice the size of the store there in addition), with an existing folder on that volume:
+On the reference host, with the self-contained build of the head (`publish-sc`) and `BENCH` an empty folder on the volume of `data/` and `backups/`,
+while the `vandoxd` container runs:
+
+1. Three runs alone, no backup: `publish-sc/Vandox.StorageBenchmark "$BENCH"`.
+2. Make a backup due: move the backups out of `backups/` (or delete the one of the dry run), then
+   `START=$(date -u +%Y-%m-%dT%H:%M:%SZ)` and `sudo docker restart vandoxd`; the first tick makes the backup.
+3. At once, until the backend logs the backup:
+
+   ```bash
+   until sudo docker logs --since "$START" vandoxd 2>&1 | grep -q 'backup written'; do date -u +%T; publish-sc/Vandox.StorageBenchmark "$BENCH"; done
+   ```
+
+4. Report the volume type (SSD or HDD), every run's median with its start time, and the time and seconds of event 89 (`backup written`); then put the
+   backups back.
+
+Pass condition, fixed before the run: only runs ending before event 89 count, and at least five. The median of the alone medians and the median of the
+counted medians are both under 1,000 ms: the criterion is met. Alone at or above 1 s: the run is void and the criterion goes to the Product Manager as
+a bound relative to the alone median. Alone under and during at or above 1 s: the backup's two stages are paced.
+
+`--backup` measures the backup's own effect, not the criterion:
 
 ```bash
 dotnet publish/Vandox.StorageBenchmark.dll <existing folder on the data volume> --backup [--size N]
@@ -151,8 +169,9 @@ dotnet publish/Vandox.StorageBenchmark.dll <existing folder on the data volume> 
 
 The program builds a store of about 1 GiB in a subfolder, times five batches of `N` metric points (default 10,000) while nothing else runs, then
 five more batches while `CopyToAsync` of the store runs into a file created beside it (`CreateNew`; restarted until the five batches have ended and
-one copy has finished). It prints each batch with the stage the copy was in (`VACUUM INTO` and check, byte copy), the medians alone, during
-a copy and per stage, the seconds of each copy stage, and whether the criterion was met; it removes the subfolder afterwards and asserts nothing.
+one copy has finished). Its batches write into that 1 GiB store, so its times are not those of the write criterion. It prints each batch with the stage
+the copy was in (`VACUUM INTO` and check, byte copy), the medians alone, during a copy and per stage, their ratio and the seconds of each copy stage; it
+prints no verdict, removes the subfolder afterwards and asserts nothing.
 The effect of the `auto_vacuum` mode is the first scenario of *Storage write throughput*, run before and after the change of the pragma.
 
 ### Results
@@ -163,15 +182,22 @@ The effect of the `auto_vacuum` mode is the first scenario of *Storage write thr
 | `--backup`, 1 GiB store, median of five batches alone | development host (4 vCPU) | Intel Xeon 2.10 GHz | 2026-12-01 | 1,030 ms (856 to 1,030 ms over runs) |
 | `--backup`, median of the batches during a copy | development host (4 vCPU) | Intel Xeon 2.10 GHz | 2026-12-01 | 893 ms; single batches up to 1.8 s |
 | `--backup`, duration of one copy of 1 GiB (`VACUUM INTO`, check and byte copy) | development host (4 vCPU) | Intel Xeon 2.10 GHz | 2026-12-01 | 29.6 s |
+| `--backup`, median of five batches alone (self-contained build of `75d6ee8` on `/volume2`, the `vandoxd` container running beside it) | reference NAS | Celeron J3455 | 2026-12-02 | 3,874 / 3,975 / 3,875 / 3,788 / 4,040 ms, median 3,875 ms |
+| `--backup`, batches during a copy | reference NAS | Celeron J3455 | 2026-12-02 | 24 batches, median 4,638 ms (1.20 times), slowest 6,544 ms, all in `VACUUM INTO` and the check (110.1 s) |
+| `--backup`, byte copy of 888 MiB | reference NAS | Celeron J3455 | 2026-12-02 | 2.8 s, no batch in it |
+| real backup of the dry run, ingest running | reference NAS | Celeron J3455 | 2026-12-02 | 13.76 GB in 771.9 s (about 56 s per GB) |
+| `compact` of the dry run | reference NAS | Celeron J3455 | 2026-12-02 | 14,159,310,848 to 13,764,177,920 bytes |
 
 The difference of the pragma (3.1 to 3.8 per cent) lies within the run-to-run spread of the storage benchmark on the development host (about
 15 per cent either way), so it is not a measured slowdown; the Lead decided to accept it as noise. The batches during a copy were not slower than
 those alone (the median alone is the larger of the two in these runs); `VACUUM INTO` and the byte copy take no writer lock. The "alone" median of
 this scenario, on a store of 1 GiB, is itself near one second on the development host: the comparison that counts is the one between "alone" and
 "during a copy", and the criterion on the reference host.
-The reference host (Celeron J3455, SSD volume of the NAS) has not been measured; its row is added from the dry run of the guide. At or above one
-second there during a copy, the backup's two stages are paced (a pause after each 1 MiB block and in the progress handler of the
-`VACUUM INTO`) at the cost of a longer snapshot and a larger `-wal`.
+On the reference NAS the `--backup` baseline alone is near 3.9 s: the 1 GiB store is not the write scenario's fresh one, so the bar of one second does not
+apply to this scenario; its ratio does (1.20 times). The Lead decided that the criterion stays as worded and is measured with the procedure above, the
+write scenario during a real backup; that run is not yet made. Only if the alone medians are under 1 s and the medians during the backup are at or above
+1 s, the backup's two stages are paced (a pause after each 1 MiB block and in the progress handler of the `VACUUM INTO`) at the cost of a longer snapshot
+and a larger `-wal`.
 
 ## Retention steps
 

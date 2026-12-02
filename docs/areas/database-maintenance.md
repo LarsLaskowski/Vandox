@@ -19,8 +19,8 @@ connections in [Storage](storage.md), the removal of expired data in [Retention 
 - **After a failure** the next attempt starts one hour later at the earliest, within one run of the service; a restart forgets the
   failure and may retry at once. The hour starts at the failed attempt; a scan that fails counts as a failed attempt and is logged once
   within that hour.
-- **Names.** A backup is `vandox-<yyyyMMddTHHmmssZ>.db`, the UTC time the attempt started, matched exactly (digits only, no other
-  suffix). A backup being written has the same name plus `.tmp`. Only regular files count; a link, a directory or any other entry
+- **Names.** A backup is `vandox-<yyyyMMddTHHmmssZ>.db`, the UTC time the copy started (so the overview's age of a large backup counts from the start of the copy), matched exactly (digits only, no other
+  suffix). The file is created with mode `0600`; on a Synology shared folder with ACLs `ls -l` shows `777` and the mode does not apply, the inherited ACL decides (`synoacltool -get <folder>`). A backup being written has the same name plus `.tmp`. Only regular files count; a link, a directory or any other entry
   under such a name is never followed, counted, replaced or deleted. A backup named later than now plus 5 minutes (the clock was set
   back) does not count for the due rule, the display or rotation, and each attempt logs one warning naming it.
 - **Method** (record 0234). The service makes a consistent snapshot while ingest, the web UI and retention keep working and the

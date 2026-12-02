@@ -53,12 +53,15 @@ user of the host instead, so the files stay yours:
 - Find the IDs of the user that should own the files: `id <user>` prints `uid=1026(<user>) gid=100(users) …` on a Synology NAS, for
   example. A dedicated user without login rights is the cleanest choice.
 - Set them once for the commands below: `VANDOX_USER=1026:100` (or `VANDOX_USER=65532:65532` to keep the image's user and the
-  named volume).
+  named volume). For an existing container, take the user from it: `VANDOX_USER=$(sudo docker inspect vandoxd --format '{{.Config.User}}')`;
+  empty output means the image's `65532:65532`, which you set by hand (the blocks below stop on an empty `VANDOX_USER` until then).
 - With a host user, the database goes into `data/` of the project directory: `sudo chown -R "$VANDOX_USER" data && sudo chmod 0700 data`.
   In `docker-compose.yml`, set `user: "1026:100"` (with your IDs) and replace `vandox-data:/data` with `./data:/data`; both lines
   are prepared there as comments.
 - From v0.3.0 on, the backend writes its backups to `backups/` (mounted at `/backups`, see *Back up and restore*). Give the folder to
-  the container's user and nobody else: `sudo chown "$VANDOX_USER" backups`. Nobody else may write to it, because a restore trusts its files.
+  the container's user and nobody else: `sudo chown "$VANDOX_USER" backups`. Nobody else may write to it, because a restore trusts its files. On a Synology shared folder with ACLs `ls -l` shows `777` and the mode does not
+  apply, the inherited ACL decides: check it with `sudo synoacltool -get backups`; on the reference NAS it lists the administrators and the container's user with
+  `rwx`, and narrowing is needed only when it lists anyone else.
 
 ## 2. Configure
 
@@ -365,10 +368,12 @@ script](RETIRE_LEGACY_MONITORING.md) compares the two, keeps the script's histor
 ## Back up and restore (v0.3.0)
 
 From v0.3.0 on the backend writes a backup of its database into `backups/` (`/backups` in the container) once a day, without
-stopping, and keeps the newest seven. Each file is named `vandox-<yyyyMMddTHHmmssZ>.db` (UTC), has mode `0600`, and passed SQLite's
+stopping, and keeps the newest seven. Each file is named `vandox-<yyyyMMddTHHmmssZ>.db` (UTC), is created with mode `0600` (on a Synology shared
+folder with ACLs `ls -l` shows `777` and the inherited ACL decides: `sudo synoacltool -get <backups folder>`), and passed SQLite's
 integrity check before it got that name; a copy that fails the check is deleted, and the overview page (*Backup*) and the log say
 so. The rules and the log lines are in [Database maintenance](areas/database-maintenance.md); the options `backup.directory`,
-`backup.interval` and `backup.keep` are in the README (*Configuration*).
+`backup.interval` and `backup.keep` are in the README (*Configuration*). The time in the name is when the copy started, and the overview's age
+counts from it, so a large backup is already minutes old when it appears (about 13 minutes for 13.8 GB on the reference NAS, about 56 s per GB).
 
 **What it takes.** While a backup runs, the database exists as a staging copy next to `data/`, as the new backup and as the `backup.keep`
 older ones, so the volume needs about `backup.keep` + 2 times the size of the database (`sudo du -h data/vandox.db*`), plus the
@@ -380,10 +385,11 @@ started, the overview says *not enough free space for a backup* and ingest keeps
 device with the NAS's own tools; Vandox neither uploads nor encrypts backups.
 
 **Set the variables.** The blocks below run in the project directory of step 1 and use these variables; set them in the shell you run
-them in. `VANDOX_USER` is the one of step 1 (`65532:65532` with the image's user and the named volume of Compose).
+them in. `VANDOX_USER` is the one of step 1 (`65532:65532` with the image's user and the named volume of Compose). For an existing
+container take it from the container; empty output means the image's `65532:65532`, set by hand (`1026:100` is only an example of what `id` prints on a Synology NAS):
 
 ```
-VANDOX_USER=1026:100
+VANDOX_USER=$(sudo docker inspect vandoxd --format '{{.Config.User}}')
 DATA="$PWD/data"
 ```
 
@@ -407,7 +413,7 @@ New databases are created so that deleted data gives its space back to the volum
 before, and the backend logs `vacuum mode not incremental` at its start, but it returns no space until `vandoxd compact` has rewritten it
 once, with the service stopped. `compact` needs free space on the data volume of about the size of the database (the backend refuses
 with the size it needs, and changes nothing), runs as the user that owns `vandox.db` and takes at most as long as a backup of the same size
-(a backup of 1 GiB took about 30 seconds on a development host). It prints the size before and after. If it fails or is interrupted, `vandox.db` is as
+(a backup of 1 GiB took about 30 seconds on a development host; one of 13.8 GB took about 13 minutes on the reference NAS, about 56 s per GB). It prints the size before and after. If it fails or is interrupted, `vandox.db` is as
 it was; run it again.
 
 With `docker run`, run it as a one-off container of the new image, with the user and the data and configuration mounts of the
@@ -427,6 +433,8 @@ Then create the container again as above. `compact` refuses with `vandox.db belo
 when `VANDOX_USER` is not the owner of `data/vandox.db`; it refuses with `the database is in use; stop the service first` while the
 container runs.
 
+With another image (a local or test build), use its name instead of `networlddev/vandox:"$TAG"`.
+
 With Compose, the one-off container takes the service's user and mounts, so the block needs no variables beyond the project directory (the Compose steps of this
 section have not been run on a device; use them as a starting point):
 
@@ -443,7 +451,7 @@ shrink at once, because only a finished checkpoint shortens them.
 
 A restore replaces `vandox.db` with a backup and removes the old `-wal` and `-shm`, because SQLite would apply a stale `-wal` to the
 restored file and damage it. **Restore only from a folder that only the container's user can write:** a file in a folder others can
-write was not necessarily written or checked by the backend. Look at the backups with `ls -l backups/` and take one: the name is the UTC
+write was not necessarily written or checked by the backend (on a Synology shared folder, `sudo synoacltool -get <backups folder>` shows who can write). Look at the backups with `ls -l backups/` and take one: the name is the UTC
 time of the copy.
 
 With `docker run` and `data/` in the project directory, set `BACKUP` to the file and run the block. Its first links stop it when `BACKUP`
@@ -488,5 +496,5 @@ at the start like any newer database, so restore into that version or a later on
 
 **The gap.** The agent has deleted the records the backend acknowledged after the backup from its spool, so after the restore its next batch
 numbers a range the restored database does not hold. The backend records that range as a gap with the cause `sequence_missing`
-([Storage writing](areas/storage-writing.md), *Sequence gaps*); it marks the period the backup lacks.
+([Storage writing](areas/storage-writing.md), *Sequence gaps*), which the History view lists as *Records did not arrive*; it marks the period the backup lacks.
 That is expected, and not an error.
