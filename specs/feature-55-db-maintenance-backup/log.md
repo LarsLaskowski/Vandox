@@ -61,3 +61,5 @@ are quoted in full.
 | 2026-12-02 21:53 | 8 Fix | Dev | RESULT: DONE — restore source check after the stop, BENCHMARKS wording, VolumeFull cause for staging-side ENOSPC; gates green (sonnet/medium · 34,507 tokens · 20 tool uses · 514 s · 46 in · 12,455 out · 2,293,057 cache read · 276,747 cache write · 637,560 weighted · continued) |
 | 2026-12-02 21:53 | 8 Security diff delta 2 | Security | VERDICT: APPROVED on 8ab0d4a (opus/medium · 27,468 tokens · 4 tool uses · 25 s · 8 in · 2,433 out · 62,957 cache read · 26,188 cache write · 96,112 weighted) |
 | 2026-12-02 21:53 | 8 Review delta 2 | Reviewer | VERDICT: APPROVE on 8ab0d4a (opus/medium · 35,278 tokens · 7 tool uses · 39 s · 14 in · 4,034 out · 152,985 cache read · 33,710 cache write · 139,942 weighted) |
+| 2026-12-02 21:53 | 7 Gate stamp | Orchestrator | PASS on 95f78e9023224cf646d2be73fa933604939f7be5 (tier security, verbatim): Format check pass; decision-check.py pass; scope-check.py pass |
+| 2026-12-02 21:53 | 9 PR approval | Orchestrator | approved by checklist |
