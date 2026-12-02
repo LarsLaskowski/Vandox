@@ -30,7 +30,7 @@ Probes: Python's SQLite 3.53.1 (the backend bundles e_sqlite3 3.53.4).
 | 13 | `SQLITE_FULL` reaches the caller of `VACUUM INTO` on a full target volume. | to verify: no test can fill a volume; the scripted store tests the mapping (if wrong, the cause is `DatabaseError`) | unverified |
 | 14 | Incremental mode costs little on the write path (dev host, decided in *Benchmark*); the write criterion holds while a backup runs (N1). | PM, the write scenario during a real backup on the NAS (*Benchmark*: procedure, the PM's 2× pass condition): median 1.06× alone, N1 met; `--backup` there (dry run): 1.20× during a copy, a backup's effect only | confirmed |
 | 15 | Busy is `SqliteErrorCode` 5; free space is `DriveInfo(path).AvailableFreeSpace`. | `RetentionService.IsBusy`; `Ingest/FreeSpace.cs` | confirmed |
-| 16 | The PM's container matches the `docker run` command of `docs/INSTALL.md` step 4: a host directory at `/data` and `--user 1032:100` (a host user, `dockeruser`), not `65532`. | dry run: container user; the restore block ran on the host data directory; spec N7 | confirmed |
+| 16 | The PM's container matches the `docker run` command of `docs/INSTALL.md` step 4: a host directory at `/data` and `--user` set to a host user's ids, not the image's user. | dry run: container user; the restore block ran on the host data directory; spec N7 | confirmed |
 | 17 | Every guide block (restore, mount, compact) works as written on the NAS; the compose variant is not dry-run. | dry run (`docker run` variant): mount, compact, restore, (c) and (d) passed; text fixes in *Dry run* | confirmed |
 | 18 | Record 0212 is unreleased. | `git tag --contains` of its commit: empty | confirmed |
 | 19 | The example `vandoxd.yaml` sets every key but two; the key order is asserted. | `BackendConfigLoaderTests.cs:53,803` | confirmed |
@@ -218,13 +218,16 @@ it with `/backups` per the guide; event 88 `SameVolume` = `true` with both folde
 disk and on the overview; `stat -c '%a %u:%g' <backups>/vandox-*.db` and `synoacltool -get <one backup>`, output recorded; a restore
 per the guide with its data and gap; `compact` per the upgrade notes; (c) and (d) once each; the self-contained `--backup` benchmark
 on the data volume (fact 14), result in `docs/BENCHMARKS.md`. A deviation is fixed in the guide before step 8.
-Results (2026-12-02, `vandox:pr` of `75d6ee8`): facts 16, 17, 20 and 26; `compact` 14,159,310,848 → 13,764,177,920 bytes; a
-13.76 GB backup in 771.9 s (about 56 s/GB) with ingest running, on the overview (12.8 GiB, check passed); the restore showed the
-`sequence_missing` gap (History: *Records did not arrive*, final); (c) and (d) held. Guide fixes (Dev, `docs/INSTALL.md`; no block
+Results (2026-12-02, `vandox:pr` of `75d6ee8` and later): **AC9 pass**. Facts 16, 17, 20 and 26; `compact` 14,159,310,848 →
+13,764,177,920 bytes; events `backups off` (no `backup:` section) and `backups on … same_volume=true`; `backup written`, 13,764,227,072
+bytes in 771.9 s (about 56 s/GB) while the service kept ingesting, on the overview's Backup section (12.8 GiB, check passed); the
+restored database opened with its data and the `sequence_missing` gap (Gaps: the interval, *Final*, *Records did not arrive*); (c), the
+restore into an empty data folder, and (d), the failing paths, behaved as designed; N1 met (1.06×, *Benchmark*). Guide fixes (Dev, `docs/INSTALL.md`; no block
 changes, so no second dry run): `VANDOX_USER` of an existing container from `sudo docker inspect vandoxd --format '{{.Config.User}}'`
 (empty: the image's `65532:65532`), not an example ID; another image name (a test build) replaces `networlddev/vandox:"$TAG"`; on a
 Synology shared folder with ACLs the files show `777` and the inherited ACL decides (`synoacltool -get`): narrowing needed only when
-it lists anyone beyond the container's user and administrators; the gap appears in the History view as *Records did not arrive*;
+it lists anyone beyond the container's user and administrators; the upgrade notes add the example's `backup:` section (a file
+without it keeps backups off); the gap appears in the History view as *Records did not arrive*;
 the name time and the overview's age count from the start of the copy, so a large backup appears minutes old; duration about 56 s
 per GB on the NAS. AC9 unchanged.
 
