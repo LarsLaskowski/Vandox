@@ -70,7 +70,7 @@ smoke test lines are CI-only.
 - `WriterPragmas` starts with `PRAGMA auto_vacuum=INCREMENTAL;` before the WAL pragma: effective only for a file without content.
 - `DatabaseCopy.WriteAsync` (shared by the backup and `compact`) writes a staging file in the storage directory only, the one
   directory SQLite ever opens a path in (record 0234): `DatabaseCopy.RemoveStaging` (the one helper every staging removal uses)
-  deletes a stale regular staging file and its `-journal` (any other entry → `IOException`, never followed); create the staging file with `FileMode.CreateNew`, mode `0600` (as `DatabaseFile`), and close it;
+  deletes a stale regular staging file and its `-journal` (any other entry → `IOException`, never followed); create the staging file with `FileProbe.CreateExclusive` and close it;
   `VACUUM INTO $path`; `CheckAsync` opens a `ReadWrite` connection to it and runs `PRAGMA query_only=1` (a `ReadOnly` connection skips CHECK constraints, fact 23), attaches the progress handler and runs `PRAGMA
   integrity_check(1)` (passed when the one row is `ok`). On a failed check or any exception it calls `RemoveStaging`, then returns `CheckFailed` or rethrows. `firstStep` is called once from the source's progress
   handler (test hook).
@@ -78,12 +78,15 @@ smoke test lines are CI-only.
   included; nothing else may rely on it), then opens its own connection (`ReadWrite`, pooling off, busy timeout 5 s, not `query_only`),
   attaches the progress handler at `ReaderQuery.ProgressInstructions` (1,000, never smaller) with `CopyStepTaken` as first step, and
   calls `DatabaseCopy.WriteAsync` with `<storage>/vandox.db.backup` (the copy keeps the source's `auto_vacuum` mode; only `compact` converts). On `Passed` it opens the staging file with
-  `FileProbe.OpenRegular` (no follow), copies it into `target` from position 0 with `Stream.CopyToAsync` and a 1 MiB buffer (memory
-  independent of the size, N2; cancellable between blocks), and compares the lengths (`IOException` when they differ). The staging
+  `FileProbe.OpenRegular` (no follow), copies it into `target` from position 0 in 1 MiB blocks (memory independent of the size, N2;
+  cancellable between blocks), and compares the lengths (`IOException` when they differ). The staging
   file and its `-journal` are deleted in `finally` (`RemoveStaging`). `RemoveStaleStaging()` calls `RemoveStaging` on
-  `<storage>/vandox.db.backup` alone, so a leftover of a crash never counts against the space check (E13). SQLite errors and I/O errors on the staging file (in `RemoveStaleStaging` too) become `StoreException` ("store:
-  backup: …"; the runner's `DatabaseError`), cancellation through
-  `ReaderQuery.Translate`. It holds no reader slot and not the writer lock.
+  `<storage>/vandox.db.backup` alone, so a leftover of a crash never counts against the space check (E13). SQLite errors and I/O
+  errors on the staging side only — `VACUUM INTO` and the check, opening, reading and removing the staging file, `RemoveStaleStaging`
+  — become `StoreException` ("store: backup: …"; the runner's `DatabaseError`), cancellation through `ReaderQuery.Translate`. Errors
+  of the target (setting its position, writing, flushing, the length mismatch) propagate unwrapped, so `BackupRunner.Classify`
+  maps `ENOSPC`/`EDQUOT` to `VolumeFull` and any other to `WriteError` (review round 1: the block loop reads the staging file inside
+  the wrapping and writes the target outside it). It holds no reader slot and not the writer lock.
 - `VacuumStepAsync(pages)` runs `PRAGMA incremental_vacuum($pages)` under the writer lock in one immediate transaction (as
   `RunRetentionAsync`) with `ExecuteNonQueryAsync` (fact 7), and returns `freelist_count` before minus after. `pages` is 1 to `MaxVacuumStepPages`.
 - `CheckpointAsync` under the writer lock: `PRAGMA busy_timeout=0`, `PRAGMA wal_checkpoint(TRUNCATE)`, `PRAGMA busy_timeout=5000`
@@ -102,7 +105,10 @@ smoke test lines are CI-only.
 - `StoreException.IsBusy` (inner `SqliteException` code 5) and `IsFull` (13); `RetentionService` uses `IsBusy` instead of its private copy.
 
 **Core.** `BackupConfig` and its validation in `BackendConfigLoader` (keys after `storage.directory`); `FileProbe.GetDevice`,
-`GetOwner` (`stx_uid`, not followed) and `GetEffectiveUserId` (`geteuid` through `LibraryImport`, as `Statx`; `null` off Linux).
+`GetOwner` (`stx_uid`, not followed) and `GetEffectiveUserId` (`geteuid` through `LibraryImport`, as `Statx`; `null` off Linux);
+`FileProbe.CreateExclusive` (`FileMode.CreateNew`, `FileAccess.Write`, `FileShare.None`, `UnixCreateMode` `0600` on Linux and macOS;
+`O_EXCL` follows no link) is the one exclusive create of `BackupFolder.CreateTemporary`, `DatabaseCopy` and `DatabaseFile`
+(review round 1).
 Error texts (`config: <file>:<line>: <key>: <reason>`):
 - `backup.directory`: `must be an absolute, clean path (no trailing slash, no . or .. elements)`; equal to or inside
   `storage.directory` (textual, after the clean-path rule): `must not be storage.directory or a directory inside it`.
@@ -134,8 +140,7 @@ Error texts (`config: <file>:<line>: <key>: <reason>`):
   (whose final-name rule would say `InTheWay`). A temporary file whose delete fails stays for the next attempt (E13): the
   attempt's failure is already logged, and a rethrow from `finally` would replace its cause.
 - `BackupFolder`: name `vandox-yyyyMMddTHHmmssZ.db` (regex `^vandox-[0-9]{8}T[0-9]{6}Z\.db$`, parsed exactly, invariant culture),
-  temporary `<name>.tmp` (created by `CreateTemporary`: `FileMode.CreateNew`, `FileShare.None`, mode `0600`, `O_EXCL` never
-  follows a link), stale pattern `^vandox-[0-9]{8}T[0-9]{6}Z\.db\.tmp$` (no SQLite file is ever made there). Scan reads names in the one directory
+  temporary `<name>.tmp` (created by `CreateTemporary` through `FileProbe.CreateExclusive`), stale pattern `^vandox-[0-9]{8}T[0-9]{6}Z\.db\.tmp$` (no SQLite file is ever made there). Scan reads names in the one directory
   (no recursion), keeps only regular files (no follow) for backups and stale files; rotation deletes the oldest regular backups
   beyond `Keep` among those not in the future, re-checking each is regular right before `File.Delete`.
 - Overview layout (after *Incidents*): `<h2>Backup</h2>`; off: one `<p>` with the off text. Otherwise `<dl>`: `<dt>Last backup</dt>`
@@ -159,8 +164,11 @@ Error texts (`config: <file>:<line>: <key>: <reason>`):
 
 Log lines (`BackendLog`, logger `maintenance`; compact: `vandoxd`): 87 information `backups off`; 88 information `backups on
 {Directory} {Interval} {Keep} {SameVolume}`; 89 information `backup written {File} {Bytes} {Seconds}`; 90 error `backup failed {Cause}
-{Error}` (`{Error}` empty for `CheckFailed` and `NotEnoughSpace`); 91 information `backups rotated {Deleted}`; 92 warning `backup named
-in the future {File}`; 93 warning `vacuum mode not incremental`; 94 information `vacuum released {Bytes}`; 95 warning `vacuum step
+{Error}` (`{Error}` is the exception's message; a failure without an exception — `CheckFailed`, `NotEnoughSpace`, `InTheWay`
+without one, `Interrupted` — logs `BackupCauseText.Of(cause)` instead, so E4's line says the database may be damaged; review round
+1); 91 information `backups rotated {Deleted}`; 92 warning `backup named in the future {File}`; 93 warning `vacuum mode not
+incremental {Remedy}` (`Remedy` is `VacuumRunner.CompactRemedy`: `space is not returned to the volume until vandoxd compact has run
+with the service stopped`, S7; review round 1); 94 information `vacuum released {Bytes}`; 95 warning `vacuum step
 busy`; 96 error `vacuum step failed {Error}`; 97 error `compact failed {Error}`; 98 error `compact needs space {Needed} {Available}`
 (`{Available}` -1 when unknown); 99 warning `compact interrupted`.
 
@@ -249,7 +257,7 @@ Vandox.Core:
 - `public sealed class BackupConfig` — `[ConfigKey("directory")] public string? Directory { get; set; }`, `[ConfigKey("interval")] public string Interval { get; set; } = "24h";`, `[ConfigKey("keep")] public string Keep { get; set; } = "7";`, `public TimeSpan GetInterval()`, `public int GetKeep()`, `public static bool TryParseKeep(string text, out int keep)`, `public static bool TryParseInterval(string text, out TimeSpan interval)` (1h–168h, up to 5 digits, so 10080m is valid)
 - `ConfigDuration`: `public static bool TryParse(string text, int maxDigits, out TimeSpan value)` (the existing overload delegates with its default of 4 digits)
 - `BackendConfig`: `[ConfigKey("backup")] public BackupConfig Backup { get; } = new();`
-- `FileProbe`: `public static long? GetDevice(string path)`, `public static long? GetOwner(string path)`, `public static long? GetEffectiveUserId()`, `public static bool IsSameFile(string path, SafeFileHandle handle)` (regular, not followed, same device and inode; off Linux only the regular-file check)
+- `FileProbe`: `public static long? GetDevice(string path)`, `public static long? GetOwner(string path)`, `public static long? GetEffectiveUserId()`, `public static bool IsSameFile(string path, SafeFileHandle handle)` (regular, not followed, same device and inode; off Linux only the regular-file check), `public static FileStream CreateExclusive(string path)` (review round 1; `IOException` when any entry, a link included, is at the name)
 
 Vandox.Storage:
 - `public interface IMaintenanceStore` — `long GetDatabaseBytes();`, `Task<BackupCopyOutcome> CopyToAsync(FileStream target, CancellationToken cancellationToken);`, `Task<VacuumState> VacuumStateAsync(CancellationToken cancellationToken);`, `Task<long> VacuumStepAsync(int pages, CancellationToken cancellationToken);`, `Task<bool> CheckpointAsync(CancellationToken cancellationToken);`, `void RemoveStaleStaging();` (implemented by `SqliteStore`)
@@ -276,12 +284,12 @@ Vandox.Backend (`Vandox.Backend.Maintenance` unless named):
 - `public sealed class BackupProbes` — `public Func<string, long?> FreeSpace { get; init; } = Ingest.FreeSpace.Probe;`, `public Func<string, long?> Device { get; init; } = FileProbe.GetDevice;`, `public Func<string, long?> TotalSize { get; init; } = Ingest.FreeSpace.TotalProbe;`
 - `Ingest.FreeSpace`: `internal static long? TotalProbe(string directory)` (`DriveInfo.TotalSize`; errors as the free-space probe)
 - `public sealed class BackupRunner` — `public BackupRunner(IMaintenanceStore store, BackupSettings settings, BackupStatus status, BackupProbes probes, TimeProvider clock, ILogger logger)`, `internal Task RunIfDueAsync(CancellationToken cancellationToken)`
-- `public sealed class VacuumRunner` — `public VacuumRunner(IMaintenanceStore store, ILogger logger)`, `internal Task<bool> CheckModeAsync(CancellationToken cancellationToken)`, `internal Task RunAsync(CancellationToken cancellationToken)`
+- `public sealed class VacuumRunner` — `internal const string CompactRemedy = "space is not returned to the volume until vandoxd compact has run with the service stopped";` (review round 1), `public VacuumRunner(IMaintenanceStore store, ILogger logger)`, `internal Task<bool> CheckModeAsync(CancellationToken cancellationToken)`, `internal Task RunAsync(CancellationToken cancellationToken)`
 - `public sealed class MaintenanceService : BackgroundService` — `public MaintenanceService(BackupRunner? backups, VacuumRunner vacuum, BackupSettings? settings, TimeProvider clock, ILogger logger)`, `protected override Task ExecuteAsync(CancellationToken stoppingToken)`
 - `Vandox.Backend.Overview`: `public sealed class OverviewBackup` — `public string Off { get; set; } = string.Empty;`, `public string LastBackup { get; set; } = string.Empty;`, `public bool Overdue { get; set; }`, `public string Integrity { get; set; } = string.Empty;`, `public string LastAttempt { get; set; } = string.Empty;`; `public static class OverviewBackupView` — `public const string Heading = "Backup";`, `public const string LastBackupLabel = "Last backup";`, `public const string IntegrityLabel = "Integrity check";` (read by the page; added in G2), `public static OverviewBackup Build(BackupSnapshot snapshot, DateTimeOffset now)`; `OverviewModel`: `public OverviewBackup Backup { get; set; } = new();`; `OverviewData`: `public BackupSnapshot Backup { get; set; } = new();`
 - `Vandox.Backend.Cli`: `internal static class CompactCommand` — `internal static Task<int> RunAsync(string configPath, IEnumerable<KeyValuePair<string, string>> environment, TextWriter stdout, TextWriter stderr, ServeHooks hooks, CancellationToken cancellationToken)`, `internal static string FormatSummary(CompactResult result)`, `internal static Task<int> ReportAsync(CompactResult result, ILogger logger, TextWriter stdout)` (internal since G2, so each outcome's text is tested); `StoreCommand`: `internal static Task<int> RunConfiguredAsync(string configPath, IEnumerable<KeyValuePair<string, string>> environment, TextWriter stderr, ServeHooks hooks, Func<BackendConfig, ILogger, TimeProvider, Task<int>> run)`; `CommandOptions`: `public bool Compact { get; set; }`
 - tools: `internal static class BackupBenchmark` — `internal static Task RunAsync(string directory, int size, CancellationToken cancellationToken)`; `Program`: `private static Task<int> RunBackupAsync(string[] args)`
-- `BackendLog`: events 87–99 as in *Approach*, each a `[LoggerMessage]` extension (`BackupsOff`, `BackupsOn`, `BackupWritten`, `BackupFailed`, `BackupsRotated`, `BackupNamedInFuture`, `VacuumNotIncremental`, `VacuumReleased`, `VacuumStepBusy`, `VacuumStepFailed`, `CompactFailed`, `CompactNeedsSpace`, `CompactInterrupted`).
+- `BackendLog`: events 87–99 as in *Approach*, each a `[LoggerMessage]` extension (`BackupsOff`, `BackupsOn`, `BackupWritten`, `BackupFailed`, `BackupsRotated`, `BackupNamedInFuture`, `VacuumNotIncremental`, `VacuumReleased`, `VacuumStepBusy`, `VacuumStepFailed`, `CompactFailed`, `CompactNeedsSpace`, `CompactInterrupted`); since review round 1 `internal static partial void VacuumNotIncremental(this ILogger logger, string remedy)` with `Message = "vacuum mode not incremental {Remedy}"`.
 
 Real in the skeleton: the `ServeCommand` registrations, the `OverviewPage` injection, the `CommandLine`/`BackendApp` wiring, `WriterPragmas`, the `RetentionService` switch, the deploy files. No test is deferred.
 
