@@ -286,6 +286,7 @@ public class BackupRunnerTests
     [DataRow("volume-full", BackupCause.VolumeFull)]
     [DataRow("io-no-space", BackupCause.VolumeFull)]
     [DataRow("io-quota", BackupCause.VolumeFull)]
+    [DataRow("staging-io-no-space", BackupCause.VolumeFull)]
     [DataRow("database-error", BackupCause.DatabaseError)]
     [DataRow("staging-removal-fails", BackupCause.DatabaseError)]
     [DataRow("write-error", BackupCause.WriteError)]
@@ -761,6 +762,12 @@ public class BackupRunnerTests
             case "volume-full":
                 {
                     _store.AddCopy(ScriptedMaintenanceStore.Full("store: backup"));
+                }
+                break;
+
+            case "staging-io-no-space":
+                {
+                    _store.AddCopy(new StoreException("store: backup: No space left on device", new IOException("No space left on device", 28)));
                 }
                 break;
 

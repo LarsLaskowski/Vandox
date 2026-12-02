@@ -78,7 +78,7 @@ public class OverviewBackupViewTests
     [DataRow(BackupCause.DirectoryMissing, "the backup directory is missing or not a directory")]
     [DataRow(BackupCause.DirectoryNotWritable, "the backup directory is not writable")]
     [DataRow(BackupCause.NotEnoughSpace, "not enough free space for a backup")]
-    [DataRow(BackupCause.VolumeFull, "the backup volume ran full")]
+    [DataRow(BackupCause.VolumeFull, "a volume ran full (the backup folder's volume or the storage directory's volume)")]
     [DataRow(BackupCause.CheckFailed, "the integrity check failed: the database may be damaged")]
     [DataRow(BackupCause.InTheWay, "a link or another entry is in the way of a backup file")]
     [DataRow(BackupCause.Interrupted, "interrupted by the service's stop")]

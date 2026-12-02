@@ -166,6 +166,7 @@ public sealed class BackupRunner
                    DirectoryNotFoundException => BackupCause.DirectoryMissing,
                    UnauthorizedAccessException => BackupCause.DirectoryNotWritable,
                    StoreException { IsFull: true } => BackupCause.VolumeFull,
+                   StoreException { InnerException: IOException inner } when IsFull(inner) => BackupCause.VolumeFull,
                    StoreException => BackupCause.DatabaseError,
                    IOException io when IsFull(io) => BackupCause.VolumeFull,
                    IOException when finalPath.Length > 0 && (EntryExists(finalPath) || (stream is null && EntryExists(temporaryPath))) => BackupCause.InTheWay,

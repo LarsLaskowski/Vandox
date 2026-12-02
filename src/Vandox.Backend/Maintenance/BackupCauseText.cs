@@ -19,7 +19,7 @@ public static class BackupCauseText
                    BackupCause.DirectoryMissing => "the backup directory is missing or not a directory",
                    BackupCause.DirectoryNotWritable => "the backup directory is not writable",
                    BackupCause.NotEnoughSpace => "not enough free space for a backup",
-                   BackupCause.VolumeFull => "the backup volume ran full",
+                   BackupCause.VolumeFull => "a volume ran full (the backup folder's volume or the storage directory's volume)",
                    BackupCause.CheckFailed => "the integrity check failed: the database may be damaged",
                    BackupCause.InTheWay => "a link or another entry is in the way of a backup file",
                    BackupCause.Interrupted => "interrupted by the service's stop",

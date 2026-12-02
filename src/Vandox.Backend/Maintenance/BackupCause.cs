@@ -21,7 +21,7 @@ public enum BackupCause
     NotEnoughSpace,
 
     /// <summary>
-    /// The backup volume ran full.
+    /// A volume ran full: the backup folder's or the storage directory's.
     /// </summary>
     VolumeFull,
 

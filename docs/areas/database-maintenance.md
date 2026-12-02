@@ -69,7 +69,7 @@ Each failed attempt logs one error line with its cause and sets the overview's *
 | directory missing | the backup directory is missing or not a directory | the scan or a write finds no directory |
 | directory not writable | the backup directory is not writable | permission denied, or a failed rotation after the rename |
 | not enough space | not enough free space for a backup | the space rule above |
-| volume full | the backup volume ran full | a write to the backup file fails with `ENOSPC` or `EDQUOT`, or SQLite reports a full volume while writing the staging copy |
+| volume full | a volume ran full (the backup folder's volume or the storage directory's volume) | a write to the backup file fails with `ENOSPC` or `EDQUOT`, or the staging copy in the storage directory fails that way or SQLite reports a full volume while writing it |
 | check failed | the integrity check failed: the database may be damaged | the copy did not pass the check |
 | in the way | a link or another entry is in the way of a backup file | an entry at the backup or temporary name, or the temporary name no longer names its file |
 | interrupted | interrupted by the service's stop | the shutdown cancelled the attempt |
