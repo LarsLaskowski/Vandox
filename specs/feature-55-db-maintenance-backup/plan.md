@@ -187,7 +187,7 @@ median of five batches alone and while `CopyToAsync` runs beside it, their ratio
 1 GB store, so its times are not the write criterion's (a fresh store; dev host: about 2.5 times as long): it shows the backup's own
 effect. Dev host (Lead, after step 3): storage benchmark 377 ms before, 391.5 ms after the `auto_vacuum` pragma (+3.1 % mean, +3.8 %
 median of medians, spread ±15 %), accepted as noise; `--backup`: alone 856–1,030 ms, during a copy 893 ms, copy and check 29.6 s.
-Reference host (PM, dry run, self-contained build of `75d6ee8`, `/volume2`, the `vandoxd` container running): alone 3,874, 3,975,
+Reference host (PM, dry run, self-contained build of `75d6ee8`, the data volume, the `vandoxd` container running): alone 3,874, 3,975,
 3,875, 3,788, 4,040 ms (median 3,875); during a copy 24 batches, median 4,638 ms (1.20×), slowest 6,544 ms, all in the `VACUUM INTO`
 and check stage (110.1 s); byte copy 2.8 s (888 MiB), no batch in it.
 
