@@ -28,7 +28,7 @@ Probes: Python's SQLite 3.53.1 (the backend bundles e_sqlite3 3.53.4).
 | 11 | `VACUUM INTO`, `integrity_check` of the staging copy and `DatabaseCompactor` write no file to SQLite's temp directory (`/tmp`, a `tmpfs` in the container). | Dev, step 3: `strace` of a backup copy, its check and a `compact` with `SQLITE_TMPDIR` on an empty scratch directory: 0 temp files (positive control: 106); result in the area document | confirmed |
 | 12 | `struct statx` holds `stx_uid` at offset 20 and `stx_dev_major`/`stx_dev_minor` at 136/140; bind mounts of one file system share the device. `DriveInfo(path).TotalSize` is the `statfs` size of the file system holding `path`. | to verify: `FileProbeTests` (Core) and `FreeSpaceTests` (Backend), Tester, steps 2 and 5; Linux uapi header, from memory | unverified |
 | 13 | `SQLITE_FULL` reaches the caller of `VACUUM INTO` on a full target volume. | to verify: no test can fill a volume; the scripted store tests the mapping (if wrong, the cause is `DatabaseError`) | unverified |
-| 14 | Incremental mode costs little on the write path (dev host, decided in *Benchmark*); the write criterion holds while a backup runs (N1). | to verify: PM, the write scenario during a real backup on the NAS (*Benchmark*: procedure, pass condition); `--backup` there (dry run): 1.20× during a copy, a backup's effect only | unverified |
+| 14 | Incremental mode costs little on the write path (dev host, decided in *Benchmark*); the write criterion holds while a backup runs (N1). | PM, the write scenario during a real backup on the NAS (*Benchmark*: procedure, the PM's 2× pass condition): median 1.06× alone, N1 met; `--backup` there (dry run): 1.20× during a copy, a backup's effect only | confirmed |
 | 15 | Busy is `SqliteErrorCode` 5; free space is `DriveInfo(path).AvailableFreeSpace`. | `RetentionService.IsBusy`; `Ingest/FreeSpace.cs` | confirmed |
 | 16 | The PM's container matches the `docker run` command of `docs/INSTALL.md` step 4: a host directory at `/data` and `--user 1032:100` (a host user, `dockeruser`), not `65532`. | dry run: container user; the restore block ran on the host data directory; spec N7 | confirmed |
 | 17 | Every guide block (restore, mount, compact) works as written on the NAS; the compose variant is not dry-run. | dry run (`docker run` variant): mount, compact, restore, (c) and (d) passed; text fixes in *Dry run* | confirmed |
@@ -193,8 +193,8 @@ and check stage (110.1 s); byte copy 2.8 s (888 MiB), no batch in it.
 
 Decided after the dry run (Lead, mode `decide`): N1 stays as worded. Holding `--backup` to 1 s was a plan defect (its baseline was
 near 1 s already on the dev host); the tool's verdict line goes, its ratio stays. N1 is measured as worded: the write scenario of
-*Storage write throughput* on the volume of `data/` while the backend makes a real backup. Not taken: a bound relative to the alone
-median (a weaker N1, decided after the measurement: the PM's, and only if the run is void); pacing now (1.20× on the 906–936 ms of the
+*Storage write throughput* on the volume of `data/` while the backend makes a real backup. Not taken then: a bound relative to the alone
+median (a weaker N1: the PM's to decide, and only if the run is void — it was, and the PM took it, below); pacing now (1.20× on the 906–936 ms of the
 write scenario projects to 1.09–1.12 s, but across two scenarios: measured first); a rerun with the container stopped (the real
 backup needs it running; the alone runs of the same session are the baseline).
 
@@ -203,11 +203,14 @@ running, no backup: `publish-sc/Vandox.StorageBenchmark "$BENCH"` three times; (
 dry-run backup if the volume lacks `2 × D + ingest.min_free` beside it), `START=$(date -u +%Y-%m-%dT%H:%M:%SZ)`, `sudo docker restart
 vandoxd` (the first tick makes the backup); (3) at once `until sudo docker logs --since "$START" vandoxd 2>&1 | grep -q 'backup
 written'; do date -u +%T; publish-sc/Vandox.StorageBenchmark "$BENCH"; done`; (4) report the volume (SSD or HDD), every run's median
-with its start time, the time and seconds of event 89, then put the backups back. Pass, fixed before the run: runs ending before
-event 89 count; at least five; the median of the alone medians and that of the counted medians both under 1,000 ms → N1 met.
-Alone at or above 1 s → void, the Lead escalates N1 (a bound relative to the alone median). Alone under and during at or above 1 s →
-fallback: pace both stages (a pause after each 1 MiB block, one in the progress handler; longer snapshot, `-wal` growth), Dev, record
-0234 updated, new image, the procedure again.
+with its start time, the time and seconds of event 89, then put the backups back. Runs ending before event 89 count; at least five.
+
+Pass condition (Product Manager, 2026-12-02, replacing the 1 s bar above, which declared a run void when the alone median was already
+at or above 1 s): the median of the counted medians is at most **2×** the median of the alone medians on the same host and volume → N1
+met. Above 2× → fallback: pace both stages (a pause after each 1 MiB block, one in the progress handler; longer snapshot, `-wal`
+growth), Dev, record 0234 updated, new image, the procedure again. The write criterion of *Storage write throughput* itself (under 1 s
+alone) is unchanged; N1 bounds only a backup's added cost. Result (reference host, SSD data volume): alone 1,286, 1,349, 1,255 ms
+(median 1,286 ms); during the backup 84 counted runs, median 1,363 ms (1.06×), slowest 2,038 ms → **N1 met**, no pacing.
 
 **Dry run (AC9, Product Manager, before step 8).** The orchestrator hands over `vandox:pr` built from the stamped head as a
 `docker save` tar (*An artifact the Product Manager cannot build*). Checklist: the container's data mount and user (fact 16); re-create
