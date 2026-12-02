@@ -28,18 +28,19 @@ Probes: Python's SQLite 3.53.1 (the backend bundles e_sqlite3 3.53.4).
 | 11 | `VACUUM INTO`, `integrity_check` of the staging copy and `DatabaseCompactor` write no file to SQLite's temp directory (`/tmp`, a `tmpfs` in the container). | Dev, step 3: `strace` of a backup copy, its check and a `compact` with `SQLITE_TMPDIR` on an empty scratch directory: 0 temp files (positive control: 106); result in the area document | confirmed |
 | 12 | `struct statx` holds `stx_uid` at offset 20 and `stx_dev_major`/`stx_dev_minor` at 136/140; bind mounts of one file system share the device. `DriveInfo(path).TotalSize` is the `statfs` size of the file system holding `path`. | to verify: `FileProbeTests` (Core) and `FreeSpaceTests` (Backend), Tester, steps 2 and 5; Linux uapi header, from memory | unverified |
 | 13 | `SQLITE_FULL` reaches the caller of `VACUUM INTO` on a full target volume. | to verify: no test can fill a volume; the scripted store tests the mapping (if wrong, the cause is `DatabaseError`) | unverified |
-| 14 | Incremental mode costs little on the write path, and the write criterion (median of five under 1 s) holds while a backup's two stages run (N1). | to verify: Dev, step 3 (dev host done, decided in *Benchmark*), storage benchmark median of five on the dev host before and after the mode change, and `--backup` (below) before and during a copy of about 1 GB on the same volume; PM, dry run, `--backup` on the reference host. More than 3 % slower, or the median during a copy at or above 1 s on the reference host, goes to the Lead (reference host: 906–936 ms) | unverified |
+| 14 | Incremental mode costs little on the write path (dev host, decided in *Benchmark*); the write criterion holds while a backup runs (N1). | to verify: PM, the write scenario during a real backup on the NAS (*Benchmark*: procedure, pass condition); `--backup` there (dry run): 1.20× during a copy, a backup's effect only | unverified |
 | 15 | Busy is `SqliteErrorCode` 5; free space is `DriveInfo(path).AvailableFreeSpace`. | `RetentionService.IsBusy`; `Ingest/FreeSpace.cs` | confirmed |
-| 16 | The PM's container matches the `docker run` command of `docs/INSTALL.md` step 4 (host `data/` at `/data`, `--user`). | to verify: the dry run records the data mount and user; spec N7 | unverified |
-| 17 | Every guide block (restore, mount, compact) works as written on the NAS; the compose variant is not dry-run. | to verify: dry run (`docker run` variant) | unverified |
+| 16 | The PM's container matches the `docker run` command of `docs/INSTALL.md` step 4: a host directory at `/data` and `--user 1032:100` (a host user, `dockeruser`), not `65532`. | dry run: container user; the restore block ran on the host data directory; spec N7 | confirmed |
+| 17 | Every guide block (restore, mount, compact) works as written on the NAS; the compose variant is not dry-run. | dry run (`docker run` variant): mount, compact, restore, (c) and (d) passed; text fixes in *Dry run* | confirmed |
 | 18 | Record 0212 is unreleased. | `git tag --contains` of its commit: empty | confirmed |
 | 19 | The example `vandoxd.yaml` sets every key but two; the key order is asserted. | `BackendConfigLoaderTests.cs:53,803` | confirmed |
-| 20 | On Synology, each shared folder is a btrfs subvolume with its own `st_dev`; `statfs` reports the whole volume, so total sizes are equal. | to verify: dry run, event 88 `SameVolume` = `true` with `/data` and `/backups` on one volume is a pass condition | unverified |
+| 20 | On Synology, each shared folder is a btrfs subvolume with its own `st_dev`; `statfs` reports the whole volume, so total sizes are equal. | dry run: event 88 `same_volume=true` with `/data` and `/backups` on one volume | confirmed |
 | 21 | `VACUUM INTO` after `auto_vacuum=INCREMENTAL` adds pointer-map pages (7 pages on a 20,533,248-byte file); `incremental_vacuum` plus `TRUNCATE` shrinks the file by more than the released pages (2,051 for 2,048). | Devil's Advocate probes | confirmed |
 | 22 | A progress handler at 1,000 instructions fires during `VACUUM INTO` only when one table's copy runs past 1,000 instructions (3 rows: never; 500 rows: after the snapshot). | Devil's Advocate probe | confirmed |
 | 23 | `PRAGMA integrity_check` on a `Mode=ReadOnly` connection skips CHECK constraints; on a `ReadWrite` connection with `PRAGMA query_only=1` it checks them and still cannot write. | Dev measurement, step 3 | confirmed |
 | 24 | Microsoft.Data.Sqlite's async methods run synchronously: `VACUUM INTO` of 1 GiB blocked the caller about 27 s. | Dev measurement, step 3 | confirmed |
-| 25 | On Linux, .NET raises a write to a full volume as an `IOException` whose `HResult` is the errno (28 `ENOSPC`; 122 `EDQUOT`), so the byte copy into a full backup volume is recognizable. | to verify: Tester, mode `coverage` (Linux): a write to `/dev/full` throws an `IOException` with `HResult` 28; runtime source, from memory | unverified |
+| 25 | On Linux, .NET raises a write to a full volume as an `IOException` whose `HResult` is the errno (28 `ENOSPC`; 122 `EDQUOT`), so the byte copy into a full backup volume is recognizable. | Tester, mode `coverage`: the `/dev/full` probe (log, G2) | confirmed |
+| 26 | On the NAS's shared folder with ACLs a backup created `0600` shows mode `777`; its inherited ACL (administrators and the container's user, `rwx`) decides access, not the mode. | dry run: `stat`, `synoacltool -get` | confirmed |
 
 ## Tests per criterion
 
@@ -173,17 +174,32 @@ could not be written`.
 `sudo chown 65532:65532`, wait up to 60 s after healthy for one `backups/vandox-*.db` (mode `0600`), and after the clean stop run
 `docker compose run --rm vandoxd compact`, expecting exit 0 and the "already in incremental vacuum mode" line.
 
-**Benchmark (fact 14, N1).** `tools/Vandox.StorageBenchmark --backup [--size N]`: builds a store of about 1 GB in the folder, then
-reports the median of five batches of `N` records (default as the write scenario) alone and while `CopyToAsync` runs into a
-`CreateNew` file beside it (copy restarted until the five batches end), with each stage's seconds. Fallback when the median during a
-copy reaches 1 s on the reference host (Lead decides, mode `decide`): pace the byte copy (a pause after each 1 MiB block) and the
-`VACUUM INTO` stage (a pause in the progress handler), at the cost of a longer snapshot and `-wal` growth.
-Dev host (4 CPUs, Lead decision after step 3): storage benchmark median 377 ms before, 391.5 ms after the `auto_vacuum` pragma (+3.1 %
-mean, +3.8 % median of medians) against a run-to-run spread of ±15 %; `--backup` on 1 GiB: median alone 856–1,030 ms over runs, 893 ms
-during a copy, single batches up to 1.8 s, copy and check 29.6 s. Decided: the 3 % excess is accepted as noise, no design change and
-no pacing — the difference is a fifth of the spread, the incremental mode is the feature's purpose, and the criterion is the median
-during a copy, which stayed under 1 s. The reference host (PM, dry run) remains the pass condition; at or above 1 s there the
-fallback above applies.
+**Benchmark (fact 14, N1).** `tools/Vandox.StorageBenchmark --backup [--size N]`: builds a store of about 1 GB, then reports the
+median of five batches alone and while `CopyToAsync` runs beside it, their ratio and each stage's seconds. Its batches write into a
+1 GB store, so its times are not the write criterion's (a fresh store; dev host: about 2.5 times as long): it shows the backup's own
+effect. Dev host (Lead, after step 3): storage benchmark 377 ms before, 391.5 ms after the `auto_vacuum` pragma (+3.1 % mean, +3.8 %
+median of medians, spread ±15 %), accepted as noise; `--backup`: alone 856–1,030 ms, during a copy 893 ms, copy and check 29.6 s.
+Reference host (PM, dry run, self-contained build of `75d6ee8`, `/volume2`, the `vandoxd` container running): alone 3,874, 3,975,
+3,875, 3,788, 4,040 ms (median 3,875); during a copy 24 batches, median 4,638 ms (1.20×), slowest 6,544 ms, all in the `VACUUM INTO`
+and check stage (110.1 s); byte copy 2.8 s (888 MiB), no batch in it.
+
+Decided after the dry run (Lead, mode `decide`): N1 stays as worded. Holding `--backup` to 1 s was a plan defect (its baseline was
+near 1 s already on the dev host); the tool's verdict line goes, its ratio stays. N1 is measured as worded: the write scenario of
+*Storage write throughput* on the volume of `data/` while the backend makes a real backup. Not taken: a bound relative to the alone
+median (a weaker N1, decided after the measurement: the PM's, and only if the run is void); pacing now (1.20× on the 906–936 ms of the
+write scenario projects to 1.09–1.12 s, but across two scenarios: measured first); a rerun with the container stopped (the real
+backup needs it running; the alone runs of the same session are the baseline).
+
+Procedure (PM, self-contained build of the head, `BENCH` an empty folder on the volume of `data/` and `backups/`): (1) container
+running, no backup: `publish-sc/Vandox.StorageBenchmark "$BENCH"` three times; (2) move the backups out of `backups/` (or delete the
+dry-run backup if the volume lacks `2 × D + ingest.min_free` beside it), `START=$(date -u +%Y-%m-%dT%H:%M:%SZ)`, `sudo docker restart
+vandoxd` (the first tick makes the backup); (3) at once `until sudo docker logs --since "$START" vandoxd 2>&1 | grep -q 'backup
+written'; do date -u +%T; publish-sc/Vandox.StorageBenchmark "$BENCH"; done`; (4) report the volume (SSD or HDD), every run's median
+with its start time, the time and seconds of event 89, then put the backups back. Pass, fixed before the run: runs ending before
+event 89 count; at least five; the median of the alone medians and that of the counted medians both under 1,000 ms → N1 met.
+Alone at or above 1 s → void, the Lead escalates N1 (a bound relative to the alone median). Alone under and during at or above 1 s →
+fallback: pace both stages (a pause after each 1 MiB block, one in the progress handler; longer snapshot, `-wal` growth), Dev, record
+0234 updated, new image, the procedure again.
 
 **Dry run (AC9, Product Manager, before step 8).** The orchestrator hands over `vandox:pr` built from the stamped head as a
 `docker save` tar (*An artifact the Product Manager cannot build*). Checklist: the container's data mount and user (fact 16); re-create
@@ -191,6 +207,15 @@ it with `/backups` per the guide; event 88 `SameVolume` = `true` with both folde
 disk and on the overview; `stat -c '%a %u:%g' <backups>/vandox-*.db` and `synoacltool -get <one backup>`, output recorded; a restore
 per the guide with its data and gap; `compact` per the upgrade notes; (c) and (d) once each; the self-contained `--backup` benchmark
 on the data volume (fact 14), result in `docs/BENCHMARKS.md`. A deviation is fixed in the guide before step 8.
+Results (2026-12-02, `vandox:pr` of `75d6ee8`): facts 16, 17, 20 and 26; `compact` 14,159,310,848 → 13,764,177,920 bytes; a
+13.76 GB backup in 771.9 s (about 56 s/GB) with ingest running, on the overview (12.8 GiB, check passed); the restore showed the
+`sequence_missing` gap (History: *Records did not arrive*, final); (c) and (d) held. Guide fixes (Dev, `docs/INSTALL.md`; no block
+changes, so no second dry run): `VANDOX_USER` of an existing container from `sudo docker inspect vandoxd --format '{{.Config.User}}'`
+(empty: the image's `65532:65532`), not an example ID; another image name (a test build) replaces `networlddev/vandox:"$TAG"`; on a
+Synology shared folder with ACLs the files show `777` and the inherited ACL decides (`synoacltool -get`): narrowing needed only when
+it lists anyone beyond the container's user and administrators; the gap appears in the History view as *Records did not arrive*;
+the name time and the overview's age count from the start of the copy, so a large backup appears minutes old; duration about 56 s
+per GB on the NAS. AC9 unchanged.
 
 Early draft PR: yes
 
@@ -314,7 +339,12 @@ Dev, after the code is green, against the code:
   procedures* says; the Compose steps say they were not dry-run; the restore section says that a file in a folder others can write
   was not necessarily written or checked by the service, so restore only from a folder only the container's user can write; the
   space figure of E12 (`backup.keep` + 2 while a backup runs);
-- `docs/BENCHMARKS.md`: a *Backup* section with the `--backup` procedure and the Dev's dev-host row (the PM adds the reference row);
+- `docs/BENCHMARKS.md`: a *Backup* section with the `--backup` procedure and the Dev's dev-host row; after the dry run (Lead,
+  *Benchmark*): the criterion measured with the write scenario during a real backup (its procedure and pass condition), `--backup` as
+  the backup's effect (ratio, a 1 GB store, no verdict), the reference row of the dry run, the real backup's duration and the result of
+  the PM's run;
+- `tools/Vandox.StorageBenchmark/BackupBenchmark.cs`: the verdict line and its constant removed (Dev);
+- `docs/areas/database-maintenance.md`: "created `0600`" with the ACL case (fact 26); the name time is the start of the copy;
 - `CHANGELOG.md` *Unreleased → Added*: one entry (backups, check, overview section, vacuum, `compact`, the new mount);
 - `.squad/project.md` (+20 words), security area 9: add `backup.directory` (`src/Vandox.Backend/Maintenance/`, `DatabaseCopy`,
   `DatabaseCompactor`) and the link to `database-maintenance` — the Dev reports the exact text, the orchestrator writes it;
@@ -338,7 +368,8 @@ the staging files `vandox.db.backup` and `vandox.db.compact` (with `-journal`) d
   only creates the temporary file `CreateNew` `0600` and writes it through that handle, so a link planted there is never opened.
   Delete and rename touch only re-checked regular files of the service's patterns. Residual: a writer of the share can race the final
   rename inside that folder, and can place files under backup names (record 0234; the guide says to restore only from a folder only
-  the container's user can write). Backups are `0600`; the dry run records their mode and ACL on the NAS.
+  the container's user can write). Backups are created `0600`; on the NAS's ACL share the inherited ACL decides (fact 26), which the
+  guide says how to check.
 - `compact` refuses before writing as a user other than the owner of `vandox.db`, and renames only after a completed checkpoint left
   the `-wal` empty.
 
