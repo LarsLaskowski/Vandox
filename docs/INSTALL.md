@@ -455,17 +455,17 @@ write was not necessarily written or checked by the backend (on a Synology share
 time of the copy.
 
 With `docker run` and `data/` in the project directory, set `BACKUP` to the file and run the block. Its first links stop it when `BACKUP`
-or `DATA` or `VANDOX_USER` is empty or wrong; every later link stops it on a failure, and running it again from the start is safe (at
-worst the container stays stopped):
+or `DATA` or `VANDOX_USER` is empty or wrong, or `BACKUP` is a link; every later link stops it on a failure, and running it again from the start is safe (at
+worst the container stays stopped). It removes `vandox.db` before copying, so a link the container may have put there is removed, never written through:
 
 ```
 BACKUP="$PWD/backups/vandox-20261201T031500Z.db"
 ```
 
 ```
-test -f "$BACKUP" && test -d "$DATA" && test -n "$VANDOX_USER" \
+test -f "$BACKUP" && test ! -L "$BACKUP" && test -d "$DATA" && test -n "$VANDOX_USER" \
   && sudo docker stop vandoxd \
-  && sudo rm -f "$DATA/vandox.db-wal" "$DATA/vandox.db-shm" \
+  && sudo rm -f "$DATA/vandox.db" "$DATA/vandox.db-wal" "$DATA/vandox.db-shm" \
   && sudo cp "$BACKUP" "$DATA/vandox.db" \
   && sudo chown "$VANDOX_USER" "$DATA/vandox.db" \
   && sudo chmod 0600 "$DATA/vandox.db" \
@@ -481,9 +481,9 @@ DATA="$(sudo docker volume inspect -f '{{.Mountpoint}}' vandox_vandox-data)"
 and the block stops and starts the service through Compose (the Compose steps have not been run on a device):
 
 ```
-test -f "$BACKUP" && test -d "$DATA" && test -n "$VANDOX_USER" \
+test -f "$BACKUP" && test ! -L "$BACKUP" && test -d "$DATA" && test -n "$VANDOX_USER" \
   && sudo docker compose stop vandoxd \
-  && sudo rm -f "$DATA/vandox.db-wal" "$DATA/vandox.db-shm" \
+  && sudo rm -f "$DATA/vandox.db" "$DATA/vandox.db-wal" "$DATA/vandox.db-shm" \
   && sudo cp "$BACKUP" "$DATA/vandox.db" \
   && sudo chown "$VANDOX_USER" "$DATA/vandox.db" \
   && sudo chmod 0600 "$DATA/vandox.db" \

@@ -69,12 +69,12 @@ Each failed attempt logs one error line with its cause and sets the overview's *
 | directory missing | the backup directory is missing or not a directory | the scan or a write finds no directory |
 | directory not writable | the backup directory is not writable | permission denied, or a failed rotation after the rename |
 | not enough space | not enough free space for a backup | the space rule above |
-| volume full | the backup volume ran full | a write fails with `ENOSPC` or `EDQUOT`, or SQLite reports a full volume |
+| volume full | the backup volume ran full | a write to the backup file fails with `ENOSPC` or `EDQUOT`, or SQLite reports a full volume while writing the staging copy |
 | check failed | the integrity check failed: the database may be damaged | the copy did not pass the check |
 | in the way | a link or another entry is in the way of a backup file | an entry at the backup or temporary name, or the temporary name no longer names its file |
 | interrupted | interrupted by the service's stop | the shutdown cancelled the attempt |
-| database error | the database could not be read | any other SQLite error |
-| write error | the backup file could not be written | any other I/O error |
+| database error | the database could not be read | any other SQLite error, or an I/O error on the staging copy in the storage directory |
+| write error | the backup file could not be written | any other I/O error on the backup file, a copy whose length differs included |
 
 ## Vacuum
 
@@ -120,10 +120,10 @@ stored text. `compact` writes its lines with the logger `vandoxd`, the rest with
 | 87 | information | `backups off` | at start, without `backup.directory` |
 | 88 | information | `backups on`: `Directory`, `Interval`, `Keep`, `SameVolume` | at the first check; `SameVolume` is the result of the space rule's test |
 | 89 | information | `backup written`: `File`, `Bytes`, `Seconds` | a backup got its name |
-| 90 | error | `backup failed`: `Cause`, `Error` | a failed attempt; `Error` is the exception's message, empty for a failed check or short space |
+| 90 | error | `backup failed`: `Cause`, `Error` | a failed attempt; `Error` is the exception's message, or the cause's text above when the attempt failed without one (a failed check, short space, an entry in the way, a stop) |
 | 91 | information | `backups rotated`: `Deleted` | rotation deleted at least one file |
 | 92 | warning | `backup named in the future`: `File` | each attempt, per such file |
-| 93 | warning | `vacuum mode not incremental` | at start, database not in the mode |
+| 93 | warning | `vacuum mode not incremental`: `Remedy` | at start, database not in the mode; `Remedy` is `space is not returned to the volume until vandoxd compact has run with the service stopped` |
 | 94 | information | `vacuum released`: `Bytes` | a pass released pages |
 | 95 | warning | `vacuum step busy` | a step found the writer busy |
 | 96 | error | `vacuum step failed`: `Error` | any other store error of a vacuum step or of the mode check |
