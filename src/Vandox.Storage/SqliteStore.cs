@@ -518,14 +518,15 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     /// </summary>
     /// <param name="source">The open connection to the database</param>
     /// <param name="staging">The path of the staging file</param>
+    /// <param name="stepTaken">Called after each step of the copy, or <c>null</c></param>
     /// <param name="cancellationToken">Cancels the copy</param>
     /// <returns>The outcome of the check</returns>
     /// <exception cref="StoreException">The staging file cannot be written</exception>
-    private async Task<BackupCopyOutcome> WriteStagingAsync(SqliteConnection source, string staging, CancellationToken cancellationToken)
+    private static async Task<BackupCopyOutcome> WriteStagingAsync(SqliteConnection source, string staging, Action? stepTaken, CancellationToken cancellationToken)
     {
         try
         {
-            return await DatabaseCopy.WriteAsync(source, staging, CopyStepTaken, cancellationToken).ConfigureAwait(false);
+            return await DatabaseCopy.WriteAsync(source, staging, stepTaken, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -1506,7 +1507,7 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
 
             await source.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-            var outcome = await WriteStagingAsync(source, staging, cancellationToken).ConfigureAwait(false);
+            var outcome = await WriteStagingAsync(source, staging, CopyStepTaken, cancellationToken).ConfigureAwait(false);
 
             if (outcome == BackupCopyOutcome.Passed)
             {
