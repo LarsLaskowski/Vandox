@@ -1,6 +1,6 @@
 # 0235: Free pages are returned by incremental vacuum in bounded steps, and an existing database converts only through `vandoxd compact`
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 - **Area:** Database maintenance
 - **Source:** Issue #55

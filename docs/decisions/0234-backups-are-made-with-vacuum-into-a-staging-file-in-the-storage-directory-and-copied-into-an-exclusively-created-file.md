@@ -1,6 +1,6 @@
 # 0234: Backups are made with VACUUM INTO a staging file in the storage directory and copied into an exclusively created file
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01
 - **Area:** Database maintenance
 - **Source:** Issue #55
