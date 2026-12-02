@@ -138,10 +138,10 @@ removes its database afterwards and asserts nothing.
 Criterion (issue #55, [0234](decisions/0234-backups-are-made-with-vacuum-into-a-staging-file-in-the-storage-directory-and-copied-into-an-exclusively-created-file.md)):
 while a backup runs, the median batch time of the write scenario of *Storage write throughput* (a fresh store, the median of five batches of 10,000 records)
 on the volume of `data/` is at most twice its median without a backup on the same host; it is measured while the backend makes a real backup (its two
-stages, the `VACUUM INTO` of the staging copy with its integrity check, and the byte copy into the backup file). On the reference host, with the `vandoxd`
-container running beside the benchmark, the write scenario takes 1,286 ms even without a backup, above the bar of one second of *Storage write throughput*
-(906 to 936 ms in the run of 2026-11-08), so N1 is the relative bound decided by the Product Manager on 2026-12-02: the median during a backup is at most
-twice the median alone. The `auto_vacuum` mode of new databases (incremental) must not slow the write path by more than 3 per cent.
+stages, the `VACUUM INTO` of the staging copy with its integrity check, and the byte copy into the backup file). On the reference host, in the run of 2026-12-02 (the head with the incremental `auto_vacuum` mode, a self-contained .NET 11 build, the `vandoxd`
+container running beside the benchmark), the write scenario takes 1,286 ms even without a backup, above the bar of one second of *Storage write throughput*.
+The row of 2026-11-08 (906 to 936 ms) is a different build under different conditions and is not compared with it. N1 is therefore the relative bound decided
+by the Product Manager on 2026-12-02: the median during a backup is at most twice the median alone. The `auto_vacuum` mode of new databases (incremental) must not slow the write path by more than 3 per cent.
 
 ### Procedure
 
@@ -199,8 +199,10 @@ those alone (the median alone is the larger of the two in these runs); `VACUUM I
 this scenario, on a store of 1 GiB, is itself near one second on the development host: the comparison that counts is the one between "alone" and
 "during a copy", and the criterion on the reference host.
 On the reference NAS the `--backup` baseline alone is near 3.9 s: the 1 GiB store is not the write scenario's fresh one, so the bar of one second does not
-apply to this scenario; its ratio does (1.20 times). With the `vandoxd` container running beside it, the write scenario itself is above one second there without any backup (1,286 ms alone, against 906 to 936 ms
-in the run of 2026-11-08; the flush of a commit takes about 8 to 11 ms on that host), so the bar of one second is not met under those conditions.
+apply to this scenario; its ratio does (1.20 times). In the run of 2026-12-02 (the head with the incremental `auto_vacuum` mode, a self-contained .NET 11 build, the `vandoxd` container running beside the
+benchmark) the write scenario itself is above one second there without any backup (1,286 ms alone; the flush of a commit takes about 8 to 11 ms on that host),
+so the bar of one second is not met under those conditions; the row of 2026-11-08 (906 to 936 ms) is a different build under different conditions and is not
+compared with it.
 N1 is therefore the relative bound: the median during a real
 backup, 1,363 ms, is 1.06 times the alone median, under the limit of 2 times; the criterion is met and the backup's stages are not paced.
 
