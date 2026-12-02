@@ -52,7 +52,7 @@ internal sealed class ListLogger : ILogger
         Messages.Add(formatter(state, exception));
         Entries.Add((logLevel, eventId));
         Exceptions.Add(exception);
-        Attributes.Add(state is IEnumerable<KeyValuePair<string, object?>> values ? values.ToDictionary(pair => pair.Key, pair => pair.Value) : new Dictionary<string, object?>());
+        Attributes.Add((state as IEnumerable<KeyValuePair<string, object?>> ?? []).ToDictionary(pair => pair.Key, pair => pair.Value));
     }
 
     #endregion // ILogger

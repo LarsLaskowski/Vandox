@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
 
 using Vandox.Core.IO;
 
@@ -238,6 +239,7 @@ public class FileProbeTests
     /// </summary>
     [TestMethod]
     [TestCategory("AC1")]
+    [SupportedOSPlatform("linux")]
     public void FileProbeCreateExclusiveCreatesPrivateFileAndRefusesEntries()
     {
         // Arrange
