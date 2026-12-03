@@ -15,6 +15,7 @@ using Vandox.Backend.Incidents;
 using Vandox.Backend.Ingest;
 using Vandox.Backend.Logging;
 using Vandox.Backend.Logs;
+using Vandox.Backend.Maintenance;
 using Vandox.Backend.Network;
 using Vandox.Backend.Overview;
 using Vandox.Backend.Processes;
@@ -278,6 +279,11 @@ internal static class ServeCommand
         builder.Services.AddSingleton<IImportTracker>(store);
         builder.Services.AddSingleton(provider => CreateIngestEndpoint(store, config, hooks, loggerFactory, provider));
         builder.Services.AddHostedService(provider => new RetentionService(store, RetentionService.CreatePolicy(config), provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILoggerFactory>().CreateLogger("retention")));
+
+        var backupSettings = BackupSettings.FromConfig(config);
+
+        builder.Services.AddSingleton(new BackupStatus(backupSettings is not null, backupSettings?.Interval ?? TimeSpan.Zero));
+        builder.Services.AddHostedService(provider => CreateMaintenanceService(store, backupSettings, provider));
         builder.Services.AddHostedService(provider => CreateLiveIncidentService(store, config, provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILoggerFactory>()));
         builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = _shutdownTimeout);
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
@@ -362,6 +368,22 @@ internal static class ServeCommand
         services.AddSingleton(provider => new MariaDbReader(provider.GetRequiredService<TimeSeriesService>(), provider.GetRequiredService<IMariaDbHistoryReader>(), RetentionService.CreatePolicy(config), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton(provider => new ThreadSnapshotReader(provider.GetRequiredService<IMariaDbHistoryReader>()));
         services.AddSingleton<IOverviewReader>(provider => new GatedOverviewReader(store, provider.GetRequiredService<WebReaderGate>()));
+    }
+
+    /// <summary>
+    /// Creates the maintenance service: the backup runner only when backups are on.
+    /// </summary>
+    /// <param name="store">The store</param>
+    /// <param name="settings">The backup settings; <c>null</c> when backups are off</param>
+    /// <param name="provider">The service provider</param>
+    /// <returns>The service</returns>
+    private static MaintenanceService CreateMaintenanceService(SqliteStore store, BackupSettings? settings, IServiceProvider provider)
+    {
+        var clock = provider.GetRequiredService<TimeProvider>();
+        var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger("maintenance");
+        var backups = settings is null ? null : new BackupRunner(store, settings, provider.GetRequiredService<BackupStatus>(), new BackupProbes(), clock, logger);
+
+        return new MaintenanceService(backups, new VacuumRunner(store, logger), settings, clock, logger);
     }
 
     /// <summary>

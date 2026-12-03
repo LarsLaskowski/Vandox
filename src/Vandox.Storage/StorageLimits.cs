@@ -138,6 +138,11 @@ public static class StorageLimits
     public const int ContextScanRows = 2000;
 
     /// <summary>
+    /// The most free pages one vacuum step releases.
+    /// </summary>
+    public const int MaxVacuumStepPages = 2048;
+
+    /// <summary>
     /// The largest number of sources the source list returns.
     /// </summary>
     public const int MaxLogSources = 64;

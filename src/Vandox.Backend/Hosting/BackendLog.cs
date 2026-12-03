@@ -686,5 +686,113 @@ internal static partial class BackendLog
     [LoggerMessage(EventId = 86, Level = LogLevel.Information, Message = "live incidents start {AfterId}")]
     internal static partial void LiveIncidentsStarted(this ILogger logger, long afterId);
 
+    /// <summary>
+    /// Logs that backups are off.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    [LoggerMessage(EventId = 87, Level = LogLevel.Information, Message = "backups off")]
+    internal static partial void BackupsOff(this ILogger logger);
+
+    /// <summary>
+    /// Logs that backups are on.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="directory">The backup directory</param>
+    /// <param name="interval">The interval</param>
+    /// <param name="keep">The number of backups to keep</param>
+    /// <param name="sameVolume">Whether the storage and backup directories are one file system</param>
+    [LoggerMessage(EventId = 88, Level = LogLevel.Information, Message = "backups on {Directory} {Interval} {Keep} {SameVolume}")]
+    internal static partial void BackupsOn(this ILogger logger, string directory, string interval, int keep, bool sameVolume);
+
+    /// <summary>
+    /// Logs that a backup was written.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="file">The file name</param>
+    /// <param name="bytes">The size of the file</param>
+    /// <param name="seconds">The duration</param>
+    [LoggerMessage(EventId = 89, Level = LogLevel.Information, Message = "backup written {File} {Bytes} {Seconds}")]
+    internal static partial void BackupWritten(this ILogger logger, string file, long bytes, double seconds);
+
+    /// <summary>
+    /// Logs that a backup failed.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="cause">The cause</param>
+    /// <param name="error">The message of the exception, empty when there is none</param>
+    [LoggerMessage(EventId = 90, Level = LogLevel.Error, Message = "backup failed {Cause} {Error}")]
+    internal static partial void BackupFailed(this ILogger logger, string cause, string error);
+
+    /// <summary>
+    /// Logs that backups were rotated.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="deleted">The number of deleted backups</param>
+    [LoggerMessage(EventId = 91, Level = LogLevel.Information, Message = "backups rotated {Deleted}")]
+    internal static partial void BackupsRotated(this ILogger logger, int deleted);
+
+    /// <summary>
+    /// Logs that a backup file is dated in the future.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="file">The file name</param>
+    [LoggerMessage(EventId = 92, Level = LogLevel.Warning, Message = "backup named in the future {File}")]
+    internal static partial void BackupNamedInFuture(this ILogger logger, string file);
+
+    /// <summary>
+    /// Logs that the database is not in incremental vacuum mode.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="remedy">What the operator does about it</param>
+    [LoggerMessage(EventId = 93, Level = LogLevel.Warning, Message = "vacuum mode not incremental {Remedy}")]
+    internal static partial void VacuumNotIncremental(this ILogger logger, string remedy);
+
+    /// <summary>
+    /// Logs that a vacuum pass released bytes.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="bytes">The bytes released</param>
+    [LoggerMessage(EventId = 94, Level = LogLevel.Information, Message = "vacuum released {Bytes}")]
+    internal static partial void VacuumReleased(this ILogger logger, long bytes);
+
+    /// <summary>
+    /// Logs that a vacuum step found the database busy.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    [LoggerMessage(EventId = 95, Level = LogLevel.Warning, Message = "vacuum step busy")]
+    internal static partial void VacuumStepBusy(this ILogger logger);
+
+    /// <summary>
+    /// Logs that a vacuum step failed.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="error">The message of the exception</param>
+    [LoggerMessage(EventId = 96, Level = LogLevel.Error, Message = "vacuum step failed {Error}")]
+    internal static partial void VacuumStepFailed(this ILogger logger, string error);
+
+    /// <summary>
+    /// Logs that the compaction failed.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="error">The cause</param>
+    [LoggerMessage(EventId = 97, Level = LogLevel.Error, Message = "compact failed {Error}")]
+    internal static partial void CompactFailed(this ILogger logger, string error);
+
+    /// <summary>
+    /// Logs that the compaction needs more free space.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    /// <param name="needed">The bytes needed</param>
+    /// <param name="available">The bytes available, -1 when unknown</param>
+    [LoggerMessage(EventId = 98, Level = LogLevel.Error, Message = "compact needs space {Needed} {Available}")]
+    internal static partial void CompactNeedsSpace(this ILogger logger, long needed, long available);
+
+    /// <summary>
+    /// Logs that the compaction was interrupted.
+    /// </summary>
+    /// <param name="logger">The logger</param>
+    [LoggerMessage(EventId = 99, Level = LogLevel.Warning, Message = "compact interrupted")]
+    internal static partial void CompactInterrupted(this ILogger logger);
+
     #endregion // Methods
 }

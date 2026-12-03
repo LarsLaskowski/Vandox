@@ -17,6 +17,8 @@ public static partial class FileProbe
     private const int AtEmptyPath = 0x1000;
     private const uint StatxType = 0x1;
     private const uint StatxSize = 0x200;
+    private const uint StatxUser = 0x8;
+    private const uint StatxIdentity = 0x101;
     private const int ModeTypeMask = 0xF000;
     private const int ModeRegular = 0x8000;
     private const int ModeDirectory = 0x4000;
@@ -24,6 +26,10 @@ public static partial class FileProbe
     private const int StatxBufferBytes = 256;
     private const int ModeOffset = 28;
     private const int SizeOffset = 40;
+    private const int UserOffset = 20;
+    private const int InodeOffset = 32;
+    private const int DeviceMajorOffset = 136;
+    private const int DeviceMinorOffset = 140;
     private const int ReadOnlyFlag = 0;
     private const int NonBlockFlag = 0x800;
     private const int CloseOnExecFlag = 0x80000;
@@ -136,6 +142,107 @@ public static partial class FileProbe
     }
 
     /// <summary>
+    /// Creates a new file exclusively with mode <c>0600</c> and opens it for writing.
+    /// </summary>
+    /// <param name="path">The path of the file that must not exist</param>
+    /// <returns>The stream of the new file</returns>
+    /// <exception cref="IOException">An entry exists at the path</exception>
+    public static FileStream CreateExclusive(string path)
+    {
+        var options = new FileStreamOptions
+                      {
+                          Mode = FileMode.CreateNew,
+                          Access = FileAccess.Write,
+                          Share = FileShare.None
+                      };
+
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return new FileStream(path, options);
+    }
+
+    /// <summary>
+    /// Returns the device of the file system holding a path, not following a link in the last element.
+    /// </summary>
+    /// <param name="path">The path</param>
+    /// <returns>The device number, or <c>null</c> when unknown (not Linux, or the path cannot be read)</returns>
+    public static long? GetDevice(string path)
+    {
+        var buffer = new byte[StatxBufferBytes];
+
+        if (OperatingSystem.IsLinux() && Statx(AtFdCwd, path, AtSymlinkNoFollow, StatxType, buffer) == 0)
+        {
+            return DeviceOf(buffer);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Returns the user that owns a path, not following a link in the last element.
+    /// </summary>
+    /// <param name="path">The path</param>
+    /// <returns>The user ID, or <c>null</c> when unknown (not Linux, or the path cannot be read)</returns>
+    public static long? GetOwner(string path)
+    {
+        var buffer = new byte[StatxBufferBytes];
+
+        if (OperatingSystem.IsLinux() && Statx(AtFdCwd, path, AtSymlinkNoFollow, StatxUser, buffer) == 0)
+        {
+            return BitConverter.ToUInt32(buffer, UserOffset);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Returns the effective user of the process.
+    /// </summary>
+    /// <returns>The user ID, or <c>null</c> when unknown (not Linux)</returns>
+    public static long? GetEffectiveUserId()
+    {
+        return OperatingSystem.IsLinux() ? GetEffectiveUser() : null;
+    }
+
+    /// <summary>
+    /// Determines whether a path is a regular file, not followed, on the same device and inode as an open handle.
+    /// Where <c>statx</c> is not available only the type of the path is checked.
+    /// </summary>
+    /// <param name="path">The path</param>
+    /// <param name="handle">The open handle</param>
+    /// <returns><c>true</c> when the path names the file behind the handle</returns>
+    public static bool IsSameFile(string path, SafeFileHandle handle)
+    {
+        if (OperatingSystem.IsLinux() == false)
+        {
+            return GetKindPortable(path, followLinks: false) == FileKind.Regular;
+        }
+
+        var named = new byte[StatxBufferBytes];
+        var opened = new byte[StatxBufferBytes];
+
+        if (Statx(AtFdCwd, path, AtSymlinkNoFollow, StatxIdentity, named) != 0 || StatxHandle(handle, string.Empty, AtEmptyPath, StatxIdentity, opened) != 0)
+        {
+            return false;
+        }
+
+        return KindOfMode(named) == FileKind.Regular && DeviceOf(named) == DeviceOf(opened) && BitConverter.ToUInt64(named, InodeOffset) == BitConverter.ToUInt64(opened, InodeOffset);
+    }
+
+    /// <summary>
+    /// Combines the major and minor device numbers of a <c>statx</c> result.
+    /// </summary>
+    /// <param name="buffer">The <c>statx</c> buffer</param>
+    /// <returns>The device number</returns>
+    private static long DeviceOf(byte[] buffer)
+    {
+        return ((long)BitConverter.ToUInt32(buffer, DeviceMajorOffset) << 32) | BitConverter.ToUInt32(buffer, DeviceMinorOffset);
+    }
+
+    /// <summary>
     /// Classifies the mode of a <c>statx</c> result.
     /// </summary>
     /// <param name="buffer">The <c>statx</c> buffer</param>
@@ -236,6 +343,13 @@ public static partial class FileProbe
     /// <returns>0 on success</returns>
     [LibraryImport("libc", EntryPoint = "statx", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
     private static partial int StatxHandle(SafeFileHandle descriptor, string path, int flags, uint mask, [Out] byte[] buffer);
+
+    /// <summary>
+    /// Calls <c>geteuid</c>.
+    /// </summary>
+    /// <returns>The effective user ID</returns>
+    [LibraryImport("libc", EntryPoint = "geteuid", SetLastError = true)]
+    private static partial uint GetEffectiveUser();
 
     /// <summary>
     /// Calls <c>open</c>.

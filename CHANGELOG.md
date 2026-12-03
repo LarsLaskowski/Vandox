@@ -8,6 +8,16 @@ tag lists the merged pull requests in detail.
 
 ### Added
 
+- **Backups, vacuum and `vandoxd compact`** (issue #55): with the new option `backup.directory` (`/backups` in the example file and the
+  compose file, which now mounts `./backups`; none by default, which keeps backups off) the service writes a consistent copy of
+  `vandox.db` every `backup.interval` (24h), named `vandox-<yyyyMMddTHHmmssZ>.db`, mode `0600`, while ingest keeps storing. Each copy passes
+  SQLite's integrity check before it gets its name, and only the newest `backup.keep` (7) are kept. A failed attempt (missing or full
+  directory, short space, failed check, a link in the way) leaves no file under a backup name, logs the cause and retries after an hour; the
+  overview has a new section *Backup* with the last backup, the integrity check and the last failure. New databases are created in
+  incremental vacuum mode, and the service returns free pages to the volume in bounded steps; a database made by an earlier version keeps
+  working, logs `vacuum mode not incremental` and converts once with `vandoxd compact`, run with the service stopped. `docs/INSTALL.md` has a
+  new section *Back up and restore* (space, restore for `docker run` and Compose, upgrade with `compact`). To upgrade, add the `backup:` section
+  to `vandoxd.yaml` and the `backups` mount to the container, owned by the container's user.
 - **Data gaps visible** (issue #54): the history view lists the gaps of its range in a table *Gaps* (from, to, cause, collector, state), one
   entry per span: a backend gap that a more specific gap of the same agent explains is cut, and the note `Gaps after <time> UTC are not
   shown.` says when the list is cut. The agent now records the span in which it was not running as a gap with the cause `Agent not running`

@@ -1,6 +1,9 @@
+using System.Globalization;
+
 using Microsoft.Data.Sqlite;
 
 using Vandox.Core.Incidents;
+using Vandox.Core.IO;
 using Vandox.Core.Model;
 using Vandox.Core.Templates;
 
@@ -11,7 +14,7 @@ namespace Vandox.Storage;
 /// bounded number of query-only readers, so a committed batch is durable and reads (and the health check) do not wait for
 /// a write.
 /// </summary>
-public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, ILogTemplateReader, ILogExplorer, IIncidentStore, ILiveIncidentStore, IIncidentBrowser, IListenerHistoryReader, IAgentTimelineReader, IImportTracker, IRetentionStore, IRollupReader, IProgramRollupReader, IConnectionRollupReader, ITimeSeriesReader, IOverviewReader, IHistoryReader, IServiceHistoryReader, IMariaDbHistoryReader, IAsyncDisposable
+public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, ILogTemplateReader, ILogExplorer, IIncidentStore, ILiveIncidentStore, IIncidentBrowser, IListenerHistoryReader, IAgentTimelineReader, IImportTracker, IRetentionStore, IMaintenanceStore, IRollupReader, IProgramRollupReader, IConnectionRollupReader, ITimeSeriesReader, IOverviewReader, IHistoryReader, IServiceHistoryReader, IMariaDbHistoryReader, IAsyncDisposable
 {
     #region Constants
 
@@ -63,6 +66,36 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     private const string RemovalContext = "store: removing expired data";
 
     /// <summary>
+    /// The operation named in the error of a backup copy.
+    /// </summary>
+    private const string BackupContext = "store: backup";
+
+    /// <summary>
+    /// The operation named in the error of a vacuum step or of reading the vacuum state.
+    /// </summary>
+    private const string VacuumContext = "store: vacuum";
+
+    /// <summary>
+    /// The operation named in the error of a checkpoint.
+    /// </summary>
+    private const string CheckpointContext = "store: checkpoint";
+
+    /// <summary>
+    /// The statement that reads the number of free pages.
+    /// </summary>
+    private const string FreelistCount = "PRAGMA freelist_count";
+
+    /// <summary>
+    /// The value of <c>auto_vacuum</c> in incremental vacuum mode.
+    /// </summary>
+    private const long IncrementalVacuumMode = 2;
+
+    /// <summary>
+    /// The size of the blocks the staging file is copied in: memory does not grow with the database.
+    /// </summary>
+    private const int CopyBufferBytes = 1024 * 1024;
+
+    /// <summary>
     /// The seconds a connection waits for a lock another connection holds, the whole wait (<c>DefaultTimeout</c> retries on top of the busy timeout pragma).
     /// </summary>
     private const int BusyTimeoutSeconds = 5;
@@ -71,7 +104,8 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
 
     // The writer connection holds up to 16 MiB of pages (the default is 2 MiB), so a large transaction does not spill pages to the
     // file system before the commit; the readers keep the default (record 0083).
-    private const string WriterPragmas = CommonPragmas + " PRAGMA cache_size=-16384;";
+    // auto_vacuum is set first: it takes effect only on a file without content, and WAL writes the header (record 0235).
+    private const string WriterPragmas = "PRAGMA auto_vacuum=INCREMENTAL; " + CommonPragmas + " PRAGMA cache_size=-16384;";
 
     // The readers are query-only.
     private const string ReaderPragmas = CommonPragmas + " PRAGMA query_only=1;";
@@ -117,6 +151,11 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     /// Gets or sets a test hook called at the start of each retention step with the writer lock held.
     /// </summary>
     internal Func<Task>? RetentionStepStarted { get; set; }
+
+    /// <summary>
+    /// Gets or sets a test hook called once from the progress handler of the backup copy.
+    /// </summary>
+    internal Action? CopyStepTaken { get; set; }
 
     #endregion // Properties
 
@@ -379,6 +418,123 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     }
 
     /// <summary>
+    /// Copies a checked staging file into the open target from its start in blocks; the staging file is opened without following a
+    /// link and is removed afterwards.
+    /// </summary>
+    /// <param name="staging">The path of the staging file</param>
+    /// <param name="target">The file to write</param>
+    /// <param name="cancellationToken">Cancels the copy between two blocks</param>
+    /// <returns>A task that completes when the target holds the copy</returns>
+    /// <exception cref="StoreException">The staging file cannot be opened, read or removed</exception>
+    /// <exception cref="IOException">The target cannot be written, or differs in length from the staging file afterwards</exception>
+    private static async Task CopyStagingAsync(string staging, FileStream target, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var source = OpenStaging(staging);
+
+            await using var sourceDisposal = source.ConfigureAwait(false);
+
+            target.Position = 0;
+
+            var buffer = new byte[CopyBufferBytes];
+            int read;
+
+            while ((read = await ReadStagingAsync(source, buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            }
+
+            await target.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+            if (target.Length != source.Length)
+            {
+                throw new IOException($"the copy is {target.Length.ToString(CultureInfo.InvariantCulture)} bytes, the staging file {source.Length.ToString(CultureInfo.InvariantCulture)}");
+            }
+        }
+        finally
+        {
+            RemoveStagingWrapped(staging);
+        }
+    }
+
+    /// <summary>
+    /// Opens the staging file without following a link.
+    /// </summary>
+    /// <param name="staging">The path of the staging file</param>
+    /// <returns>The stream</returns>
+    /// <exception cref="StoreException">The file cannot be opened</exception>
+    private static FileStream OpenStaging(string staging)
+    {
+        try
+        {
+            return FileProbe.OpenRegular(staging, followLinks: false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new StoreException($"{BackupContext}: {exception.Message}", exception);
+        }
+    }
+
+    /// <summary>
+    /// Reads the next block of the staging file.
+    /// </summary>
+    /// <param name="source">The staging file</param>
+    /// <param name="buffer">The block</param>
+    /// <param name="cancellationToken">Cancels the read</param>
+    /// <returns>The number of bytes read, zero at the end</returns>
+    /// <exception cref="StoreException">The file cannot be read</exception>
+    private static async Task<int> ReadStagingAsync(FileStream source, byte[] buffer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new StoreException($"{BackupContext}: {exception.Message}", exception);
+        }
+    }
+
+    /// <summary>
+    /// Removes the staging file.
+    /// </summary>
+    /// <param name="staging">The path of the staging file</param>
+    /// <exception cref="StoreException">The file cannot be removed</exception>
+    private static void RemoveStagingWrapped(string staging)
+    {
+        try
+        {
+            DatabaseCopy.RemoveStaging(staging);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new StoreException($"{BackupContext}: {exception.Message}", exception);
+        }
+    }
+
+    /// <summary>
+    /// Writes the checked copy into the staging file.
+    /// </summary>
+    /// <param name="source">The open connection to the database</param>
+    /// <param name="staging">The path of the staging file</param>
+    /// <param name="stepTaken">Called after each step of the copy, or <c>null</c></param>
+    /// <param name="cancellationToken">Cancels the copy</param>
+    /// <returns>The outcome of the check</returns>
+    /// <exception cref="StoreException">The staging file cannot be written</exception>
+    private static async Task<BackupCopyOutcome> WriteStagingAsync(SqliteConnection source, string staging, Action? stepTaken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await DatabaseCopy.WriteAsync(source, staging, stepTaken, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new StoreException($"{BackupContext}: {exception.Message}", exception);
+        }
+    }
+
+    /// <summary>
     /// Verifies WAL mode.
     /// </summary>
     /// <param name="connection">The writer connection</param>
@@ -559,6 +715,70 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
         {
             _writeLock.Release();
         }
+    }
+
+    /// <summary>
+    /// Returns the path of the staging file of a backup copy, in the storage directory.
+    /// </summary>
+    /// <returns>The path</returns>
+    private string StagingPath()
+    {
+        return $"{_path}.backup";
+    }
+
+    /// <summary>
+    /// Runs a statement in a writer transaction and reads the first column of its first row as a number.
+    /// </summary>
+    /// <param name="transaction">The open transaction</param>
+    /// <param name="sql">The statement</param>
+    /// <param name="cancellationToken">Cancels the call</param>
+    /// <returns>A task that returns the number</returns>
+    private async Task<long> ScalarAsync(SqliteTransaction transaction, string sql, CancellationToken cancellationToken)
+    {
+        using var command = _writer.CreateCommand();
+
+        command.Transaction = transaction;
+#pragma warning disable CA2100 // constant statements and a statement with a validated integer
+        command.CommandText = sql;
+#pragma warning restore CA2100
+
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Runs a statement in a writer transaction; <c>ExecuteNonQuery</c> steps it until it is done, so <c>incremental_vacuum</c> releases all its pages.
+    /// </summary>
+    /// <param name="transaction">The open transaction</param>
+    /// <param name="sql">The statement</param>
+    /// <param name="cancellationToken">Cancels the call</param>
+    /// <returns>A task that completes when the statement is done</returns>
+    private async Task ExecuteAsync(SqliteTransaction transaction, string sql, CancellationToken cancellationToken)
+    {
+        using var command = _writer.CreateCommand();
+
+        command.Transaction = transaction;
+#pragma warning disable CA2100 // a statement with a validated integer
+        command.CommandText = sql;
+#pragma warning restore CA2100
+
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sets the busy timeout of the writer connection.
+    /// </summary>
+    /// <param name="wait"><c>true</c> for the busy timeout of the connections, <c>false</c> for none</param>
+    /// <param name="cancellationToken">Cancels the call</param>
+    /// <returns>A task that completes when the timeout is set</returns>
+    private async Task SetBusyTimeoutAsync(bool wait, CancellationToken cancellationToken)
+    {
+        using var command = _writer.CreateCommand();
+
+#pragma warning disable CA2100 // one of two constant statements
+        command.CommandText = wait ? "PRAGMA busy_timeout=5000" : "PRAGMA busy_timeout=0";
+#pragma warning restore CA2100
+
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1258,6 +1478,137 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     }
 
     #endregion // IRetentionStore
+
+    #region IMaintenanceStore
+
+    /// <inheritdoc/>
+    public long GetDatabaseBytes()
+    {
+        var wal = new FileInfo($"{_path}-wal");
+
+        return new FileInfo(_path).Length + (wal.Exists ? wal.Length : 0);
+    }
+
+    /// <inheritdoc/>
+    public async Task<BackupCopyOutcome> CopyToAsync(FileStream target, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+
+        var staging = StagingPath();
+
+        // The statements of Microsoft.Data.Sqlite run on the calling thread; the copy of a large database must not hold the caller.
+        await Task.Yield();
+
+        try
+        {
+            var source = new SqliteConnection(ConnectionString(_path));
+
+            await using var sourceDisposal = source.ConfigureAwait(false);
+
+            await source.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+            var outcome = await WriteStagingAsync(source, staging, CopyStepTaken, cancellationToken).ConfigureAwait(false);
+
+            if (outcome == BackupCopyOutcome.Passed)
+            {
+                await CopyStagingAsync(staging, target, cancellationToken).ConfigureAwait(false);
+            }
+
+            return outcome;
+        }
+        catch (SqliteException exception)
+        {
+            throw ReaderQuery.Translate(exception, BackupContext, cancellationToken);
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<VacuumState> VacuumStateAsync(CancellationToken cancellationToken)
+    {
+        var rows = await QueryAsync("SELECT (SELECT auto_vacuum FROM pragma_auto_vacuum), (SELECT page_size FROM pragma_page_size), (SELECT freelist_count FROM pragma_freelist_count)",
+                                    [],
+                                    reader => new VacuumState
+                                              {
+                                                  Incremental = reader.GetInt64(0) == IncrementalVacuumMode,
+                                                  PageSize = reader.GetInt64(1),
+                                                  FreePages = reader.GetInt64(2)
+                                              },
+                                    VacuumContext,
+                                    cancellationToken).ConfigureAwait(false);
+
+        return rows[0];
+    }
+
+    /// <inheritdoc/>
+    public async Task<long> VacuumStepAsync(int pages, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pages, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pages, StorageLimits.MaxVacuumStepPages);
+
+        try
+        {
+            return await RunWriteAsync(async (transaction, token) =>
+                                       {
+                                           var before = await ScalarAsync(transaction, FreelistCount, token).ConfigureAwait(false);
+
+                                           await ExecuteAsync(transaction, $"PRAGMA incremental_vacuum({pages.ToString(CultureInfo.InvariantCulture)})", token).ConfigureAwait(false);
+
+                                           return before - await ScalarAsync(transaction, FreelistCount, token).ConfigureAwait(false);
+                                       },
+                                       cancellationToken).ConfigureAwait(false);
+        }
+        catch (SqliteException exception)
+        {
+            throw new StoreException($"{VacuumContext}: {exception.Message}", exception);
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> CheckpointAsync(CancellationToken cancellationToken)
+    {
+        await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await SetBusyTimeoutAsync(false, cancellationToken).ConfigureAwait(false);
+
+            try
+            {
+                using var command = _writer.CreateCommand();
+
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
+
+                return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture) == 0;
+            }
+            finally
+            {
+                await SetBusyTimeoutAsync(true, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch (SqliteException exception)
+        {
+            throw new StoreException($"{CheckpointContext}: {exception.Message}", exception);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    /// <inheritdoc/>
+    public void RemoveStaleStaging()
+    {
+        try
+        {
+            DatabaseCopy.RemoveStaging(StagingPath());
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new StoreException($"{BackupContext}: {exception.Message}", exception);
+        }
+    }
+
+    #endregion // IMaintenanceStore
 
     #region IRollupReader
 

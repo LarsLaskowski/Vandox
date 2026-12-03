@@ -46,6 +46,20 @@ storage:
   # Directory where the backend keeps its data. An absolute, clean path (no trailing slash). Default: /data
   directory: /data
 
+backup:
+  # Directory where the backups of the database are written, as vandox-<yyyyMMddTHHmmssZ>.db (UTC) with mode
+  # 0600, each one checked with SQLite's integrity check before it gets that name. An absolute, clean path (no
+  # trailing slash, no . or .. elements) that is not storage.directory and not inside it. The container user
+  # must own it (docker-compose.yml mounts ./backups at /backups); nobody else may write to it. Remove the
+  # line to switch backups off. Default: none (off)
+  directory: /backups
+  # Time between two backups: a whole number of minutes or hours from 1h to 168h, such as 24h or 12h.
+  # Default: 24h
+  interval: 24h
+  # Number of backups kept: a whole number from 1 to 100. The oldest ones beyond it are deleted after a new
+  # backup passed its check. Default: 7
+  keep: 7
+
 log:
   # Log level: debug, info, warn or error. Default: info
   level: info

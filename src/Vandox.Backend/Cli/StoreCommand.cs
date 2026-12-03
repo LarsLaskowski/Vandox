@@ -26,7 +26,50 @@ internal static class StoreCommand
     /// <param name="run">The command, run on the open store</param>
     /// <param name="cancellationToken">The cancellation token</param>
     /// <returns>The exit code</returns>
-    internal static async Task<int> RunAsync(string configPath, IEnumerable<KeyValuePair<string, string>> environment, TextWriter stderr, ServeHooks hooks, Action<ILogger> logInterrupted, Func<SqliteStore, BackendConfig, ILogger, TimeProvider, Task<int>> run, CancellationToken cancellationToken)
+    internal static Task<int> RunAsync(string configPath, IEnumerable<KeyValuePair<string, string>> environment, TextWriter stderr, ServeHooks hooks, Action<ILogger> logInterrupted, Func<SqliteStore, BackendConfig, ILogger, TimeProvider, Task<int>> run, CancellationToken cancellationToken)
+    {
+        return RunConfiguredAsync(configPath,
+                                  environment,
+                                  stderr,
+                                  hooks,
+                                  async (config, logger, clock) =>
+                                  {
+                                      SqliteStore store;
+
+                                      try
+                                      {
+                                          store = await SqliteStore.OpenAsync(config.Storage.Directory, cancellationToken).ConfigureAwait(false);
+                                      }
+                                      catch (StoreException exception)
+                                      {
+                                          logger.OpeningDatabaseFailed(exception, exception.Message);
+
+                                          return 1;
+                                      }
+                                      catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                                      {
+                                          logInterrupted(logger);
+
+                                          return 1;
+                                      }
+
+                                      await using (store.ConfigureAwait(false))
+                                      {
+                                          return await run(store, config, logger, clock).ConfigureAwait(false);
+                                      }
+                                  });
+    }
+
+    /// <summary>
+    /// Loads the configuration and creates the logger, then runs the command; logs and returns 1 when the configuration is invalid.
+    /// </summary>
+    /// <param name="configPath">The path of the configuration file</param>
+    /// <param name="environment">The environment as name and value pairs</param>
+    /// <param name="stderr">Standard error: the log</param>
+    /// <param name="hooks">The hooks of the host</param>
+    /// <param name="run">The command, run with the configuration, the logger and the clock</param>
+    /// <returns>The exit code</returns>
+    internal static async Task<int> RunConfiguredAsync(string configPath, IEnumerable<KeyValuePair<string, string>> environment, TextWriter stderr, ServeHooks hooks, Func<BackendConfig, ILogger, TimeProvider, Task<int>> run)
     {
         var clock = hooks.Clock ?? TimeProvider.System;
         using var bootstrap = BackendLogging.Create(stderr, "info", clock)!;
@@ -44,30 +87,8 @@ internal static class StoreCommand
         }
 
         using var loggerFactory = BackendLogging.Create(stderr, config.Log.Level, clock)!;
-        var logger = loggerFactory.CreateLogger("vandoxd");
-        SqliteStore store;
 
-        try
-        {
-            store = await SqliteStore.OpenAsync(config.Storage.Directory, cancellationToken).ConfigureAwait(false);
-        }
-        catch (StoreException exception)
-        {
-            logger.OpeningDatabaseFailed(exception, exception.Message);
-
-            return 1;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            logInterrupted(logger);
-
-            return 1;
-        }
-
-        await using (store.ConfigureAwait(false))
-        {
-            return await run(store, config, logger, clock).ConfigureAwait(false);
-        }
+        return await run(config, loggerFactory.CreateLogger("vandoxd"), clock).ConfigureAwait(false);
     }
 
     #endregion // Methods

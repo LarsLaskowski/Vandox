@@ -1,4 +1,5 @@
 @page "/"
+@using Vandox.Backend.Overview
 
 <PageTitle>Overview</PageTitle>
 
@@ -124,5 +125,24 @@ else
     @if (_model.LatestIncident is { } latest)
     {
         <p>Latest incident: <a href="@latest.Href">#@latest.Number</a>, first kill @latest.FirstKill, <ExternalText Runs="latest.Victim" />@if (latest.Future) {@(" dated in the future")}</p>
+    }
+
+    <h2>@OverviewBackupView.Heading</h2>
+    @if (_model.Backup.Off.Length > 0)
+    {
+        <p>@_model.Backup.Off</p>
+    }
+    else
+    {
+        <dl>
+            <dt>@OverviewBackupView.LastBackupLabel</dt>
+            <dd>@_model.Backup.LastBackup@if (_model.Backup.Overdue) {@(" ")<span class="stale">overdue</span>}</dd>
+            <dt>@OverviewBackupView.IntegrityLabel</dt>
+            <dd>@_model.Backup.Integrity</dd>
+        </dl>
+        @if (_model.Backup.LastAttempt.Length > 0)
+        {
+            <p class="failure">@_model.Backup.LastAttempt</p>
+        }
     }
 }

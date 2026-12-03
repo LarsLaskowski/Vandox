@@ -45,6 +45,28 @@ public class FreeSpaceTests
     }
 
     /// <summary>
+    /// The total probe reads the size of the file system of a directory, as <see cref="DriveInfo"/> reports it, and has no value for a path that cannot
+    /// be read.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("AC10")]
+    public void FreeSpaceTotalProbeReadsVolumeSize()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+
+        // Act
+        var total = FreeSpace.TotalProbe(directory.Path);
+        var empty = FreeSpace.TotalProbe(string.Empty);
+        var invalid = FreeSpace.TotalProbe("bad\0path");
+
+        // Assert
+        Assert.AreEqual(new DriveInfo(directory.Path).TotalSize, total, "the size of the file system");
+        Assert.IsNull(empty, "no value for an empty path");
+        Assert.IsNull(invalid, "no value for an invalid path");
+    }
+
+    /// <summary>
     /// The free space is asked of the probe for the directory of the store, and its answer is passed on, also when it has no value.
     /// </summary>
     /// <param name="answer">The answer of the probe, <c>-1</c> for no value</param>

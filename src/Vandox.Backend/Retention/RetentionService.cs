@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -215,16 +214,6 @@ public sealed class RetentionService : BackgroundService
     }
 
     /// <summary>
-    /// Determines whether a store error is a busy database.
-    /// </summary>
-    /// <param name="exception">The error</param>
-    /// <returns><c>true</c> when SQLite reported that another connection holds the lock</returns>
-    private static bool IsBusy(StoreException exception)
-    {
-        return exception.InnerException is SqliteException { SqliteErrorCode: 5 };
-    }
-
-    /// <summary>
     /// Runs the removal steps, each continuing at the cursor of the one before.
     /// </summary>
     /// <param name="now">The time of the pass</param>
@@ -259,7 +248,7 @@ public sealed class RetentionService : BackgroundService
     /// <param name="exception">The error</param>
     private void LogFailure(string operation, StoreException exception)
     {
-        if (IsBusy(exception))
+        if (exception.IsBusy)
         {
             _logger.RetentionStepBusy(operation);
         }

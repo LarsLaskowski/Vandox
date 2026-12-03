@@ -17,14 +17,23 @@ public class BackendConfigLoaderTests
 
     private const string MinFreeReason = "must be a whole number of MiB or GiB from 0MiB to 1024GiB, such as 0MiB or 1GiB";
 
+    private const string BackupDirectoryReason = "must be an absolute, clean path (no trailing slash, no . or .. elements)";
+
+    private const string BackupInsideStorageReason = "must not be storage.directory or a directory inside it";
+
+    private const string BackupIntervalReason = "must be a whole number of minutes or hours from 1h to 168h, such as 24h or 12h";
+
+    private const string BackupKeepReason = "must be a whole number from 1 to 100, such as 7";
+
     #endregion // Constants
 
     #region Methods
 
     /// <summary>
-    /// The example file of the repository loads with the defaults, sets every option that has a default explicitly, holds the option without a default commented out and sets no secret.
+    /// The example file of the repository loads with the defaults, sets every option that has a default explicitly, enables backups at <c>/backups</c>, holds the options without a default commented out and sets no secret.
     /// </summary>
     [TestMethod]
+    [TestCategory("AC5")]
     public void BackendConfigLoaderLoadsRepositoryExample()
     {
         // Arrange
@@ -40,6 +49,9 @@ public class BackendConfigLoaderTests
         Assert.AreEqual(":8081", config.Ingest.Listen, "ingest.listen");
         Assert.AreEqual("1GiB", config.Ingest.MinFree, "ingest.min_free");
         Assert.AreEqual("/data", config.Storage.Directory, "storage.directory");
+        Assert.AreEqual("/backups", config.Backup.Directory, "the example enables backups at /backups");
+        Assert.AreEqual("24h", config.Backup.Interval, "backup.interval");
+        Assert.AreEqual("7", config.Backup.Keep, "backup.keep");
         Assert.AreEqual("info", config.Log.Level, "log.level");
         Assert.AreEqual("30d", config.Retention.Raw, "retention.raw");
         Assert.AreEqual("365d", config.Retention.FiveMinuteRollups, "retention.rollups_5m");
@@ -793,17 +805,18 @@ public class BackendConfigLoaderTests
     }
 
     /// <summary>
-    /// The list of keys names the error log paths after <c>log.level</c> and before the time zone, then the incident windows and the seven retention periods in file order.
+    /// The list of keys names the three backup options after <c>storage.directory</c>, the error log paths after <c>log.level</c> and before the time zone, then the incident windows and the seven retention periods in file order.
     /// </summary>
     [TestMethod]
     [TestCategory("AC1")]
+    [TestCategory("AC5")]
     public void BackendConfigKeysListErrorLogPathsBeforeTimeZone()
     {
         // Act
         var keys = BackendConfig.Keys();
 
         // Assert
-        Assert.AreSequenceEqual(["web.listen", "web.trusted_proxies", "ingest.listen", "ingest.agent_id", "ingest.min_free", "storage.directory", "log.level", "import.plesk_panel_log", "import.sw_cp_server_error_log", "import.nginx_error_log", "import.apache_error_log", "import.time_zone", "incidents.window_before", "incidents.window_after", "retention.raw", "retention.rollups_5m", "retention.rollups_1h", "retention.logs", "retention.snapshots", "retention.events", "retention.incidents"], keys, "keys in order");
+        Assert.AreSequenceEqual(["web.listen", "web.trusted_proxies", "ingest.listen", "ingest.agent_id", "ingest.min_free", "storage.directory", "backup.directory", "backup.interval", "backup.keep", "log.level", "import.plesk_panel_log", "import.sw_cp_server_error_log", "import.nginx_error_log", "import.apache_error_log", "import.time_zone", "incidents.window_before", "incidents.window_after", "retention.raw", "retention.rollups_5m", "retention.rollups_1h", "retention.logs", "retention.snapshots", "retention.events", "retention.incidents"], keys, "keys in order");
     }
 
     /// <summary>
@@ -926,6 +939,95 @@ public class BackendConfigLoaderTests
         Assert.AreEqual("60d", partialConfig.Retention.Logs, "retention.logs of the partial section");
         Assert.AreEqual("30d", partialConfig.Retention.Raw, "retention.raw keeps its default");
         Assert.AreEqual("unlimited", partialConfig.Retention.Incidents, "retention.incidents keeps its default");
+    }
+
+    /// <summary>
+    /// The backup options are off, 24 hours and seven backups by default, and set values are read, the bounds and a directory beside or above the storage directory included.
+    /// </summary>
+    /// <param name="document">The configuration document</param>
+    /// <param name="directory">The expected backup directory, or <c>null</c> when backups are off</param>
+    /// <param name="minutes">The expected interval in minutes</param>
+    /// <param name="keep">The expected number of backups kept</param>
+    [TestMethod]
+    [TestCategory("AC5")]
+    [DataRow("", null, 1440, 7)]
+    [DataRow("backup:\n", null, 1440, 7)]
+    [DataRow("backup:\n  # directory: /backups\n", null, 1440, 7)]
+    [DataRow("backup:\n  directory: /backups\n  interval: 12h\n  keep: 3\n", "/backups", 720, 3)]
+    [DataRow("backup:\n  directory: \"/srv/backups\"\n  interval: \"1h\"\n  keep: \"1\"\n", "/srv/backups", 60, 1)]
+    [DataRow("backup:\n  directory: /data2\n  interval: 168h\n  keep: 100\n", "/data2", 10080, 100)]
+    [DataRow("backup:\n  interval: 60m\n", null, 60, 7)]
+    [DataRow("backup:\n  interval: 10080m\n", null, 10080, 7)]
+    [DataRow("storage:\n  directory: /srv/vandox\nbackup:\n  directory: /srv/vandox-backups\n", "/srv/vandox-backups", 1440, 7)]
+    [DataRow("storage:\n  directory: /srv/data/vandox\nbackup:\n  directory: /srv/data\n", "/srv/data", 1440, 7)]
+    public void BackendConfigLoaderReadsBackupOptions(string document, string? directory, int minutes, int keep)
+    {
+        // Arrange
+        using var folder = new TempDirectory();
+        var path = folder.Write("vandoxd.yaml", document);
+
+        // Act
+        var config = BackendConfigLoader.Load(path, []);
+
+        // Assert
+        Assert.AreEqual(directory, config.Backup.Directory, "backup.directory");
+        Assert.AreEqual(TimeSpan.FromMinutes(minutes), config.Backup.GetInterval(), "backup.interval");
+        Assert.AreEqual(keep, config.Backup.GetKeep(), "backup.keep");
+    }
+
+    /// <summary>
+    /// A backup option against its rule, and a backup directory equal to or inside <c>storage.directory</c>, are refused at the line of the key with the documented text, which does not show the value.
+    /// </summary>
+    /// <param name="document">The configuration document</param>
+    /// <param name="line">The expected line</param>
+    /// <param name="key">The expected key</param>
+    /// <param name="reason">The expected reason</param>
+    [TestMethod]
+    [TestCategory("AC5")]
+    [DataRow("backup:\n  directory: backups\n", 2, "backup.directory", BackupDirectoryReason)]
+    [DataRow("backup:\n  directory: /backups/\n", 2, "backup.directory", BackupDirectoryReason)]
+    [DataRow("backup:\n  directory: /srv/../backups\n", 2, "backup.directory", BackupDirectoryReason)]
+    [DataRow("backup:\n  directory: /srv/./backups\n", 2, "backup.directory", BackupDirectoryReason)]
+    [DataRow("backup:\n  directory: /srv//backups\n", 2, "backup.directory", BackupDirectoryReason)]
+    [DataRow("backup:\n  directory: \"\"\n", 2, "backup.directory", BackupDirectoryReason)]
+    [DataRow("backup:\n  directory: /data\n", 2, "backup.directory", BackupInsideStorageReason)]
+    [DataRow("backup:\n  directory: /data/backups\n", 2, "backup.directory", BackupInsideStorageReason)]
+    [DataRow("storage:\n  directory: /srv/vandox\nbackup:\n  directory: /srv/vandox\n", 4, "backup.directory", BackupInsideStorageReason)]
+    [DataRow("storage:\n  directory: /srv/vandox\nbackup:\n  directory: /srv/vandox/a/b\n", 4, "backup.directory", BackupInsideStorageReason)]
+    [DataRow("storage:\n  directory: /\nbackup:\n  directory: /backups\n", 4, "backup.directory", BackupInsideStorageReason)]
+    [DataRow("backup:\n  interval: 0h\n", 2, "backup.interval", BackupIntervalReason)]
+    [DataRow("backup:\n  interval: 59m\n", 2, "backup.interval", BackupIntervalReason)]
+    [DataRow("backup:\n  interval: 169h\n", 2, "backup.interval", BackupIntervalReason)]
+    [DataRow("backup:\n  interval: 10081m\n", 2, "backup.interval", BackupIntervalReason)]
+    [DataRow("backup:\n  interval: 1d\n", 2, "backup.interval", BackupIntervalReason)]
+    [DataRow("backup:\n  interval: 24\n", 2, "backup.interval", BackupIntervalReason)]
+    [DataRow("backup:\n  interval: 1.5h\n", 2, "backup.interval", BackupIntervalReason)]
+    [DataRow("backup:\n  interval: 24H\n", 2, "backup.interval", BackupIntervalReason)]
+    [DataRow("backup:\n  interval: -1h\n", 2, "backup.interval", BackupIntervalReason)]
+    [DataRow("backup:\n  interval: \"\"\n", 2, "backup.interval", BackupIntervalReason)]
+    [DataRow("backup:\n  keep: 0\n", 2, "backup.keep", BackupKeepReason)]
+    [DataRow("backup:\n  keep: 101\n", 2, "backup.keep", BackupKeepReason)]
+    [DataRow("backup:\n  keep: 07\n", 2, "backup.keep", BackupKeepReason)]
+    [DataRow("backup:\n  keep: -1\n", 2, "backup.keep", BackupKeepReason)]
+    [DataRow("backup:\n  keep: +1\n", 2, "backup.keep", BackupKeepReason)]
+    [DataRow("backup:\n  keep: 1000\n", 2, "backup.keep", BackupKeepReason)]
+    [DataRow("backup:\n  keep: 7.0\n", 2, "backup.keep", BackupKeepReason)]
+    [DataRow("backup:\n  keep: seven\n", 2, "backup.keep", BackupKeepReason)]
+    [DataRow("backup:\n  keep: \" 7\"\n", 2, "backup.keep", BackupKeepReason)]
+    [DataRow("backup:\n  keep: \"\"\n", 2, "backup.keep", BackupKeepReason)]
+    [DataRow("backup:\n  directory: /backups\n  keep: 0\n", 3, "backup.keep", BackupKeepReason)]
+    [DataRow("backup:\n  keep: 7\n  interval: 0h\n", 3, "backup.interval", BackupIntervalReason)]
+    public void BackendConfigLoaderRefusesBackupOptions(string document, int line, string key, string reason)
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        var path = directory.Write("vandoxd.yaml", document);
+
+        // Act
+        var exception = Assert.ThrowsExactly<ConfigException>(() => BackendConfigLoader.Load(path, []), $"invalid {key}");
+
+        // Assert
+        Assert.AreEqual($"config: {path}:{line}: {key}: {reason}", exception.Message, "message");
     }
 
     #endregion // Methods

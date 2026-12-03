@@ -1,3 +1,4 @@
+using Vandox.Backend.Maintenance;
 using Vandox.Storage;
 
 namespace Vandox.Backend.Overview;
@@ -33,6 +34,11 @@ public sealed class OverviewData
     /// Gets or sets the newest incident summaries.
     /// </summary>
     public IReadOnlyList<IncidentSummary> Incidents { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the state of the backups.
+    /// </summary>
+    public BackupSnapshot Backup { get; set; } = new();
 
     #endregion // Properties
 }

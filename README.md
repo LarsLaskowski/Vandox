@@ -30,6 +30,7 @@ Both support `--version`, which prints version, commit and build date. The comma
 | `vandoxd incidents` | rebuilds the outage incidents from the stored data, see *Reconstruct incidents* |
 | `vandoxd templates` | rebuilds the log template statistics, see *Rebuild template statistics* |
 | `vandoxd report` | writes the forensics report as Markdown, see *Write the forensics report* |
+| `vandoxd compact` | rewrites a database made by an earlier version in incremental vacuum mode, with the service stopped; see `docs/INSTALL.md`, *Back up and restore* |
 
 Flags, output and exit codes of every command: [Backend host](docs/areas/backend-host.md), *Command line and exit codes*.
 
@@ -98,6 +99,9 @@ the file and of the secrets in [Configuration and secrets](docs/areas/configurat
 | `ingest.agent_id` | none | The `agent_id` of the agent the token belongs to; without it ingest is disabled. |
 | `ingest.min_free` | `1GiB` | Free space on the data volume below which ingest stores nothing; `0MiB` turns the check off. |
 | `storage.directory` | `/data` | Directory of the backend's data. |
+| `backup.directory` | none | Directory where the backups of the database are written; without it no backup runs (`/backups` in the example file and the compose file). |
+| `backup.interval` | `24h` | Time between two backups, from `1h` to `168h`. |
+| `backup.keep` | `7` | Number of backups kept, from 1 to 100. |
 | `log.level` | `info` | `debug`, `info`, `warn` or `error`. |
 | `import.plesk_panel_log` | `/var/log/plesk/panel.log` | Server path of the Plesk panel log, for the import. |
 | `import.sw_cp_server_error_log` | `/var/log/sw-cp-server/error_log` | Server path of the error log of the panel's web server `sw-cp-server`, for the import. |
@@ -327,6 +331,12 @@ a user of the host (on a NAS, for example), run the container as that user's IDs
 `docker run`) with a bind-mounted data directory, and give the secret and import files to that user instead of 65532;
 `docs/INSTALL.md` shows both, and a `docker run` command for setups without Compose.
 Put the data directory on fast storage, an SSD if the host has one; a hard disk works, too, with slower writes (`docs/BENCHMARKS.md`).
+
+The service writes a checked backup of the database into `./backups` (`/backups` in the container) once a day and keeps the newest
+seven (`backup.directory`, `backup.interval`, `backup.keep`). Create the folder owned by 65532 (or the IDs of `user:`) with
+`mkdir backups && sudo chown 65532:65532 backups` before the first start; nobody else may write to it. `docs/INSTALL.md`
+(*Back up and restore*) gives the space a backup takes, the restore steps and the one-time `vandoxd compact` for a database made by
+an earlier version.
 
 ### Import logs
 

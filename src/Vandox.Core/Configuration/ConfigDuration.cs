@@ -24,9 +24,21 @@ public static class ConfigDuration
     /// <returns><c>true</c> when the text has the form</returns>
     public static bool TryParse(string text, out TimeSpan value)
     {
+        return TryParse(text, MaxDigits, out value);
+    }
+
+    /// <summary>
+    /// Parses a duration with a given largest number of digits.
+    /// </summary>
+    /// <param name="text">The text</param>
+    /// <param name="maxDigits">The largest number of digits</param>
+    /// <param name="value">Receives the duration</param>
+    /// <returns><c>true</c> when the text has the form</returns>
+    public static bool TryParse(string text, int maxDigits, out TimeSpan value)
+    {
         value = TimeSpan.Zero;
 
-        if (text is null || text.Length < 2 || text.Length > MaxDigits + 1)
+        if (text is null || text.Length < 2 || text.Length > maxDigits + 1)
         {
             return false;
         }
