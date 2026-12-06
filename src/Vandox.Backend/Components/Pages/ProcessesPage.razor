@@ -12,12 +12,14 @@
 }
 else
 {
-    @if (Options.Count > 0)
+    var options = GetOptions();
+
+    @if (options.Count > 0)
     {
         <form class="filters history-metrics" @onsubmit:preventDefault>
             <label>Source
                 <select name="source" value="@ShownSource" @onchange="OnSourceChanged">
-                    @foreach (var source in Options)
+                    @foreach (var source in options)
                     {
                         <option value="@source">@source</option>
                     }
