@@ -185,19 +185,6 @@ public sealed partial class ProcessesPage : ComponentBase, IDisposable
     private string ShownSource => _address.Source ?? (_sourceFailed ? string.Empty : _charts?.Source ?? string.Empty);
 
     /// <summary>
-    /// Gets the sources the choice offers: those of the range, and the one of the address when it is not among them.
-    /// </summary>
-    private IReadOnlyList<string> Options
-    {
-        get
-        {
-            var sources = _charts?.Sources ?? [];
-
-            return _address.Source is { } source && sources.Contains(source, StringComparer.Ordinal) == false ? [.. sources, source] : sources;
-        }
-    }
-
-    /// <summary>
     /// Gets the text of the panel while the source is not known; empty when it is.
     /// </summary>
     private string SourceText
@@ -238,6 +225,17 @@ public sealed partial class ProcessesPage : ComponentBase, IDisposable
                                        {
                                            At = at
                                        });
+    }
+
+    /// <summary>
+    /// Gets the sources the choice offers: those of the range, and the one of the address when it is not among them.
+    /// </summary>
+    /// <returns>The sources to offer.</returns>
+    private IReadOnlyList<string> GetOptions()
+    {
+        var sources = _charts?.Sources ?? [];
+
+        return _address.Source is { } source && sources.Contains(source, StringComparer.Ordinal) == false ? [.. sources, source] : sources;
     }
 
     /// <summary>

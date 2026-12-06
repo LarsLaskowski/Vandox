@@ -7,7 +7,7 @@
   <ItemGroup>
     <!-- Code analysis (every project); reihitsu.cli in .config/dotnet-tools.json stays at the analyzer's version -->
     <PackageVersion Include="Reihitsu.Analyzer" Version="1.6.0" />
-    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.37.0.15768" />
+    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
     <!-- Tests (every project whose name ends in .Tests) -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="MSTest" Version="4.5.3" />
