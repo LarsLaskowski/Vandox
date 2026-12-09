@@ -107,32 +107,7 @@ internal static class IncidentViewSamples
                                           Entry(FirstKill.AddSeconds(1), "oom_kill", "victim", "mariadbd")
                                       ],
                            TimelineOmitted = 37,
-                           Hypothesis = new IncidentHypothesis
-                                        {
-                                            SnapshotCount = 3,
-                                            GrowthKnown = true,
-                                            Growth = [
-                                                         new ProgramGrowth
-                                                         {
-                                                             Program = "mariadbd",
-                                                             StartRssBytes = 100L * 1048576,
-                                                             EndRssBytes = 868L * 1048576,
-                                                             GrowthBytes = 768UL * 1048576
-                                                         }
-                                                     ],
-                                            Consumers = [
-                                                            new ProgramUsage
-                                                            {
-                                                                Program = "apache2",
-                                                                RssBytes = 400UL * 1048576,
-                                                                Count = 4
-                                                            }
-                                                        ],
-                                            BackupRunning = true,
-                                            BackupPrograms = ["pzstd"],
-                                            RecentBootAt = Start.AddMinutes(2).AddSeconds(12),
-                                            ServiceEvents = 2
-                                        },
+                           Hypothesis = FullHypothesis(),
                            Metrics = [
                                          new MetricExtreme
                                          {
@@ -153,30 +128,7 @@ internal static class IncidentViewSamples
                                              Samples = 9
                                          }
                                      ],
-                           Connections = new ConnectionPeak
-                                         {
-                                             Snapshots = 9,
-                                             At = Start.AddMinutes(27).AddSeconds(15),
-                                             RecordId = 11,
-                                             Sockets = 321,
-                                             Processes = [
-                                                             new ConnectionProcess
-                                                             {
-                                                                 Command = "apache2",
-                                                                 Count = 200
-                                                             },
-                                                             new ConnectionProcess
-                                                             {
-                                                                 Command = "mariadbd",
-                                                                 Count = 100
-                                                             },
-                                                             new ConnectionProcess
-                                                             {
-                                                                 Command = "sshd",
-                                                                 Count = 21
-                                                             }
-                                                         ]
-                                         },
+                           Connections = FullConnections(),
                            NewTemplates = [
                                               new IncidentNewTemplate
                                               {
@@ -284,6 +236,72 @@ internal static class IncidentViewSamples
                            {
                                [key] = value
                            }
+               };
+    }
+
+    /// <summary>
+    /// Creates the hypothesis of the full sample.
+    /// </summary>
+    /// <returns>The hypothesis</returns>
+    private static IncidentHypothesis FullHypothesis()
+    {
+        return new IncidentHypothesis
+               {
+                   SnapshotCount = 3,
+                   GrowthKnown = true,
+                   Growth = [
+                                new ProgramGrowth
+                                {
+                                    Program = "mariadbd",
+                                    StartRssBytes = 100L * 1048576,
+                                    EndRssBytes = 868L * 1048576,
+                                    GrowthBytes = 768UL * 1048576
+                                }
+                            ],
+                   Consumers = [
+                                   new ProgramUsage
+                                   {
+                                       Program = "apache2",
+                                       RssBytes = 400UL * 1048576,
+                                       Count = 4
+                                   }
+                               ],
+                   BackupRunning = true,
+                   BackupPrograms = ["pzstd"],
+                   RecentBootAt = Start.AddMinutes(2).AddSeconds(12),
+                   ServiceEvents = 2
+               };
+    }
+
+    /// <summary>
+    /// Creates the connection peak of the full sample.
+    /// </summary>
+    /// <returns>The connection peak</returns>
+    private static ConnectionPeak FullConnections()
+    {
+        return new ConnectionPeak
+               {
+                   Snapshots = 9,
+                   At = Start.AddMinutes(27).AddSeconds(15),
+                   RecordId = 11,
+                   Sockets = 321,
+                   Processes = [
+                                   new ConnectionProcess
+                                   {
+                                       Command = "apache2",
+                                       Count = 200
+                                   },
+                                   new ConnectionProcess
+                                   {
+                                       Command = "mariadbd",
+                                       Count = 100
+                                   },
+                                   new ConnectionProcess
+                                   {
+                                       Command = "sshd",
+                                       Count = 21
+                                   }
+                               ]
                };
     }
 

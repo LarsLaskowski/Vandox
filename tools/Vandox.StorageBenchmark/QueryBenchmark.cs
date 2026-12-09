@@ -231,6 +231,20 @@ internal static class QueryBenchmark
 
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"engine (total less the reads): {Median(totals) - readsTotal:F1} ms"));
 
+        await MeasureStatementsAsync(store, query, cancellationToken).ConfigureAwait(false);
+
+        await MeasureLeaseAsync(store, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Times the statements of the breakdown through a leased reader.
+    /// </summary>
+    /// <param name="store">The store</param>
+    /// <param name="query">The query</param>
+    /// <param name="cancellationToken">Interrupts the measurement</param>
+    /// <returns>A task that completes when the statements are printed</returns>
+    private static async Task MeasureStatementsAsync(SqliteStore store, TimeSeriesQuery query, CancellationToken cancellationToken)
+    {
         var from = StorageTime.ToNanoseconds(query.From);
         var to = StorageTime.ToNanoseconds(query.To);
         var range = new Dictionary<string, object>
@@ -275,7 +289,16 @@ internal static class QueryBenchmark
             await ChangesAsync(lease.Connection, query, cancellationToken).ConfigureAwait(false);
             await CountAsync(lease.Connection, "gap records", TimeSeriesQueries.GapRecords, gapRecords, cancellationToken).ConfigureAwait(false);
         }
+    }
 
+    /// <summary>
+    /// Times how long a reader lease takes and prints the median.
+    /// </summary>
+    /// <param name="store">The store</param>
+    /// <param name="cancellationToken">Interrupts the measurement</param>
+    /// <returns>A task that completes when the median is printed</returns>
+    private static async Task MeasureLeaseAsync(SqliteStore store, CancellationToken cancellationToken)
+    {
         var leases = new List<double>();
 
         for (var run = 0; run < LeaseRuns; run++)
@@ -390,6 +413,26 @@ internal static class QueryBenchmark
             }
         }
 
+        await WriteServiceStatesAsync(writer, start, cancellationToken).ConfigureAwait(false);
+
+        await WriteBackupRunsAsync(writer, start, cancellationToken).ConfigureAwait(false);
+
+        await WriteKernelEventsAsync(writer, start, cancellationToken).ConfigureAwait(false);
+
+        await WriteGapsAsync(writer, start, cancellationToken).ConfigureAwait(false);
+
+        return await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Writes the hourly state of every unit.
+    /// </summary>
+    /// <param name="writer">The batch writer</param>
+    /// <param name="start">The first instant of the data</param>
+    /// <param name="cancellationToken">Interrupts the measurement</param>
+    /// <returns>A task that completes when the records are added</returns>
+    private static async Task WriteServiceStatesAsync(BatchWriter writer, DateTimeOffset start, CancellationToken cancellationToken)
+    {
         for (var hour = 0; hour < Days * 24; hour++)
         {
             var at = start.AddHours(hour);
@@ -412,7 +455,17 @@ internal static class QueryBenchmark
                                       cancellationToken).ConfigureAwait(false);
             }
         }
+    }
 
+    /// <summary>
+    /// Writes the start and the end of the nightly backup of every day.
+    /// </summary>
+    /// <param name="writer">The batch writer</param>
+    /// <param name="start">The first instant of the data</param>
+    /// <param name="cancellationToken">Interrupts the measurement</param>
+    /// <returns>A task that completes when the records are added</returns>
+    private static async Task WriteBackupRunsAsync(BatchWriter writer, DateTimeOffset start, CancellationToken cancellationToken)
+    {
         for (var day = 0; day < Days; day++)
         {
             var begun = start.AddDays(day).AddHours(2);
@@ -442,7 +495,17 @@ internal static class QueryBenchmark
                                   },
                                   cancellationToken).ConfigureAwait(false);
         }
+    }
 
+    /// <summary>
+    /// Writes the OOM kills.
+    /// </summary>
+    /// <param name="writer">The batch writer</param>
+    /// <param name="start">The first instant of the data</param>
+    /// <param name="cancellationToken">Interrupts the measurement</param>
+    /// <returns>A task that completes when the records are added</returns>
+    private static async Task WriteKernelEventsAsync(BatchWriter writer, DateTimeOffset start, CancellationToken cancellationToken)
+    {
         for (var kill = 0; kill < OomKills; kill++)
         {
             var at = start.AddDays(kill * 7).AddHours(5);
@@ -462,7 +525,17 @@ internal static class QueryBenchmark
                                   },
                                   cancellationToken).ConfigureAwait(false);
         }
+    }
 
+    /// <summary>
+    /// Writes the gaps of the agent.
+    /// </summary>
+    /// <param name="writer">The batch writer</param>
+    /// <param name="start">The first instant of the data</param>
+    /// <param name="cancellationToken">Interrupts the measurement</param>
+    /// <returns>A task that completes when the records are added</returns>
+    private static async Task WriteGapsAsync(BatchWriter writer, DateTimeOffset start, CancellationToken cancellationToken)
+    {
         for (var gap = 0; gap < Gaps; gap++)
         {
             var from = start.AddHours(gap * 8).AddMinutes(7);
@@ -477,8 +550,6 @@ internal static class QueryBenchmark
                                   },
                                   cancellationToken).ConfigureAwait(false);
         }
-
-        return await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
