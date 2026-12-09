@@ -734,6 +734,43 @@ public class SqliteStoreConnectionRollupTests
     }
 
     /// <summary>
+    /// A later step on a full stored 5-minute bucket merges an address the bucket already holds, drops a new address and counts that snapshot as capped.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC2")]
+    public async Task SqliteStoreFoldRollupsMergesStoredAddressAndCapsNewAddressInLaterStep()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+        var policy = RetentionSamples.Defaults();
+        var now = Samples.Base.AddMinutes(4);
+        var records = Enumerable.Range(0, 20).Select(third => ConnectionSamples.Snapshot(Samples.Base.AddSeconds(third), ConnectionSamples.Source, remotes: ConnectionSamples.Remotes(third, 1, 25, 1))).ToArray();
+
+        await RetentionSamples.WriteAsync(store, TestContext.CancellationToken, records);
+
+        var first = await RetentionSamples.FoldAllAsync(store, policy, now, TestContext.CancellationToken);
+        var firstTotals = await RowsAsync(directory, ConnectionSamples.TotalsOf(ConnectionSamples.FiveMinutesTier));
+
+        await RetentionSamples.WriteAsync(store, TestContext.CancellationToken, ConnectionSamples.Snapshot(Samples.Base.AddSeconds(30), ConnectionSamples.Source, remotes: [ConnectionSamples.Remote(ConnectionSamples.Address(0, 1), 2), ConnectionSamples.Remote(ConnectionSamples.Address(30, 1), 1)]));
+
+        // Act
+        var second = await RetentionSamples.FoldAllAsync(store, policy, now, TestContext.CancellationToken);
+
+        var totals5m = await RowsAsync(directory, ConnectionSamples.TotalsOf(ConnectionSamples.FiveMinutesTier));
+        var rows5m = await RowsAsync(directory, ConnectionSamples.Items(ConnectionSamples.FiveMinutesTier, "name IN ('10.0.0.1', '10.0.30.1')"));
+        var rowCount = await RetentionSamples.CountAsync(directory.Path, "SELECT count(*) FROM connection_rollups_5m WHERE kind = 2", TestContext.CancellationToken);
+
+        // Assert
+        Assert.AreEqual(0, first.Sum(step => step.TrimmedAddresses) + second.Sum(step => step.TrimmedAddresses), "neither step trims an address");
+        Assert.AreSequenceEqual(["20|0|0|0|500|0|0"], firstTotals, "the first step stores 500 addresses and caps nothing");
+        Assert.AreSequenceEqual(["21|0|1|0|500|0|0"], totals5m, "the later snapshot counts, is capped once and the bucket stays at 500 addresses");
+        Assert.AreSequenceEqual(["2|10.0.0.1|2|1|2|3"], rows5m, "the stored address merges, the new address has no row");
+        Assert.AreEqual(500L, rowCount, "the bucket holds 500 address rows");
+    }
+
+    /// <summary>
     /// An hourly bucket stores at most 1,500 addresses: the 61st snapshot of 25 new addresses is dropped and counted as capped.
     /// </summary>
     /// <returns>A task that completes when the test is done</returns>

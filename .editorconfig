@@ -270,10 +270,8 @@ dotnet_diagnostic.RH2005.severity = error
 dotnet_diagnostic.RH2006.severity = error
 dotnet_diagnostic.RH2007.severity = error
 # Reihitsu.Analyzer 1.5.0 adds this length/complexity rule; unset it is an error and breaks the build of every repository on the update, so it is a suggestion (#447)
-# pending: #527 (DOTNET_RULES_PENDING)
 dotnet_diagnostic.RH2008.severity = suggestion
 # Reihitsu.Analyzer 1.5.0 adds this length/complexity rule; unset it is an error and breaks the build of every repository on the update, so it is a suggestion (#447)
-# pending: #527 (DOTNET_RULES_PENDING)
 dotnet_diagnostic.RH2009.severity = suggestion
 dotnet_diagnostic.RH2101.severity = error
 dotnet_diagnostic.RH2102.severity = none

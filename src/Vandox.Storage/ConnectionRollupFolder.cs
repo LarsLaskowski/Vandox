@@ -241,43 +241,54 @@ internal static class ConnectionRollupFolder
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var (stored, programs, addresses) = ReadCounts(session, tier, key);
-
-            var capped = new HashSet<int>();
-
-            foreach (var (kind, name, totals) in bucket.Items)
-            {
-                if (kind != StateKind && (stored == false || Exists(session, tier, key, kind, name) == false))
-                {
-                    if (kind == ProgramKind)
-                    {
-                        if (programs >= StorageLimits.MaxConnectionPrograms)
-                        {
-                            continue;
-                        }
-
-                        programs++;
-                    }
-                    else
-                    {
-                        if (addresses >= tier.AddressCap)
-                        {
-                            capped.UnionWith(bucket.SnapshotsOf(name));
-
-                            continue;
-                        }
-
-                        addresses++;
-                    }
-                }
-
-                WriteItem(session, tier, key, kind, name, totals);
-            }
-
-            WriteTotal(session, tier, key, bucket, capped.Count, programs, addresses);
+            WriteBucket(session, tier, key, bucket);
         }
 
         return tier.Buckets.Count;
+    }
+
+    /// <summary>
+    /// Merges one bucket into its tables, within the caps of programs and addresses per bucket.
+    /// </summary>
+    /// <param name="session">The session of the step</param>
+    /// <param name="tier">The tier</param>
+    /// <param name="key">The bucket</param>
+    /// <param name="bucket">The folded bucket</param>
+    private static void WriteBucket(RetentionSession session, ConnectionRollupTier tier, SourceBucketKey key, ConnectionBucket bucket)
+    {
+        var (stored, programs, addresses) = ReadCounts(session, tier, key);
+
+        var capped = new HashSet<int>();
+
+        foreach (var (kind, name, totals) in bucket.Items)
+        {
+            var added = kind != StateKind && (stored == false || Exists(session, tier, key, kind, name) == false);
+
+            if (added && kind == ProgramKind)
+            {
+                if (programs >= StorageLimits.MaxConnectionPrograms)
+                {
+                    continue;
+                }
+
+                programs++;
+            }
+            else if (added)
+            {
+                if (addresses >= tier.AddressCap)
+                {
+                    capped.UnionWith(bucket.SnapshotsOf(name));
+
+                    continue;
+                }
+
+                addresses++;
+            }
+
+            WriteItem(session, tier, key, kind, name, totals);
+        }
+
+        WriteTotal(session, tier, key, bucket, capped.Count, programs, addresses);
     }
 
     /// <summary>
