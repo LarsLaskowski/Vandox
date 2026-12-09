@@ -1669,7 +1669,7 @@ public class SqliteStoreTimeSeriesTests
 #pragma warning restore CA2100
         command.Parameters.AddWithValue("$from", StorageTime.ToNanoseconds(from));
         command.Parameters.AddWithValue("$to", StorageTime.ToNanoseconds(to));
-        command.Parameters.AddWithValue("$ids", "[" + string.Join(",", Enumerable.Range(1, 300)) + "]");
+        command.Parameters.AddWithValue("$ids", $"[{string.Join(",", Enumerable.Range(1, 300))}]");
 
         var captured = new List<long>();
 
