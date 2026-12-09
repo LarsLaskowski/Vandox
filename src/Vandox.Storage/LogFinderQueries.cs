@@ -39,7 +39,7 @@ internal static class LogFinderQueries
     {
         var parameters = new Dictionary<string, object>
                          {
-                             ["$ids"] = "[" + string.Join(',', ids.Select(id => id.ToString(CultureInfo.InvariantCulture))) + "]"
+                             ["$ids"] = $"[{string.Join(',', ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))}]"
                          };
         var sql = new StringBuilder(RecordQueries.SelectColumns(false, true));
 
@@ -105,7 +105,7 @@ internal static class LogFinderQueries
     {
         var parameters = new Dictionary<string, object>
                          {
-                             ["$ids"] = "[" + string.Join(',', ids.Select(id => id.ToString(CultureInfo.InvariantCulture))) + "]"
+                             ["$ids"] = $"[{string.Join(',', ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))}]"
                          };
 
         return ($"{RecordQueries.SelectColumns(false, true)} FROM records r JOIN log_lines l ON l.record_id = r.id WHERE r.id IN (SELECT value FROM json_each($ids)) ORDER BY r.captured_at, r.id", parameters);

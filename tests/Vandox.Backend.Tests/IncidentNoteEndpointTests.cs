@@ -59,8 +59,8 @@ public class IncidentNoteEndpointTests
         yield return new object[] { "19 digits", "note=hello&written_for=1234567890123456789", string.Empty, false };
         yield return new object[] { "U+0000 first, multipart", "note=%00abc&written_for=1", string.Empty, true };
         yield return new object[] { "U+0000 inside, multipart", "note=a%00b&written_for=1", string.Empty, true };
-        yield return new object[] { "1801 characters", "note=" + new string('a', 1801) + "&written_for=1", string.Empty, false };
-        yield return new object[] { "1801 characters, multipart", "note=" + new string('a', 1801) + "&written_for=1", string.Empty, true };
+        yield return new object[] { "1801 characters", $"note={new string('a', 1801)}&written_for=1", string.Empty, false };
+        yield return new object[] { "1801 characters, multipart", $"note={new string('a', 1801)}&written_for=1", string.Empty, true };
         yield return new object[] { "missing written_for", "note=hello", string.Empty, false };
         yield return new object[] { "missing note", "written_for=1", string.Empty, false };
         yield return new object[] { "written_for twice in other case", "note=hello&written_for=1&WRITTEN_FOR=2", string.Empty, false };

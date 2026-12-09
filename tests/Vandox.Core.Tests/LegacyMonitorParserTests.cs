@@ -1926,7 +1926,9 @@ public partial class LegacyMonitorParserTests
     {
         return section switch
                {
-                   "meminfo" => 128, "pressure" => 12, _ => 4
+                   "meminfo" => 128,
+                   "pressure" => 12,
+                   _ => 4
                };
     }
 

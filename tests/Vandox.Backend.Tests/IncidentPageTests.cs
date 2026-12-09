@@ -523,10 +523,9 @@ public class IncidentPageTests
     {
         return new IncidentPageHarness(Address)
                {
-                   Browser =
-                   {
-                       IncidentResult = stored
-                   }
+                   Browser = {
+                                 IncidentResult = stored
+                             }
                };
     }
 
