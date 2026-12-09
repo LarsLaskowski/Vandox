@@ -124,7 +124,7 @@ skipped.
 `tests/Vandox.Storage.Tests/SqliteStoreConnectionRollupTests.cs` (Tester): the new AC2 test — first step folds 20
 snapshots of 25 new addresses into one 5-minute bucket (500 stored); a second `FoldAllAsync` after a later snapshot in
 the same bucket listing one stored and one new address asserts the stored row merged (seen 2), the new address has no
-row, and the total shows `capped` 1 and 500 addresses. The file already carries `AC1`–`AC4` ids of an earlier change,
+row, and the total shows `capped` 1 and 500 addresses. Both steps run with `now` less than 10 minutes after the bucket ends (as `…CapsHourlyAddressesAtFifteenHundred` does), so the trim does not cut the stored bucket below 500 between the steps; it asserts that neither step trims any address and reads the 5-minute tier (`ConnectionSamples.FiveMinutesTier`). The file already carries `AC1`–`AC4` ids of an earlier change,
 so the matrix finds `AC2` there regardless; the Reviewer checks the named test exists.
 
 Existing test code calling a changed signature: none (`IncidentViewSamples.Full`'s signature stays; its 14 callers are
@@ -160,3 +160,43 @@ stay as `docs/areas/connection-rollups.md` (*The cap per bucket*) states them, p
 
 - The baseline itself keeps RH2008/RH2009 at `suggestion` (#447, template-managed): raising them to `error` is a
   template change, not this repository's.
+
+## Challenge notes
+
+Devil's Advocate, plan mode, specs/issue-527/plan.md
+
+The plan holds up. I checked its claims against the code:
+- **`Write` (`src/Vandox.Storage/ConnectionRollupFolder.cs:238-280`):** the flattened `WriteBucket` behaves the same as the current loop body. `added` keeps the original short-circuit, so `Exists` still runs only for a non-state item of a stored bucket. `else if (added)` can only be the address branch, because `added` excludes `StateKind`.
+- **Complexity:** by Sonar's rules `WriteBucket` comes to 13 (foreach 1, `&&`/`||` 2, if at nesting 1 plus `&&` 3, inner if 3, else-if 1, inner if 3), which matches the plan.
+- **Fact 5 (no test folds an address into a stored bucket) is correct.** `…CapsAddressesPerTierAndCountsCappedSnapshots` (`tests/Vandox.Storage.Tests/SqliteStoreConnectionRollupTests.cs:704`) folds everything in one step. Within one step a name is a single item, so `Exists` never runs there.
+- **QueryBenchmark (`tools/Vandox.StorageBenchmark/QueryBenchmark.cs`):** the extracted ranges need no locals from the earlier part of their method.
+  - `MeasureStatementsAsync` (234-277) builds its values from `query` and `store` only.
+  - `MeasureLeaseAsync` (279-295) uses `store` only.
+  - The four write loops (393-479) need only `writer`, `start` and the token.
+  - All resulting members stay under 60 lines.
+- **`IncidentViewSamples.Full` (`tests/Vandox.Backend.Tests/IncidentViewSamples.cs:71`):** the `Hypothesis` initializer (110-155) and the `Connections` initializer (156-179) are self-contained. With both moved out, `Full` ends up well under 120 lines.
+- **`.editorconfig:272-277`:** the only difference from the baseline is the two `# pending: #527` lines, so AC5 can be met as written.
+
+Minor objections:
+
+1. **minor:** Without a fixed `now`, the new AC2 test can trim its own setup away. Once a 5-minute bucket has been over for 10 minutes, the fold trims it to its kept number of 50 addresses (`SqliteStoreFoldRollupsTrimsEndedBucketToTopAddresses`, test file line 765; `StorageLimits.ConnectionTrimDelayNanoseconds`, `src/Vandox.Storage/StorageLimits.cs:288`). With a later `now` the first step leaves 50 addresses instead of 500, and the second step never reaches the cap. Instruction for the Tester:
+   - Run both `FoldAllAsync` calls with a `now` less than 10 minutes after the bucket ends, as `…CapsAddressesPerTierAndCountsCappedSnapshots` does with `Samples.Base.AddMinutes(4)`.
+   - Assert that neither step trims any addresses.
+   - Read the 5-minute tier (`ConnectionSamples.FiveMinutesTier`) for the stored, merged and dropped rows. The hourly tier does store the new address, because 501 is below its cap of 1,500.
+
+2. **minor:** The *Approach* says "Statements move verbatim; none is reworded", but the `Write` split rewrites the nested `if`/`else` as the `added` local plus `if`/`else if`. Instruction for the Reviewer: treat `QueryBenchmark.cs` and `IncidentViewSamples.cs` as verbatim moves. For `ConnectionRollupFolder.cs`, check the rewrite against the snippet in the plan instead: same conditions and comparisons, `Exists` only when `stored` is true, the same `continue` points, and `WriteItem`/`WriteTotal` called in the same order.
+
+## Security notes
+
+Security plan review: issue #527 (`/home/user/Vandox/specs/issue-527/plan.md`, plan commit `befb3b0`)
+
+**Tier and security areas.** `standard` is the right tier. The program and address caps in `ConnectionRollupFolder.Write` are size bounds, so they count as input handling, not a guard (`.squad/routing.md`, *Tiers*, `security` row). The plan keeps them and does not create, change or remove any control. *Security areas touched* lists both things this change touches: area 9 (the rows a fold step writes into `vandox.db`) and the build configuration (`.editorconfig`). I found no area that is touched but not listed.
+
+**Checked, no finding:**
+- **The rewritten `Write` is equivalent** (`/home/user/Vandox/src/Vandox.Storage/ConnectionRollupFolder.cs:238-278`). The `added` local in the plan evaluates the same condition as the original, in the same short-circuit order. So `Exists` still runs only for a program or address item of a stored bucket, and at most once per item. `else if (added)` reaches only the address branch, because `added` already excludes `StateKind`. The comparisons `programs >= StorageLimits.MaxConnectionPrograms` and `addresses >= tier.AddressCap` are unchanged. Every `continue` still skips `WriteItem`. `capped` and `WriteTotal` stay per bucket, and `ThrowIfCancellationRequested` still runs per bucket in `Write`. I counted the complexity of `WriteBucket` again under Sonar's rules and got 13 (foreach 1, `&&`/`||` 2, `if` with `&&` 3, nested `if` 2, `else if` 1, nested `if` 2... per nesting level), which matches the plan's figure and is under 15.
+- **`.editorconfig` only loses comment lines.** At lines 272-277 the only difference from `/home/user/Vandox/.squad/dotnet-rules.editorconfig:246-249` is the two `# pending: #527` lines. RH2008 and RH2009 stay at `suggestion`, so no severity changes.
+- **No measured or library-backed security property is claimed**, so there was no measurement to run. The plan adds no dependency or CI change.
+
+**[NON-BLOCKING] The AC2 pin test does not say what `now` must be, and the trim can undo the setup.** Plan, *Test files*: "first step folds 20 snapshots of 25 new addresses into one 5-minute bucket (500 stored); a second `FoldAllAsync` after a later snapshot in the same bucket...". The second fold only reaches the 500-address cap if the bucket still holds 500 addresses. But a bucket that ended at least 10 minutes before the step, and that holds more than 50 addresses, is trimmed to 50 once the step has caught up (`StorageLimits.ConnectionTrimDelayNanoseconds = 600_000_000_000`; `docs/areas/connection-rollups.md`, *The trim*). The program test it is modelled on uses `now = Samples.Base.AddHours(3)` (`SqliteStoreConnectionRollupTests.cs:584`). Programs are never trimmed, so that value works there; copied into this test, it would trim the bucket after the first step. The new address would then be admitted, and the test would fail for a reason unrelated to the cap. Smallest fix: add this sentence to the AC2 test description in *Test files*: "Both steps run with `now` less than 10 minutes after the bucket ends (as `…CapsHourlyAddressesAtFifteenHundred` does), so the trim does not cut the stored bucket below 500 between the steps." Recommendation: fix now
+
+No blocking findings.
