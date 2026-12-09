@@ -12,3 +12,4 @@ are quoted in full.
 | 2026-12-09 10:10 | 2 Challenge notes | Orchestrator | minor objections appended verbatim to plan.md; Security note applied to the AC2 test description |
 | 2026-12-09 10:10 | 2 Plan revise (security notes) | Lead | RESULT: DONE, plan revised for the Security note and both minor objections (opus/medium · 8,386 tokens · 6 tool uses · 28 s · 12 in · 3,052 out · 583,771 cache read · 9,333 cache write · 112,254 weighted · continued) |
 | 2026-12-09 10:11 | 3 Plan security delta | Security | VERDICT: APPROVED, revision resolves the note (opus/medium · 6,561 tokens · 3 tool uses · 12 s · 8 in · 1,224 out · 105,808 cache read · 7,224 cache write · 40,897 weighted · continued) |
+| 2026-12-09 10:11 | 5 Tests first skipped | Orchestrator | skipped — the change adds no behaviour; the one new test is a pin that cannot fail on current code and is written in step 6 (plan: deferred) |
