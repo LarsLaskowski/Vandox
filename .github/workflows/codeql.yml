@@ -37,6 +37,7 @@ jobs:
         if: ${{ matrix.language == 'go' }}
         with:
           go-version-file: go.mod
+          check-latest: true
           cache: true
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
