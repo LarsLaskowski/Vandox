@@ -9,7 +9,8 @@ repository (record 0203): keep it true when the build changes.
 ## Toolchain
 
 - Go `1.27` (module `github.com/LarsLaskowski/Vandox`; agent only); `go.mod` names the minor version without a
-  patch, so `setup-go` uses the newest 1.27.x available on the runner. `gofmt` as the formatter, `go vet` and
+  patch, and every `setup-go` step sets `check-latest: true`, so CI and the release use the newest released
+  1.27.x, not only the one cached on the runner. `gofmt` as the formatter, `go vet` and
   **golangci-lint** `v2.14.0` (`.golangci.yml`) as the analyzers, `govulncheck` (a `tool` dependency in
   `go.mod`) for known vulnerabilities.
 - .NET SDK of `global.json` (`11.0.100`; `rollForward` `latestFeature`: the newest installed feature band of that
