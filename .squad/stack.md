@@ -26,6 +26,9 @@ repository (record 0203): keep it true when the build changes.
   in `Directory.Packages.props`; otherwise the formatter can revert code the analyzer considers correct). Tests:
   MSTest 4 with coverlet (`coverlet.runsettings`), referenced with the test SDK by `Directory.Build.props` for every
   project whose name ends in `.Tests`.
+- **Reihitsu stays below 1.8.0** (`Reihitsu.Analyzer` and `reihitsu.cli`): 1.8.0 needs Roslyn 5.13 and fails the
+  build with `CS9057` under an SDK with Roslyn 5.12. No change raises either until the SDK of `global.json` ships
+  Roslyn 5.13; then remove this line and the two `ignore` entries of `.github/dependabot.yml`.
 - One build structure in every .NET repository of the template: `Directory.Build.props` sets the target framework
   and `Nullable`, `ImplicitUsings`, `GenerateDocumentationFile`, `TreatWarningsAsErrors`, `EnforceCodeStyleInBuild`
   and `AnalysisLevel` `latest-recommended` for every project, and no project file sets one again (only a platform of

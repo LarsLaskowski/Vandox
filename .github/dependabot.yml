@@ -32,6 +32,12 @@ updates:
     # The next major of these belongs to the next .NET (Microsoft.Extensions.* and Microsoft.Data.Sqlite 12.0.0 would
     # restore into a net11.0 project too): it comes with the change of the target framework, not alone.
     ignore:
+      # Reihitsu 1.8.0 needs Roslyn 5.13 and fails the build (CS9057) under an SDK with Roslyn 5.12; remove
+      # both entries once the SDK of global.json ships Roslyn 5.13.
+      - dependency-name: "Reihitsu.Analyzer"
+        versions: [">= 1.8.0"]
+      - dependency-name: "reihitsu.cli"
+        versions: [">= 1.8.0"]
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Data.Sqlite"
