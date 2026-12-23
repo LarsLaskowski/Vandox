@@ -89,6 +89,7 @@ tag lists the merged pull requests in detail.
 
 ### Fixed
 
+- **YamlDotNet raised to 18.1.2** to close the high severity advisory [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) in the backend's configuration parser.
 - **Workstation garbage collection in the image** (issue #511): `vandoxd` now runs with workstation GC without background GC, as the
   compose file states; a misspelled build property had left it on the .NET Web SDK's default of server GC. The image build now fails
   when the published runtime configuration selects another GC.
