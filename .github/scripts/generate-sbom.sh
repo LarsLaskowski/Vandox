@@ -10,7 +10,7 @@ export LC_ALL=C
 
 # The only generator reference: a release tag of syft and the index digest of that tag on ghcr.io
 # (docker buildx imagetools inspect ghcr.io/anchore/syft:<tag>, "Digest:" line). Never "latest".
-syft_image='ghcr.io/anchore/syft:v1.57.1@sha256:03215d0e98b661d0ecbc8575dbc14d65be1743b5de5df6410aecb7e80f95b060'
+syft_image='ghcr.io/anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03'
 
 agent_name=vandox-agent-linux-amd64
 agent_sbom=vandox-agent-linux-amd64.spdx.json
