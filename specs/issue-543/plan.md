@@ -128,3 +128,31 @@ No guarantee is touched.
 - Values far beyond any stored metric (around 1e31) leave no room for the plot on a narrow chart; the labels stay readable and
   nothing fails.
 - #474 is closed by the same pull request; its result is posted and needs no work.
+
+## Challenge notes
+
+Plan challenge, issue #543. The plan holds up. I found one minor gap in the probe and nothing that needs a plan revision.
+
+I applied the plan's approach to a scratch copy of `wwwroot`; no repository file was changed.
+
+**Checked and confirmed**
+- **Probe:** `axis-check.cjs` on the scratch fix gives `failed: 0` over 72 cases. On the unfixed tree it gives `failed: 63`, and the passes are the small-value history cases. Both match the plan.
+- **uPlot behaviour** (`/home/user/Vandox/src/Vandox.Backend/wwwroot/lib/uplot/uPlot.esm.js`):
+  - Line 3782 calls `axis.size` with `null` labels at setup, and line 4520 calls it with the current labels.
+  - `setFontStyle` (3958-3962) caches the font, so the planned `save`/`restore` is needed.
+  - `uPlot.pxRatio` is updated by a listener registered at module load (2830), before each plot's own listener (5973), so dividing by it is safe after a zoom change.
+- **Extra runs:** no label was cut and the page did not scroll horizontally in any of these:
+  - negative values around -2 billion on the unstacked charts
+  - stacked charts at 34 trillion
+  - repeated resizes 1100 / 360 / 1100 / 360 for all four chart kinds
+  - device pixel ratio changes on a live chart
+  - the legend under the pointer at 360 px, also with step extremes
+- **Scope:** covering `create` and `createStacked` is justified. They share `buildAxis` and show the same defect on the unfixed tree. `IncidentPage.razor` and `LogTemplatesPage.razor` draw through them.
+- **Tier and tests:** `standard` fits. Verification by probe is reasonable, because record 0098 rules out a JavaScript test runner and `ci.yml` line 141 already excludes `wwwroot/js/**` from coverage.
+
+**Objections**
+1. **minor: the probe does not exercise everything AC1 to AC3 claim.**
+   - AC1 names stacked history charts at 34 trillion, but `cases` in `/home/user/Vandox/specs/issue-543/axis-check.cjs` has `stackedhist` only at 2e9.
+   - AC2 extends AC3 to a resize between 360 and 1100 px, but for `create*` kinds the second step only calls `C.update`. The resize branch runs for history kinds only.
+   - It is minor because I ran both missing cases against the scratch fix and they pass, so the design is not in doubt, only the recorded evidence.
+   - Instruction: before the manual run on the stamped head, add a `stackedhist` case at 3.4e13. For `create` and `createStacked`, also resize the viewport between 360 and 1100 px after the update and check for cut labels and scrolling again. Then correct the case count and the count of failures on `main` in `plan.md`, *Tests per criterion*, from the new output. The acceptance criteria stay as written.
