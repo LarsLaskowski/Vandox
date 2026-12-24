@@ -12,3 +12,4 @@ are quoted in full.
 | 2026-12-24 05:42 | 5 Tests first skipped | Orchestrator | skipped — plan: no testable behaviour in C#, no JavaScript test runner (record 0098); the probe axis-check.cjs verifies; step 4 has no signatures either |
 | 2026-12-24 05:57 | 6 Implement | Dev | DONE: value axes sized by their labels in charts.js, docs and CHANGELOG updated, probe 81 cases failed: 0 (main 72), image build check passed via a scratch Dockerfile adding the session proxy CA; go test failed in deploy/agent (rm: command not found, no Go change) (sonnet/medium · 117,642 tokens · 19 tool uses · 864 s · 31 in · 9,175 out · 1,501,520 cache read · 175,901 cache write · 415,934 weighted) |
 | 2026-12-24 05:57 | 6 Coverage skipped | Orchestrator | 0 coverable changed lines (charts.js is excluded); Dev's gate PASS, the step 7 stamp runs it again; no deferred test or test documentation open |
+| 2026-12-24 05:57 | 6 Documentation | Orchestrator | written in 6 Implement |
