@@ -6,6 +6,8 @@ import uPlot from "../lib/uplot/uPlot.esm.js";
 const plotHeight = 240;
 const seriesColorCount = 6;
 const fillAlpha = 0.35;
+const minAxisSize = 50;
+const axisSlack = 2;
 
 function readColors() {
     const style = getComputedStyle(document.documentElement);
@@ -31,6 +33,39 @@ function buildAxis(colors) {
     };
 }
 
+// The width of a value axis in CSS pixels: the widest tick label with the tick mark and the gap, at least minAxisSize.
+// uPlot passes null labels before it has any. The axis font is scaled to device pixels, and uPlot caches the font it set
+// last, so the context is restored.
+function valueAxisSize(plot, labels, axisIndex) {
+    if (!labels || labels.length === 0) {
+        return minAxisSize;
+    }
+
+    const axis = plot.axes[axisIndex];
+    const ctx = plot.ctx;
+    let widest = 0;
+
+    ctx.save();
+    ctx.font = axis.font[0];
+    labels.forEach(function (label) {
+        if (label !== null && label !== undefined) {
+            widest = Math.max(widest, ctx.measureText(label).width);
+        }
+    });
+    ctx.restore();
+
+    return Math.max(minAxisSize, Math.ceil(widest / uPlot.pxRatio) + axis.ticks.size + axis.gap + axisSlack);
+}
+
+// A value axis: its labels are written in full, so it is as wide as they need.
+function buildValueAxis(colors) {
+    const axis = buildAxis(colors);
+
+    axis.size = valueAxisSize;
+
+    return axis;
+}
+
 function buildOptions(title, labels, width, colors) {
     const series = [{}];
 
@@ -47,7 +82,7 @@ function buildOptions(title, labels, width, colors) {
         width: width,
         height: plotHeight,
         series: series,
-        axes: [buildAxis(colors), buildAxis(colors)]
+        axes: [buildAxis(colors), buildValueAxis(colors)]
     };
 }
 
@@ -215,7 +250,7 @@ function scaleName(index) {
 }
 
 function historyAxis(colors, scale, label, side) {
-    const axis = buildAxis(colors);
+    const axis = buildValueAxis(colors);
 
     axis.scale = scale;
     axis.side = side;

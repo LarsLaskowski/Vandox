@@ -85,7 +85,8 @@ Everything the page shows is in the address, so it can be bookmarked, shared and
   is drawn through ([Web UI](web-ui.md), *Charts*).
 - **Scales and axes.** Every metric has its own vertical scale, fitted to its lines. The axis of the first metric is drawn on the left,
   the axis of the second on the right, each labelled `<source> <name>`; below 480 CSS pixels of chart width only the left one is drawn
-  (the width is checked again on every resize). The other metrics have a scale but no drawn axis: read their values in the legend.
+  (the width is checked again on every resize). The other metrics have a scale but no drawn axis: read their values in the legend. The tick labels of a drawn axis are
+  always readable in full ([Web UI](web-ui.md), *Charts*).
 - **Legend.** The legend shows the value of each line under the pointer with one decimal, `--` without a value. At a step (every
   resolution but raw) each point is the average of the step, the legend shows `<minimum> / <average> / <maximum>`, and the page says
   `Each point is the average of <step>; the legend shows the minimum and maximum.` (`<step>` is `<n> minutes`, `1 hour`, `<n> hours`,

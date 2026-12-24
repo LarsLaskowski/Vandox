@@ -93,6 +93,7 @@ tag lists the merged pull requests in detail.
 - **Workstation garbage collection in the image** (issue #511): `vandoxd` now runs with workstation GC without background GC, as the
   compose file states; a misspelled build property had left it on the .NET Web SDK's default of server GC. The image build now fails
   when the published runtime configuration selects another GC.
+- **Axis labels of large values** (issue #543): the tick labels of large values are no longer cut off, in all charts of the web UI.
 
 ## [0.2.0] - 2026-11-13
 

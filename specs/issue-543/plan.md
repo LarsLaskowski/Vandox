@@ -44,8 +44,8 @@ every tick label drawn on the canvas.
 | AC3 | manual: as AC1 | — |
 | AC4 | manual: as AC1 | — |
 
-Command: `node specs/issue-543/axis-check.cjs src/Vandox.Backend/wwwroot`. It passes with exit code 0 and `failed: 0` over 72 cases
-(three widths, device pixel ratios 1, 1.5 and 2). On `main` it fails 63 of them. The nine that pass are the small-value history charts.
+Command: `node specs/issue-543/axis-check.cjs src/Vandox.Backend/wwwroot`. It passes with exit code 0 and `failed: 0` over 81 cases
+(three widths, device pixel ratios 1, 1.5 and 2). On `main` it fails 72 of them. The nine that pass are the small-value history charts.
 
 ## Approach
 

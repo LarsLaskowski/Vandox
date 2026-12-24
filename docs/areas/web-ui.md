@@ -74,6 +74,8 @@ home network; the views ([Overview page](web-ui-overview.md), [Logs view](web-ui
   no series is refused as a programming error before anything reaches the browser.
 - A chart takes its width from its container and follows its resizing; its colors come from the theme tokens and follow a theme change
   (the chart is redrawn with the same data; it keeps one resize observer for its lifetime).
+- A value axis of every chart is as wide as its longest tick label, at least 50 CSS pixels, and is measured again on new data and on
+  a resize. Numbers are written in full, never shortened.
 - Labels and titles are written as text, never as HTML: the chart library sets a title and a label as text content (read in the
   vendored file), so a label that holds external text, such as a program name, carries no markup; a view escapes such a label first
   (*External text*).

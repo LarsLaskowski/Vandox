@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => {
   if (!p.startsWith(root) || !fs.existsSync(p)) { r.statusCode = 404; return r.end(); }
   r.setHeader('content-type', p.endsWith('.js') ? 'text/javascript' : 'text/css'); fs.createReadStream(p).pipe(r);
 });
-const cases = [['AC1', 'history', 2e9], ['AC1', 'history', 3.4e13], ['AC1', 'stackedhist', 2e9], ['AC3', 'create', 16384], ['AC3', 'createStacked', 16384], ['AC3', 'create', 2e9], ['AC4', 'history', 5], ['AC4', 'create', 5]];
+const cases = [['AC1', 'history', 2e9], ['AC1', 'history', 3.4e13], ['AC1', 'stackedhist', 2e9], ['AC1', 'stackedhist', 3.4e13], ['AC3', 'create', 16384], ['AC3', 'createStacked', 16384], ['AC3', 'create', 2e9], ['AC4', 'history', 5], ['AC4', 'create', 5]];
 // Plot widths of main (b1db39e) for small values: [history, create] per viewport.
 const small = { 360: [223, 253], 520: [328, 413], 1100: [768, 853] };
 srv.listen(0, async () => {
@@ -40,11 +40,13 @@ srv.listen(0, async () => {
         : m.createHistory(el, { axes: ['src mem', 'src other'], lines: [L('a', 0), L('b', 1)], marks: [], moment: null, stacked: kind === 'stackedhist' }, [x, y(0), y(1)], null);
       return look();
     }, [kind, base]);
-    let after = null;
-    if (kind.startsWith('create')) after = await pg.evaluate(() => { T.length = 0; C.update([X, X.map((_, i) => 7e9 + i * 1e7), X.map(() => 7e9)], []); return look(); });
-    else { await pg.evaluate(() => { T.length = 0; }); await pg.setViewportSize({ width: vp === 1100 ? 360 : 1100, height: 800 }); after = await pg.evaluate(() => look()); }
+    const later = [];
+    if (kind.startsWith('create')) later.push(await pg.evaluate(() => { T.length = 0; C.update([X, X.map((_, i) => 7e9 + i * 1e7), X.map(() => 7e9)], []); return look(); }));
+    await pg.evaluate(() => { T.length = 0; });
+    await pg.setViewportSize({ width: vp === 1100 ? 360 : 1100, height: 800 });
+    later.push(await pg.evaluate(() => look()));
     const wrong = [];
-    for (const o of [first, after]) { if (o.cut.length) wrong.push('cut ' + o.cut.slice(0, 2).join(' ')); if (o.scroll) wrong.push('scroll'); if (!o.left) wrong.push('no left labels'); }
+    for (const o of [first, ...later]) { if (o.cut.length) wrong.push('cut ' + o.cut.slice(0, 2).join(' ')); if (o.scroll) wrong.push('scroll'); if (!o.left) wrong.push('no left labels'); }
     if (kind === 'history' && (first.right > 0) !== (vp >= 520)) wrong.push('right axis');
     if (ac === 'AC4' && Math.abs(first.plot - small[vp][kind === 'history' ? 0 : 1]) > 0.5) wrong.push('plot width ' + first.plot);
     if (errs.length) wrong.push(errs[0]);
