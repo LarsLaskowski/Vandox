@@ -6,3 +6,4 @@ are quoted in full.
 | Date | Step | Member | Result |
 | ---- | ---- | ------ | ------ |
 | 2026-12-24 21:32 | 1 Intake | Orchestrator | bug: no feature label. Issue #487 (SBOM generator pin is stale, labels release/dependencies, author github-actions[bot]); milestone v0.3.0, lowest open milestone, no Intake line. Branch claude/laughing-lamport-7fxxy7 prescribed by the session (at origin/main 94305f3, no earlier PR). |
+| 2026-12-24 21:33 | 2 Plan | Lead | RESULT: DONE — tier patch/security, no plan.md; one exact edit in .github/scripts/generate-sbom.sh (syft v1.58.0 and its index digest); security area 13 (opus/medium · 76,510 tokens · 14 tool uses · 62 s · 12 in · 6,333 out · 256,692 cache read · 74,030 cache write · 274,098 weighted) |
