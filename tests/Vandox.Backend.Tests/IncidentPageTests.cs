@@ -571,6 +571,56 @@ public class IncidentPageTests
     }
 
     /// <summary>
+    /// A new number of the page cancels the read of the previous incident at once, although that read ignores its token, and its answer never appears.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public async Task IncidentPageCancelsTheReadOfThePreviousIncident()
+    {
+        // Arrange
+        var oldRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var harness = Open(IncidentViewSamples.Full());
+
+        harness.Browser.Before = (_, _) => oldRead.Task;
+
+        var add = harness.AddAsync<IncidentPage>(IncidentViewSamples.Id);
+
+        await harness.Browser.WaitForCallsAsync(FakeIncidentBrowser.Incident, 1);
+
+        var oldToken = harness.Browser.Calls[0].CancellationToken;
+
+        // Act
+        var update = harness.Renderer.UpdateAsync(IncidentPageHarness.RootId,
+                                                  new Dictionary<string, object?>
+                                                  {
+                                                      ["Id"] = 0L
+                                                  });
+
+        // Runs after the page has taken the new number
+        await harness.Renderer.Dispatcher.InvokeAsync(() =>
+                                                      {
+                                                      });
+
+        var cancelledAtOnce = oldToken.IsCancellationRequested;
+
+        oldRead.SetResult();
+
+        await Task.WhenAll(add, update).WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+
+        // Assert
+        var html = harness.Html();
+
+        Assert.IsTrue(cancelledAtOnce, "the read of the previous incident is cancelled as soon as the number changes");
+        Assert.Contains(Enc(IncidentsView.UnknownIncident), html, "the text of an unknown incident");
+        Assert.DoesNotContain("web-1", html, "nothing of the previous incident");
+        Assert.DoesNotContain(Enc(IncidentsView.Loading), html, "no waiting text");
+        Assert.HasCount(1, harness.Browser.Calls, "the notes of the previous incident are not read");
+        Assert.IsEmpty(harness.Records.Tokens, "the window of the previous incident is not read");
+    }
+
+    /// <summary>
     /// Asserts that a label of the page is followed, within its own entry, by a value.
     /// </summary>
     /// <param name="html">The markup of the page</param>

@@ -693,6 +693,146 @@ public partial class LogsPageTests
     }
 
     /// <summary>
+    /// While the template of a new address is read, the page does not offer the first page of the previous address.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC5")]
+    public async Task LogsPageOffersNoFirstPageWhileTheTemplateOfANewAddressIsRead()
+    {
+        // Arrange
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var harness = new LogPageHarness($"{Address}?template=5");
+
+        await OpenSecondPageAsync(harness, false);
+
+        harness.Explorer.FindPage = Page(null, false, Line(101, Time.AddHours(2), "line of the new address"));
+        harness.Explorer.Before = (method, _) => method == FakeLogExplorer.Template ? release.Task : Task.CompletedTask;
+        harness.Navigation.Move($"{Address}?q=x&template=5");
+
+        // Act
+        var update = harness.UpdateAsync();
+
+        await harness.Explorer.WaitForCallsAsync(FakeLogExplorer.Template, 2);
+
+        var whileRead = harness.Buttons("First page").Count;
+
+        release.SetResult();
+
+        await update.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+
+        // Assert
+        var html = harness.Html();
+
+        Assert.AreEqual(0, whileRead, "no First page of the previous address while the template is read");
+        Assert.Contains(Enc("user failed"), html, "the template section after the read");
+        Assert.Contains("line of the new address", html, "the lines of the new address");
+    }
+
+    /// <summary>
+    /// While a new address waits for the end of a read that ignores its cancellation, the page offers no line and no button of the previous address.
+    /// </summary>
+    /// <param name="scanLimited">Whether the shown page offers Continue instead of Next page</param>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC5")]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task LogsPageOffersNoButtonsWhileANewAddressWaitsForARead(bool scanLimited)
+    {
+        // Arrange
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var harness = new LogPageHarness($"{Address}?template=5");
+
+        await OpenSecondPageAsync(harness, scanLimited);
+
+        var offered = PageButtons(harness);
+
+        harness.Explorer.Before = (method, _) => method == FakeLogExplorer.LogContext ? release.Task : Task.CompletedTask;
+
+        var click = harness.Renderer.ClickAsync(harness.Buttons("Context")[0]);
+
+        await harness.Explorer.WaitForCallsAsync(FakeLogExplorer.LogContext, 1);
+
+        harness.Navigation.Move($"{Address}?q=x&template=5");
+
+        // Act
+        var update = harness.UpdateAsync();
+
+        // Runs after the page has taken the new address
+        await harness.Renderer.Dispatcher.InvokeAsync(() =>
+                                                      {
+                                                      });
+
+        var whileRead = PageButtons(harness);
+        var htmlWhileRead = harness.Html();
+
+        release.SetResult();
+
+        await Task.WhenAll(click, update).WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+
+        // Assert
+        string[] expected = ["First page", scanLimited ? "Continue" : "Next page", "Context"];
+
+        Assert.AreSequenceEqual(expected, offered, "the buttons of the second page");
+        Assert.IsEmpty(whileRead, "no button of the previous address while its read has not ended");
+        Assert.DoesNotContain("line of the second page", htmlWhileRead, "no line of the previous address");
+    }
+
+    /// <summary>
+    /// An address that is not valid removes the first page button of the previous address.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC5")]
+    public async Task LogsPageOffersNoFirstPageForAnInvalidAddress()
+    {
+        // Arrange
+        await using var harness = new LogPageHarness($"{Address}?template=5");
+
+        await OpenSecondPageAsync(harness, false);
+
+        harness.Navigation.Move($"{Address}?severity=bogus");
+
+        // Act
+        await harness.UpdateAsync().WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+
+        // Assert
+        Assert.Contains(Enc(Format(LogsView.AddressInvalidValueFormat, "severity")), harness.Html(), "the error of the address");
+        Assert.IsEmpty(PageButtons(harness), "no button of the previous address");
+    }
+
+    /// <summary>
+    /// Renders the page of a template and goes to its second page, which holds one line.
+    /// </summary>
+    /// <param name="harness">The harness, at an address with template 5</param>
+    /// <param name="scanLimited">Whether the second page was ended by the scan bound</param>
+    /// <returns>A task that completes when the second page is shown</returns>
+    private static async Task OpenSecondPageAsync(LogPageHarness harness, bool scanLimited)
+    {
+        harness.Explorer.TemplateResult = Template(5, "user failed", 3);
+        harness.Explorer.FindPages.Enqueue(Page(Position(Time.AddSeconds(1), 12), false, Line(11, Time, "line of the first page")));
+        harness.Explorer.FindPages.Enqueue(Page(Position(Time.AddMinutes(30), 90), scanLimited, Line(91, Time.AddHours(1), "line of the second page")));
+
+        await harness.AddAsync<LogsPage>();
+        await harness.Renderer.ClickAsync(harness.Buttons("Next page")[0]);
+    }
+
+    /// <summary>
+    /// Finds which of the buttons that act on a result the page offers.
+    /// </summary>
+    /// <param name="harness">The harness of the page</param>
+    /// <returns>The texts of the offered buttons</returns>
+    private static string[] PageButtons(LogPageHarness harness)
+    {
+        string[] texts = ["First page", "Next page", "Continue", "Context"];
+
+        return [.. texts.Where(text => harness.Buttons(text).Count > 0)];
+    }
+
+    /// <summary>
     /// Creates a hook that blocks the first search until its token ends.
     /// </summary>
     /// <param name="explorer">The explorer that runs the hook</param>
