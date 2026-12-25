@@ -133,6 +133,8 @@ IDs) is shown only through one display that writes it as text, never as markup, 
   each call of its metric list, its chart and its moment ([History view](web-ui-history-view.md), *Calls and deadline*), the processes view for each call of its charts and its panel ([Processes view](web-ui-processes-view.md), *Calls and deadline*), the network view for each call of its charts, its table and its panel ([Network view](web-ui-network-view.md), *Calls and deadline*), and the services view for each call of its three actions ([Services view](web-ui-services-view.md), *Calls and deadline*).
 - A store call that a view's deadline or the leaving of its page cancels is interrupted in the store
   ([Storage](storage.md), *Database file and connections*).
+- A store read never holds up the live connection of its page: the gate runs every call on the thread pool, also when a slot is free.
+  While a read runs, the page can render its waiting text, other links work, and leaving the page cancels the read.
 
 ### Security headers
 
@@ -208,6 +210,7 @@ The ingest listener serves none of this: every UI path, static file and the live
 - [0098](../decisions/0098-web-ui-serves-only-its-own-static-web-assets.md) — why own static web assets only, brand copies, vendored uPlot and a script-set theme.
 - [0099](../decisions/0099-web-listener-security-headers-one-self-only-csp.md) — why one self-only policy set by the application.
 - [0106](../decisions/0106-logs-view-address-as-the-view-bounded-search-pages-template-lines-by-normalization.md) — why external text is capped and escaped visibly, and why two reads run at once.
+- [0236](../decisions/0236-store-reads-of-the-views-leave-the-dispatcher-of-the-circuit-at-the-shared-gate.md) — why the shared gate runs the views' store reads off the dispatcher of the circuit.
 - [0218](../decisions/0218-the-overview-reads-latest-values-through-its-own-bounded-store-reads.md) — why the overview shares the gate with five calls per refresh.
 - [0219](../decisions/0219-the-overview-refreshes-on-a-timer-that-skips-overlaps-and-pauses-while-disconnected.md) — why the overview refreshes on a timer and pauses while the connection is lost.
 - [0107](../decisions/0107-incidents-view-summaries-notes-per-incident-number-time-links-to-the-logs.md) — why the incidents view shares the gate of the logs view.

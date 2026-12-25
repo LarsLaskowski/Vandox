@@ -123,6 +123,8 @@ public sealed partial class IncidentPage : ComponentBase, IDisposable
         var id = Id;
 
         _loadedId = id;
+        _runner.CancelCurrent();
+        _windowRunner.CancelCurrent();
         Reset();
 
         if (id <= 0)

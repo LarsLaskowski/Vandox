@@ -115,6 +115,7 @@ run ([0207](../decisions/0207-incidents-view-shows-each-external-text-in-at-most
 
 - The incident and its notes are read in one action, the data of the window in a second one after it; each action runs under the
   10-second deadline of the logs view ([Logs view](web-ui-logs-view.md), *Calls and deadline*) and a new action cancels the running one.
+  Opening another incident cancels both reads of the previous one at once.
 - A list or incident read that runs into the deadline shows `Reading the incidents took longer than 10 seconds and was stopped.`, a
   window read `Reading the data of the window took longer than 10 seconds and was stopped.` (the rest of the page stays). A store error
   shows `The incidents could not be read. The service log has the details.` or `The data of the window could not be read. The service log

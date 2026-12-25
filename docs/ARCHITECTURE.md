@@ -132,7 +132,8 @@ way, and agents of the hosting provider are never disabled or changed
   static assets and sends one self-only Content-Security-Policy ([0098](decisions/0098-web-ui-serves-only-its-own-static-web-assets.md),
   [0099](decisions/0099-web-listener-security-headers-one-self-only-csp.md)). The logs view (`/logs`, `/logs/templates`) searches the
   stored log lines, shows the context of a hit and the templates with their hourly chart, takes every filter from the address and reads
-  the store through a gate of two concurrent calls ([0106](decisions/0106-logs-view-address-as-the-view-bounded-search-pages-template-lines-by-normalization.md)).
+  the store through a gate of two concurrent calls ([0106](decisions/0106-logs-view-address-as-the-view-bounded-search-pages-template-lines-by-normalization.md)),
+  which runs them off the dispatcher of the live connection ([0236](decisions/0236-store-reads-of-the-views-leave-the-dispatcher-of-the-circuit-at-the-shared-gate.md)).
   The incidents view (`/incidents`, `/incidents/<number>`) lists bounded summaries of the stored incidents, shows one incident with
   charts read from the records of its window (which break at the gaps recorded in it,
   [0233](decisions/0233-incident-charts-break-at-recorded-gaps-with-a-point-every-series-lacks.md)), links every time to the logs of that moment and saves a note per incident through a

@@ -52,6 +52,7 @@ is written only from validated values: the parameters in this order, each percen
   process ID, severity name (`-` when the line has no priority) and message. There is no total count of the matches.
 - Prerendered it shows the filters and `Searching…` and queries nothing ([Web UI](web-ui.md), *Pages and render mode*).
 - A page that is full offers *Next page* (the next 100 lines) and *First page*.
+- A new address removes the lines and page buttons of the previous one at once, also when the new address is not valid.
 - A search that stops at the examined-lines bound before it has a full page (a common word or a filter that few lines pass, in a large
   range) shows `Searched up to <time> UTC.` with *Continue*, which searches on from there. The bound is **8,000** examined lines per
   request, fewer for a text of several word parts (8,000 divided by the parts, so an IP address of four parts examines 2,000). The page

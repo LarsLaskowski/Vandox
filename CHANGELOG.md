@@ -94,6 +94,9 @@ tag lists the merged pull requests in detail.
   compose file states; a misspelled build property had left it on the .NET Web SDK's default of server GC. The image build now fails
   when the published runtime configuration selects another GC.
 - **Axis labels of large values** (issue #543): the tick labels of large values are no longer cut off, in all charts of the web UI.
+- **Click on Report shows the page at once** (issue #501): the store reads of the web UI no longer block the page's live connection. The
+  report page shows its waiting text while the report is built, other pages stay reachable during a read, and leaving the report page
+  stops its run.
 
 ## [0.2.0] - 2026-11-13
 
