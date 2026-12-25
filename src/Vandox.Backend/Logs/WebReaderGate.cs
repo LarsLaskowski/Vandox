@@ -37,7 +37,7 @@ public sealed class WebReaderGate : IDisposable
     #region Methods
 
     /// <summary>
-    /// Waits for a slot with the token of the call, runs the call and gives the slot back.
+    /// Waits for a slot with the token of the call, runs the call on the thread pool and gives the slot back.
     /// </summary>
     /// <typeparam name="TResult">The type of the result</typeparam>
     /// <param name="call">The call</param>
@@ -47,7 +47,9 @@ public sealed class WebReaderGate : IDisposable
     {
         ArgumentNullException.ThrowIfNull(call);
 
-        await _slots.WaitAsync(cancellationToken).ConfigureAwait(false);
+        // ForceYielding moves the call to the thread pool even when a slot is free: SQLite reads are synchronous and
+        // would otherwise hold the dispatcher of the circuit of a page (record 0236).
+        await _slots.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
 
         try
         {
