@@ -2,7 +2,7 @@
 
 Source: Issue #501
 Tier: standard — the thread on which the store reads of all views run changes, which changes what the user sees during a read; no security control changes.
-Security areas touched: Web UI login (area 3 of `.squad/project.md`: it names every page under `Components/Pages/`, and `IncidentPage` changes; who may read or write stays as it is)
+Security areas touched: Web UI login (area 3 of `.squad/project.md`: it names every page under `Components/Pages/`, and `IncidentPage` and `LogsPage` change; who may read or write stays as it is)
 
 ## Problem / root cause
 
@@ -52,6 +52,8 @@ Browser facts: headless Chromium against a Debug build of dab5fdb with 2,000,000
   cancelled.
 - AC4: When the number of the incident page changes while the window of the previous incident is read, the token of that read is cancelled at once, before
   the new incident has been read and also when the new number is not positive, and the charts of the previous incident never appear under the new one.
+- AC5: From the moment the address of the logs page changes until its search has ended, and also when the new address is not valid, the page offers
+  none of *First page*, *Next page*, *Continue* and *Context* of the previous address.
 
 ## Tests per criterion
 
@@ -60,9 +62,11 @@ Browser facts: headless Chromium against a Debug build of dab5fdb with 2,000,000
 | AC1 | `WebReaderGateRunsTheCallOutsideTheDispatcherOfTheCaller` | `tests/Vandox.Backend.Tests/WebReaderGateTests.cs` |
 | AC2 | `ReportPageShowsTheWaitingTextWhileAReadBlocksItsThread` | `tests/Vandox.Backend.Tests/ReportPageTests.cs` |
 | AC3 | `ReportPageCancelsABlockingReadWhenDisposed` | `tests/Vandox.Backend.Tests/ReportPageTests.cs` |
-| AC4 | `IncidentPageCancelsTheWindowReadOfThePreviousIncident` (new number: another incident, 0) | `tests/Vandox.Backend.Tests/IncidentPageTests.cs` |
+| AC4 | `IncidentPageCancelsTheWindowReadOfThePreviousIncident` (new number: another incident, 0), `IncidentPageCancelsTheReadOfThePreviousIncident` | `tests/Vandox.Backend.Tests/IncidentPageTests.cs` |
+| AC5 | `LogsPageOffersNoFirstPageWhileTheTemplateOfANewAddressIsRead`, `LogsPageOffersNoButtonsWhileANewAddressWaitsForARead`, `LogsPageOffersNoFirstPageForAnInvalidAddress` | `tests/Vandox.Backend.Tests/LogsPageTests.cs` |
 
-All four fail on the current code. How they observe it:
+The first four fail on the code before the change, those of AC5 on 021f4d3; `IncidentPageCancelsTheReadOfThePreviousIncident` fails without
+`_runner.CancelCurrent()`. How they observe it:
 
 - AC1: inside `Dispatcher.CreateDefault().InvokeAsync(…)` the test calls the gate (free slots) with a call that records
   `dispatcher.CheckAccess()` and returns a completed task; the recorded value is false. Nothing blocks, so nothing hangs on the old code.
@@ -78,6 +82,11 @@ All four fail on the current code. How they observe it:
   new number while the read of the new incident is held in `FakeIncidentBrowser.Before`. The token is asserted **now**: later the old code
   cancels it too, when the new window read starts. Then the old window read is released with data for a chart, the new incident is released, and with its
   own window read held the page shows the new incident without a chart title. For 0 only the token and the text for an unknown incident apply.
+  Second test: the read of the first incident itself is held and ignores its token, the number becomes 0; the token is cancelled at once, and
+  after the release only the text for an unknown incident shows.
+- AC5: each test starts on the second page of `?template=5`. (1) The template read of `?q=x&template=5` is held: no *First page*; after the release
+  the template section and the lines show. (2) A *Context* read is held and ignores its token, then the address changes: before the release
+  there are no lines and none of the buttons. This one fails when the reset stays inside the action. (3) The address becomes invalid.
 
 ## Approach
 
@@ -88,6 +97,11 @@ dispatcher; record 0236), so nobody simplifies it back. The method's summary say
 
 In `IncidentPage.LoadAsync`, `_runner.CancelCurrent()` and `_windowRunner.CancelCurrent()` run before `Reset()`, so also before the return for a
 number that is not positive.
+
+In `LogsPage.SearchAsync`, the reset of the result (from `_searching = true` to `StateHasChanged()`) moves out of the action, before
+`_runner.RunAsync`, because an action first waits for the end of the superseded read; with `reload` it also sets `_position = null`. A button
+of the old address can then no longer supersede the load of the new one. The branch for an invalid address in `LoadAddressAsync` sets
+`_position = null` too.
 
 Cancellation while waiting, the slot count and the release in `finally` stay as they are. No user-visible text or layout changes.
 
@@ -106,7 +120,8 @@ Early draft PR: no
 | ------- | ----------- | ------ |
 | Vandox.Backend | `src/Vandox.Backend/Logs/WebReaderGate.cs` | The await of the slot, its comment, the summary of `RunAsync` |
 | Vandox.Backend | `src/Vandox.Backend/Components/Pages/IncidentPage.razor.cs` | `LoadAsync` cancels both runners first |
-| Vandox.Backend.Tests | `WebReaderGateTests.cs`, `ReportPageTests.cs`, `IncidentPageTests.cs` | The four tests |
+| Vandox.Backend | `src/Vandox.Backend/Components/Pages/LogsPage.razor.cs` | `SearchAsync` resets the result before the action; the position goes with the address |
+| Vandox.Backend.Tests | `WebReaderGateTests.cs`, `ReportPageTests.cs`, `IncidentPageTests.cs`, `LogsPageTests.cs` | The tests above |
 
 ## Signatures (for the Dev's skeleton)
 
@@ -114,7 +129,7 @@ None: no member is added and no signature changes, so step 4 has nothing to buil
 
 ## Test files
 
-`WebReaderGateTests.cs`, `ReportPageTests.cs` and `IncidentPageTests.cs` in `tests/Vandox.Backend.Tests/`, all existing.
+`WebReaderGateTests.cs`, `ReportPageTests.cs`, `IncidentPageTests.cs` and `LogsPageTests.cs` in `tests/Vandox.Backend.Tests/`, all existing.
 
 Existing test code that calls a changed signature: none.
 
@@ -124,6 +139,7 @@ Files of the change no unit test can cover: none.
 
 - `docs/areas/web-ui.md` (+60 words)
 - `docs/areas/web-ui-incidents-view.md` (+20 words)
+- `docs/areas/web-ui-logs-view.md` (+25 words)
 
 ## Documentation updates
 
@@ -132,6 +148,7 @@ Owner: Dev.
 - `docs/areas/web-ui.md`, *Store reads of the views*: a bullet that a store read never holds up the live connection of its page: while it runs, the page
   shows its waiting text, other links work, and leaving the page cancels the read. *Related decisions*: record 0236.
 - `docs/areas/web-ui-incidents-view.md`, *Calls and deadline*: opening another incident cancels both reads of the previous one.
+- `docs/areas/web-ui-logs-view.md`, *Search page*: a new address removes the lines and the page buttons of the previous one at once.
 - `docs/ARCHITECTURE.md`, the sentence on the logs view with the "gate of two concurrent calls": the gate runs the calls off the live
   connection's dispatcher, with the link to record 0236.
 - `CHANGELOG.md`, *Unreleased*, *Fixed*: issue #501, the click on *Report* now shows the page at once with its waiting text, other pages
@@ -169,3 +186,9 @@ holds at most two pool threads; before, each read held the thread that served th
 
 - The flicker about once a minute: a linked issue, since it was not reproduced and needs the browser console and the proxy settings of
   the reporter's setup (facts 7 to 10).
+
+## Amendments
+
+| Criterion | Change | Reason | Step | Decided by |
+| --------- | ------ | ------ | ---- | ---------- |
+| AC5 | added | Since reads leave the dispatcher, a click on a button of the old address can supersede the load of the new one | 8 | Lead |
