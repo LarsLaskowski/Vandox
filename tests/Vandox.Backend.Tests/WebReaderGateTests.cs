@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Components;
+
 using Vandox.Backend.Logs;
 
 namespace Vandox.Backend.Tests;
@@ -143,6 +145,34 @@ public class WebReaderGateTests
         // Assert
         Assert.AreEqual("scripted", failure.Message, "the failure reaches the caller");
         Assert.AreEqual(7, next, "the next call ran after the failure");
+    }
+
+    /// <summary>
+    /// A call given to the gate from the dispatcher of a circuit does not run on that dispatcher, although a slot is free, as the store reads are synchronous.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC1")]
+    public async Task WebReaderGateRunsTheCallOutsideTheDispatcherOfTheCaller()
+    {
+        // Arrange
+        using var gate = new WebReaderGate(2);
+
+        var dispatcher = Dispatcher.CreateDefault();
+
+        // Act
+        var access = await dispatcher.InvokeAsync(async () =>
+                                                  {
+                                                      var caller = dispatcher.CheckAccess();
+                                                      var call = await gate.RunAsync(() => Task.FromResult(dispatcher.CheckAccess()), TestContext.CancellationToken);
+
+                                                      return (Caller: caller, Call: call);
+                                                  })
+                                     .WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+
+        // Assert
+        Assert.IsTrue(access.Caller, "the gate is called from the dispatcher");
+        Assert.IsFalse(access.Call, "the call runs outside the dispatcher of the caller");
     }
 
     /// <summary>

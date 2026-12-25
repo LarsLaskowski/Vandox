@@ -500,6 +500,77 @@ public class IncidentPageTests
     }
 
     /// <summary>
+    /// A new number of the page cancels the read of the window of the previous incident at once, also a number that is not positive, and the charts of the previous incident never appear under it.
+    /// </summary>
+    /// <param name="next">The new number</param>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    [DataRow(8L)]
+    [DataRow(0L)]
+    public async Task IncidentPageCancelsTheWindowReadOfThePreviousIncident(long next)
+    {
+        // Arrange
+        var later = IncidentViewSamples.Start.AddDays(10);
+        var oldRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var newIncident = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var reference = Open(IncidentViewSamples.Full());
+        await using var harness = Open(IncidentViewSamples.Full());
+
+        reference.Records.AddProcesses("legacy-monitor", IncidentViewSamples.Start.AddMinutes(1), ("mariadbd", 900 * Mib));
+        harness.Records.AddProcesses("legacy-monitor", IncidentViewSamples.Start.AddMinutes(1), ("mariadbd", 900 * Mib));
+
+        // The read of the first window ignores its token, the read of the second one stays open
+        harness.Records.Before = (query, token) => query.From >= later ? Task.Delay(Timeout.Infinite, token) : oldRead.Task;
+
+        await reference.AddAsync<IncidentPage>(IncidentViewSamples.Id);
+        await reference.WaitForHtmlAsync(html => html.Contains(Enc(IncidentsView.MemoryChartTitle), StringComparison.Ordinal));
+
+        _ = harness.AddAsync<IncidentPage>(IncidentViewSamples.Id);
+
+        await harness.Records.WaitForCallsAsync(1);
+
+        var oldToken = harness.Records.Tokens[0];
+
+        harness.Browser.IncidentResult = LaterIncident(next, later);
+        harness.Browser.Before = (_, token) => newIncident.Task.WaitAsync(token);
+
+        // Act
+        _ = harness.Renderer.UpdateAsync(IncidentPageHarness.RootId,
+                                         new Dictionary<string, object?>
+                                         {
+                                             ["Id"] = next
+                                         });
+
+        // Runs after the page has taken the new number
+        await harness.Renderer.Dispatcher.InvokeAsync(() =>
+                                                      {
+                                                      });
+
+        var cancelledAtOnce = oldToken.IsCancellationRequested;
+        var oldReadEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        harness.Renderer.Rendered = () => oldReadEnded.TrySetResult();
+        oldRead.SetResult();
+
+        // The page renders once its load of the first incident has ended
+        await oldReadEnded.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+
+        newIncident.SetResult();
+
+        var expected = next > 0 ? "web-2" : Enc(IncidentsView.UnknownIncident);
+        var loading = next > 0 ? Enc(IncidentsView.Loading) : string.Empty;
+
+        await harness.WaitForHtmlAsync(html => html.Contains(expected, StringComparison.Ordinal) && html.Contains(loading, StringComparison.Ordinal));
+
+        // Assert
+        Assert.IsTrue(cancelledAtOnce, "the window read of the previous incident is cancelled before the new incident is read");
+        Assert.DoesNotContain(Enc(IncidentsView.MemoryChartTitle), harness.Html(), "no chart title of the previous incident");
+        Assert.DoesNotContain(element => element.Classes.Contains("chart"), harness.Elements(), "no chart of the previous incident");
+    }
+
+    /// <summary>
     /// Asserts that a label of the page is followed, within its own entry, by a value.
     /// </summary>
     /// <param name="html">The markup of the page</param>
@@ -527,6 +598,27 @@ public class IncidentPageTests
                                  IncidentResult = stored
                              }
                };
+    }
+
+    /// <summary>
+    /// Creates an incident with another host and a later window than the full sample.
+    /// </summary>
+    /// <param name="id">The number</param>
+    /// <param name="start">The start of the window</param>
+    /// <returns>The incident</returns>
+    private static StoredIncident LaterIncident(long id, DateTimeOffset start)
+    {
+        var stored = IncidentViewSamples.Full(id);
+
+        stored.Incident.Start = start;
+        stored.Incident.End = start.AddHours(2);
+
+        foreach (var kill in stored.Incident.Kills)
+        {
+            kill.Host = "web-2";
+        }
+
+        return stored;
     }
 
     /// <summary>

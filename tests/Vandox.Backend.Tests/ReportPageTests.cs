@@ -5,6 +5,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 using Vandox.Backend.Components.Pages;
+using Vandox.Backend.Incidents;
+using Vandox.Backend.Logs;
 using Vandox.Backend.Reports;
 using Vandox.Core.Signatures;
 using Vandox.Storage;
@@ -28,6 +30,14 @@ public class ReportPageTests
     private const string RepeatedLanguage = "The address gives the parameter lang more than once.";
 
     #endregion // Constants
+
+    #region Fields
+
+    private static readonly TimeSpan _blockLimit = TimeSpan.FromSeconds(30);
+
+    private static readonly TimeSpan _stepLimit = TimeSpan.FromSeconds(5);
+
+    #endregion // Fields
 
     #region Properties
 
@@ -442,6 +452,95 @@ public class ReportPageTests
     }
 
     /// <summary>
+    /// While a store read behind the shared gate blocks its thread, the page is rendered with its title and its waiting text, and the report appears once the read ends.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC2")]
+    public async Task ReportPageShowsTheWaitingTextWhileAReadBlocksItsThread()
+    {
+        // Arrange
+        using var gate = new WebReaderGate(2);
+        using var release = new ManualResetEventSlim(false);
+
+        var records = BlockingRecords(release);
+
+        await using var harness = new ReportPageHarness(Address, new GatedRecordReader(records, gate), new ScriptedIncidentStore([], false));
+
+        // A reader that blocks its caller must not block the test, so the page is added from another thread
+        var add = Task.Run(() => harness.AddAsync<ReportPage>(), TestContext.CancellationToken);
+        var releasedWhileWaiting = true;
+
+        try
+        {
+            await records.WaitForCallsAsync(1);
+
+            // Act
+            await harness.WaitForHtmlAsync(html => html.Contains($"<h1>{ReportsView.Title}</h1>", StringComparison.Ordinal) && html.Contains(Enc(ReportsView.Running), StringComparison.Ordinal))
+                         .WaitAsync(_stepLimit, TestContext.CancellationToken);
+
+            releasedWhileWaiting = release.IsSet;
+        }
+        finally
+        {
+            release.Set();
+            await add.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+        }
+
+        // Assert
+        Assert.IsFalse(releasedWhileWaiting, "the waiting text is shown while the read is still blocked");
+        Assert.IsNotEmpty(harness.Pieces(), "the report appears once the read ends");
+        Assert.DoesNotContain(Enc(ReportsView.Running), harness.Html(), "the waiting text is gone with the report");
+    }
+
+    /// <summary>
+    /// Leaving the page while a store read behind the shared gate blocks its thread disposes the page without waiting for the read, and cancels the token of the read.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC3")]
+    public async Task ReportPageCancelsABlockingReadWhenDisposed()
+    {
+        // Arrange
+        using var gate = new WebReaderGate(2);
+        using var release = new ManualResetEventSlim(false);
+
+        var records = BlockingRecords(release);
+
+        await using var harness = new ReportPageHarness(Address, new GatedRecordReader(records, gate), new ScriptedIncidentStore([], false));
+
+        var add = Task.Run(() => harness.AddAsync<ReportPage>(), TestContext.CancellationToken);
+        var openBefore = false;
+        var releasedWhenDisposed = true;
+        var cancelledWhenDisposed = false;
+
+        try
+        {
+            await records.WaitForCallsAsync(1);
+
+            var token = records.Tokens[0];
+
+            openBefore = token.IsCancellationRequested == false;
+
+            // Act
+            await harness.Renderer.DisposeAllAsync().WaitAsync(_stepLimit, TestContext.CancellationToken);
+
+            releasedWhenDisposed = release.IsSet;
+            cancelledWhenDisposed = token.IsCancellationRequested;
+        }
+        finally
+        {
+            release.Set();
+            await add.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+        }
+
+        // Assert
+        Assert.IsTrue(openBefore, "the store call is open while the page is shown");
+        Assert.IsFalse(releasedWhenDisposed, "the page is disposed while the read is still blocked");
+        Assert.IsTrue(cancelledWhenDisposed, "disposing the page cancelled the store call");
+    }
+
+    /// <summary>
     /// Encodes a text as the renderer does.
     /// </summary>
     /// <param name="text">The text</param>
@@ -449,6 +548,24 @@ public class ReportPageTests
     private static string Enc(string text)
     {
         return HtmlEncoder.Default.Encode(text);
+    }
+
+    /// <summary>
+    /// Creates a reader whose calls block their thread until the event is set, as a synchronous read of SQLite does.
+    /// </summary>
+    /// <param name="release">The event that ends the reads</param>
+    /// <returns>The reader</returns>
+    private ScriptedRecordReader BlockingRecords(ManualResetEventSlim release)
+    {
+        return new ScriptedRecordReader
+               {
+                   Before = (_, _) =>
+                            {
+                                release.Wait(_blockLimit, TestContext.CancellationToken);
+
+                                return Task.CompletedTask;
+                            }
+               };
     }
 
     /// <summary>
