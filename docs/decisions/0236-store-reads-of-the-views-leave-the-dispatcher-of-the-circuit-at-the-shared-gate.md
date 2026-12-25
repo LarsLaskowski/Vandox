@@ -1,6 +1,6 @@
 # 0236: Store reads of the views leave the dispatcher of the circuit at the shared read gate
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-25
 - **Area:** Web UI
 - **Source:** Issue #501
