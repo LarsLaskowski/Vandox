@@ -37,4 +37,7 @@ the user can rely on is in [Web UI](../areas/web-ui.md) (*Store reads of the vie
 - A view that reads the store outside the gate brings the defect back; every view reads through it.
 - A read costs one more switch to the thread pool; the report makes one per page of 1,000 lines.
 - Work of a page that is not a store read, such as building its rows, still runs on the dispatcher.
+- The actions a page starts together now run concurrently: they share the two slots, and each one's deadline counts its wait for a slot, where
+  the blocked dispatcher used to run them one after another.
+- A page can now get a new address while it reads, so it has to cancel every read the new address makes stale; the incident page did not.
 - A test of this property needs a reader that blocks its thread or records where it ran, not one that awaits a signal.
