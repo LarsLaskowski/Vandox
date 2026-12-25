@@ -184,6 +184,7 @@ public sealed partial class LogsPage : ComponentBase, IDisposable
             _lines = [];
             _template = null;
             _templateUnknown = false;
+            _position = null;
             _nextPage = null;
             _continueFrom = null;
             _stepwise = false;
@@ -225,18 +226,26 @@ public sealed partial class LogsPage : ComponentBase, IDisposable
     {
         var address = _address;
 
+        // The result is cleared before the action, which first waits for the end of the superseded read: until then
+        // a button of the previous address could supersede the load of the new one.
+        _searching = true;
+        _empty = false;
+        _failure = string.Empty;
+        _lines = [];
+        _nextPage = null;
+        _continueFrom = null;
+        _stepwise = false;
+        _contextId = 0;
+
+        if (reload)
+        {
+            _position = null;
+        }
+
+        StateHasChanged();
+
         return _runner.RunAsync(async token =>
                                 {
-                                    _searching = true;
-                                    _empty = false;
-                                    _failure = string.Empty;
-                                    _lines = [];
-                                    _nextPage = null;
-                                    _continueFrom = null;
-                                    _stepwise = false;
-                                    _contextId = 0;
-                                    StateHasChanged();
-
                                     if (reload)
                                     {
                                         await LoadHeaderAsync(address, token).ConfigureAwait(true);
