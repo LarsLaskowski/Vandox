@@ -7,7 +7,7 @@
 # The HEALTHCHECK runs `vandoxd -healthcheck` (record 0059); the image declares no EXPOSE on purpose.
 ARG BASE_BUILD_IMAGE="mcr.microsoft.com/dotnet/sdk"
 ARG BASE_BUILD_TAG="11.0"
-ARG BASE_BUILD_DIGEST="sha256:c1d04c8abb2a222dbf822f04d7bdf9d7a5149d28ca58f3be4309d101b3b3ce65"
+ARG BASE_BUILD_DIGEST="sha256:d50f6bd1a60bcc7a16eb0ea542e5663a7ddba5308a35f106c53e5c4465873831"
 ARG BASE_RUNTIME_IMAGE="mcr.microsoft.com/dotnet/aspnet"
 ARG BASE_RUNTIME_TAG="11.0-resolute-chiseled"
 ARG BASE_RUNTIME_DIGEST="sha256:a6fc620aae47a926d932f1e076c5f0e97028e39ae3619ddffb8bdc7570b163d4"
