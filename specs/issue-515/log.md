@@ -1,0 +1,8 @@
+# Log: issue #515
+
+One line per pipeline step: date and time of day (UTC), step, member, result. Lead decisions and escalations
+are quoted in full.
+
+| Date | Step | Member | Result |
+| ---- | ---- | ------ | ------ |
+| 2026-12-26 12:52 | 1 Intake | Orchestrator | bug: no feature label (labels dependencies, area: docker); issue author github-actions[bot]; branch claude/loving-cerf-e8j855 (prescribed, no PR yet, at origin/main 941602f); milestone v0.3.0, no Intake line. Reported: BASE_BUILD_DIGEST (sdk:11.0) stale, current sha256:2a660309... at the time of the report. Re-checked with check-base-image-digests.sh today: sdk:11.0 is now sha256:d50f6bd1a60bcc7a16eb0ea542e5663a7ddba5308a35f106c53e5c4465873831 (moved again), aspnet runtime still current |
