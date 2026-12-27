@@ -161,3 +161,82 @@ format and the schema are untouched.
 ## Out of scope / follow-ups
 
 - The list's *Lines in range* column can be a lower bound for the same reason; the issue asks for the chart only.
+
+## Security notes
+
+### Security plan review: issue #518, head 39eb269, round 1
+
+No blocking findings, one non-blocking finding.
+
+**Tier and areas**
+- `standard` is right. No security control changes: there is no new route, and the page stays behind the fallback policy (`WebAuthentication.cs:84`, `RequireAuthenticatedUser`). The 1,000-span cap and the range check are input handling, not guards.
+- Areas 3, 10 and 12 are complete. `js/charts.js` is the project's own file; the vendored `lib/uplot/` (area 13) is not changed.
+
+**What I checked**
+- **SQL:** the statements stay constants with bound parameters, and the plan requires the CA2100 pragma with its reason. The schema allows `kind` only `sequence` or `time` and `state` only `open`, `closed` or `final` (`SchemaMigrator.cs`), so the new row filter covers every value.
+- **Hostile gap records:**
+  - `Gap.Validate` restricts `cause` to fixed exact values, requires `to` after `from`, and limits `collector` to 128 bytes.
+  - A stored span that does not parse is skipped, as today.
+  - A missing, null or non-text cause must count as "other" (AC1 and *Approach*). A `COALESCE(json_extract(data,'$.cause'),'') <> 'agent_not_running'` filter does that (measurement 1).
+- **Deadline:** the new cause filter can skip many records without returning a row, so only SQLite's progress handler can end such a step. `LeaseReaderAsync` attaches it (`SqliteStore.cs:321`), and `ReaderQuery.Translate` turns the interrupt into `OperationCanceledException`. Measurement 2 confirms that the handler ends such a scan.
+- **Display:** no cause or collector text reaches the page. Labels and notes are fixed texts with a number or a time, rendered by Razor or passed to uPlot as strings. On failure the page shows only the fixed texts of `PageRunner`, and no chart, so an incomplete count is never shown as complete.
+- **Concurrency:** the read goes through the shared gate (AC8), one call at a time under the action's 10-second deadline.
+
+**Measurements**
+
+Both use Python's `sqlite3` with an in-memory database on this sandbox. They do not run the product's code or the reference host.
+
+1. `python3 /tmp/claude-0/s/571640965010/scratchpad/m.py` reads 259,200 gap records, which is 90 days at 30 seconds, with the existing statement and with the cause filter added:
+   - `existing 259200 0.286 s`, `0.279 s`, `0.288 s`
+   - `with cause filter 259200 0.317 s`, `0.305 s`, `0.323 s`
+   - Filter result: `{"cause":null} (1,)`, `{} (1,)`, `{"cause":"agent_not_running"} (0,)`, `{"cause":["x"]} (1,)`
+2. `python3 /tmp/claude-0/s/571640965010/scratchpad/p.py` scans 200,000 records that the filter all excludes, with a progress handler that aborts:
+   - `ended: interrupted handler calls 51`
+
+Not run: the 90-day gap read on the reference host. Verified fact 9 covers 30 days only. Record 0237 already states the consequence (a slow host may need a narrower range).
+
+#### Findings
+
+**[NON-BLOCKING] The gap read keeps every distinct collector name, so its memory is not bounded by the 1,000 spans**
+- **Evidence:** *Bounds* in `plan.md` names only the spans. The shared `CollectorGapReader.Concerns` also stores every distinct `recorded` collector in the dictionary `known`, with no cap. Unknown collector names are accepted (`Check.OptionalName`, up to 128 bytes). A compromised agent that gives each gap record its own name therefore adds one entry per overlapping record, until the 10-second deadline.
+- **Impact:** the memory is freed after the read, and I estimate tens of MB up to about 100 MB; I did not measure it. The dictionary already exists for the services view, but this change adds a caller with a range of up to 90 days.
+- **Smallest fix:** in `Concerns`, remember an answer only while `known.Count` is below a small constant such as 64, and compute it otherwise. Results do not change. Name this bound in *Bounds*, and add a test in `SqliteStoreLogGapsTests` with more distinct unnamed collectors than the constant, whose spans must all still be returned. That test pins the result past the cap, not the memory itself.
+- Recommendation: fix now
+
+## Challenge notes
+
+The plan holds up in its core. I found no reason for a NO CHANGE result, a different tier or a different approach.
+
+**Checked and confirmed in the code**
+- Facts 1, 2, 3, 5, 6 and 8.
+- Fact 7, from the uPlot source only: `drawSeries` draws points when `show || idxs`. I did not render it.
+- Gap records and gap rows outlive the hourly template counts, because the gap horizon includes `rollups_1h` (`docs/areas/retention*.md`, *Events and gaps*). Old hours therefore do not lose their marks.
+- No existing test in `LogTemplatesPageTests.cs` or `GatedLogExplorerTests.cs` pins the page's call list in a way the new read would break.
+
+**Minor objections**
+
+1. **Record 0237 is wrong about restarts after a crash.**
+   - Option 1 says: "every gap in which log lines can be lost, also a dropped spool file, and no hour for a mere agent restart."
+   - After an unclean stop in an earlier boot, the spool restarts its numbers at the clock bound. The jump is reported as a `sequence_missing` gap that becomes final (`docs/areas/wire-format.md`, lines 47-55; `docs/areas/agent-spool.md`, lines 100-107).
+   - `AgentTimeline.OpenGap` spans that gap from the last record before the crash to the first one after it. The whole outage is therefore marked through the sequence row, even though the `agent_not_running` record is filtered out.
+   - `agent-spool.md` (*Durability and the stop*) says the `logs` collector reads its entries again after such a crash. These marks are often false alarms, but the backend cannot tell them from a real loss, so marking stays the safe choice.
+   - Dev:
+     - Replace the end of the sentence with "and no hour for a clean stop or an agent restart within the same boot."
+     - Add this consequence: "After a crash or power loss the agent's numbers jump, so the backend's sequence gap marks the hours of the outage, although the log shipper usually ships their lines later."
+     - State the same in *Log gaps* of `docs/areas/log-exploration.md`.
+
+2. **A sequence gap whose span is reversed or empty marks nothing, and no document says so.**
+   - `OpenGap` takes `from_at` from the capture time of the highest-numbered stored record and `to_at` from that of the arriving record (`AgentTimeline.cs`, `Place` and `OpenGap`). It does not order the two.
+   - Log lines carry the time of the line (`internal/logship/records.go:170`), so a metric followed by a backlog log line can give `to_at <= from_at`. `GapSpanSet.Add` drops such a span.
+   - For the same reason, the span of a sequence gap need not cover the hours of the lost backlog lines.
+   - Dev: name this as a stated residual in *Log gaps* of `log-exploration.md` and in the consequences of 0237. Do not change the write path in this pull request.
+
+3. **Fact 9 measures a third of the page's default range.**
+   - Without `from`, the page reads 2,160 hours, which is 90 days (`LogTemplatesPage.SelectAsync`). The 2.8 s in `docs/BENCHMARKS.md` covers 30 days and 86,400 gap records, and it includes the `service_state` read.
+   - The same collector fault over 90 days gives about 259,200 gap records, on the view that opens by default. Under AC7, passing the deadline removes a chart that is shown today.
+   - A synthetic SQLite read of 259,200 small gap records took 0.3 s here, against 0.1 s for 86,400. That was one small table on this sandbox, without the C# merge, and not the reference host. I expect the read to fit the deadline, but the plan does not show it.
+   - Dev: in *Limits* of `web-ui-logs-view.md`, say that the default range is 90 days, that the read grows linearly with its gap records, and that the reference-host figure covers 30 days only. Do not cite 2.8 s as the cost of this page.
+
+4. **The first note is untrue for hours marked only by AC5 (changes AC6).**
+   - Hours after `CompleteUntil` count into `<n>`, but the text says "Log lines may be missing in each (a recorded gap)". For those hours no gap was read, so none is known.
+   - Dev: drop the parenthesis, or word it as "a recorded or unread gap". Tester: assert the final text in the `CompleteUntil` case too.
