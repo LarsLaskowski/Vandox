@@ -1,6 +1,6 @@
 # 0238: A sequence gap's time span only narrows, to the records that arrive beside it
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-27
 - **Area:** Storage writing
 - **Source:** Issue #519
