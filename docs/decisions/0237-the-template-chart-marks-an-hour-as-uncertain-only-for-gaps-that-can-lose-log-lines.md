@@ -19,7 +19,8 @@ it ships the lines written meanwhile and records a gap of its own for what it ca
 Which gaps mark an hour:
 
 1. **Gap records of the collector `logs`, those without a collector or with an unnamed one except the agent's downtime, and the backend's
-   sequence gaps** (chosen) — every gap in which log lines can be lost, also a dropped spool file, and no hour for a mere agent restart.
+   sequence gaps** (chosen) — every gap in which log lines can be lost, also a dropped spool file,
+   and no hour for a clean stop or an agent restart within the same boot.
 2. **Only gap records that name `logs`** — the wording of the issue, but a dropped spool file or missing sequence numbers lose log
    lines as well, and the hour would read as complete.
 3. **Every gap that concerns the collector, as the services view does** ([0227](0227-availability-is-the-time-a-recorded-state-holds-up-to-a-cap-and-gaps-are-unknown.md)) —
@@ -48,8 +49,12 @@ the chart what it means. The gaps are streamed and merged as in 0227. The rules 
 
 - A gap names no log source, so it marks the hour for every source, also one that is only imported.
 - A single run of the shipper that timed out is a `logs` gap although the next run reads its lines again: such an hour is marked too.
+- After a crash or power loss the agent's numbers jump, so the backend's sequence gap marks the hours of the outage, although the log
+  shipper usually ships their lines later.
+- A sequence gap runs between the capture times of the two records around the missing numbers. With backlog log lines that span can be
+  reversed or empty, and then marks nothing, or miss the hours of the lost lines.
 - A gap recorded more than 7 days after the end of the chart is not seen (the window of
   [0216](0216-time-series-context-is-read-in-fixed-windows-around-the-range.md)).
 - If the gap read fails or passes the deadline, no chart is shown, rather than one without its marks.
-- The read grows with the gap records of up to 2,160 hours; with a collector that records a gap on every run, a slow host may need a
+- The read grows with the gap records of up to 2,160 hours, the default range; with a collector that records a gap on every run, a slow host may need a
   narrower range.
