@@ -44,7 +44,7 @@ which the source has a line. `LogTemplatesPage.SelectAsync` reads no gaps, so an
 - AC7: When the gap read fails, the page shows `The templates could not be read. The service log has the details.`, on the deadline its deadline
   text, and in both cases no chart.
 - AC8: The gap read goes through the shared read gate.
-- AC9: A marked hour between unmarked ones is visible in a chart of 2,160 hours.
+- AC9: A marked hour, or a short run of adjacent marked hours, between unmarked ones is visible in a chart of 2,160 hours.
 
 ## Tests per criterion
 
@@ -58,7 +58,7 @@ which the source has a line. `LogTemplatesPage.SelectAsync` reads no gaps, so an
 | AC6 | `TemplatesPageMarksUncertainHours`, `TemplatesPageReadsTheGapsOfTheChartHours` (range starting and ending inside an hour; an empty chart), `TemplatesPageDropsTheMarksOfThePreviousAddress` | `tests/Vandox.Backend.Tests/LogTemplatesPageTests.cs` |
 | AC7 | `TemplatesPageShowsNoChartWhenTheGapReadFails` (failure and deadline) | same |
 | AC8 | new data row `FakeLogExplorer.LogGaps` in `GatedLogExplorerRunsAtMostTheGivenNumberOfCallsAtOnce` and `GatedLogExplorerWaitEndsWithTheToken`, and its case in `CallAsync` | `tests/Vandox.Backend.Tests/GatedLogExplorerTests.cs` |
-| AC9 | manual: the Reviewer, on the stamped head: a scratch page served from a copy of `wwwroot` calls `create` of `js/charts.js` with 2,160 points and one marked hour, a screenshot in headless Chrome shows its point; `createStacked` still draws | — |
+| AC9 | manual: the Reviewer, on the stamped head: a scratch page served from a copy of `wwwroot` calls `create` of `js/charts.js` with 2,160 points and runs of 1, 2, 3 and 6 marked hours, also at both ends of the chart; a screenshot in headless Chrome shows a point for each; an unmarked chart has none and `createStacked` still draws | — |
 
 ## Approach
 
@@ -75,9 +75,10 @@ which the source has a line. `LogTemplatesPage.SelectAsync` reads no gaps, so an
 - **Bounds.** One gap read per selected template, over at most 2,160 hours, under the action's 10-second deadline; 1,000 spans, seen by the
   test through `CompleteUntil`; at most 64 remembered collector names (a private constant in `CollectorGapReader`): past them `Concerns` computes
   the answer without storing it, for the services view too, with the same results (a test pins the results, not the memory); one call at a time, seen through `FakeLogExplorer.MaxInFlight`.
-- **Chart module.** `buildOptions` in `js/charts.js` gives every series a `points.filter`: null when uPlot shows all points, else the indexes
-  of the values whose neighbours are both null or missing, skipping `undefined` (bridged) cells. It serves `create` and `createStacked`, so
-  a lone value in the incident charts becomes visible too; the history chart is not touched.
+- **Chart module.** `buildOptions` in `js/charts.js` gives every series a `points.filter`: null when uPlot shows all points, else the index
+  of the first value of every run between two gaps (or the ends of the chart) that is narrower than a point: the `valToPos` width from its first to
+  its last value is below the series' `points.size`. `undefined` (bridged) cells do not end a run. It serves `create` and `createStacked`, so
+  such a run in the incident charts becomes visible too; the history chart is not touched.
 
 Early draft PR: no
 
@@ -94,7 +95,7 @@ those named `logs`, the issue's wording, nor every gap), the streamed read of re
 | Vandox.Storage | `LogGapQuery`, `LogGapSpan`, `LogGapList` | new |
 | Vandox.Storage | `ILogExplorer`, `SqliteStore`, `LogFilterRules`, `CollectorGapReader` | the gap read |
 | Vandox.Backend | `GatedLogExplorer`, `TemplateHourSeries`, `LogsView`, `LogTemplatesPage` (`.razor`, `.razor.cs`) | gate, marks, texts, page |
-| Vandox.Backend | `wwwroot/js/charts.js` | lone values as points |
+| Vandox.Backend | `wwwroot/js/charts.js` | values and short runs between gaps as points |
 
 ## Signatures (for the Dev's skeleton)
 
@@ -132,7 +133,7 @@ confirms or contests this.
   errors; that an outage after a crash or power loss is marked through its sequence gap although its lines are usually shipped later; the residual that a
   sequence gap with a reversed or empty span marks nothing and its span need not cover the hours of lost backlog lines; the scope sentence, the operation list under *Implementation*, the link to 0237.
 - `docs/areas/storage-reading.md` (+20 words): *Collector gaps* names the log gap read as a third reader with a narrower filter, by link.
-- `docs/areas/web-ui.md` (+35 words): *Charts*: a value between two gaps is drawn as a point.
+- `docs/areas/web-ui.md` (+35 words): *Charts*: a value or a run narrower than a point between two gaps is drawn with a point.
 
 ## Documentation updates
 
@@ -141,7 +142,7 @@ All by the Dev, after the code is green:
 - the four area documents above, and the *Log search and exploration* row in `docs/areas/README.md` (gaps added to its list);
 - `docs/ARCHITECTURE.md`, the sentence on the logs view: the hourly chart marks hours in which lines may be missing, link to 0237;
 - `README.md`, *Explore the logs*: one sentence on uncertain hours;
-- `CHANGELOG.md`, *Unreleased*, *Fixed*: one entry for issue #518, lone chart values included.
+- `CHANGELOG.md`, *Unreleased*, *Fixed*: one entry for issue #518, single values and short runs between gaps included.
 
 `docs/UNIT_TESTS.md`: none, `FakeLogExplorer` is listed.
 
@@ -178,3 +179,9 @@ format and the schema are untouched.
 
 - **Distinct collector names unbounded in the gap read** (non-blocking): fixed in this change, because it adds the caller with the longer range. The bound is
   in *Bounds*, the test under AC1.
+
+## Amendments
+
+| Criterion | Change | Reason | Step | Decided by |
+| --------- | ------ | ------ | ---- | ---------- |
+| AC9 | also covers a short run of adjacent marked hours | runs of 2 to 6 hours drew 2 to 6 px in a chart of 2,160 hours, so a gap across an hour boundary stayed practically invisible | 8 | Lead |
