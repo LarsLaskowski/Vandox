@@ -89,6 +89,9 @@ tag lists the merged pull requests in detail.
 
 ### Fixed
 
+- **Time span of a partly filled gap** (issue #519): the span of a sequence gap that backfilled records shrink or split now follows the
+  records that are still missing, so an outage after a power loss is listed once when the backfill has arrived; gaps that shrank before the
+  upgrade keep their span.
 - **YamlDotNet raised to 18.1.2** to close the high severity advisory [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h) in the backend's configuration parser.
 - **Workstation garbage collection in the image** (issue #511): `vandoxd` now runs with workstation GC without background GC, as the
   compose file states; a misspelled build property had left it on the .NET Web SDK's default of server GC. The image build now fails
