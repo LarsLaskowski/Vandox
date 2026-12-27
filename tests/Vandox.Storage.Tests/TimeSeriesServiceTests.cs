@@ -2048,8 +2048,8 @@ public class TimeSeriesServiceTests
         await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
 
         // The agent saved its state at second 10 and captured numbers 1 to 3 until second 59; numbers 4 to 6 were never sent. The downtime gap starts at the saved
-        // end (second 10), which is not later than the last capture. A shrunk sequence gap keeps its first from_at (the capture of number 3), so that gap starts at
-        // or after the start of the downtime gap and the cut covers it; this is the residual of a stop recorded before the last capture, not a rule of the store.
+        // end (second 10), which is not later than the last capture. The sequence gap starts at the capture of number 3, so at or after the start of the downtime gap
+        // and the cut covers it; this is the residual of a stop recorded before the last capture, not a rule of the store.
         var saved = At(0).AddSeconds(10);
         var restart = At(0).AddSeconds(3600);
 
@@ -2069,6 +2069,37 @@ public class TimeSeriesServiceTests
         Assert.Contains(gap => gap.Kind == GapKind.Sequence && gap.Cause == GapCause.SequenceMissing, stored, "the numbering jump is stored as a sequence gap");
         Assert.IsTrue(stored.Where(gap => gap.Kind == GapKind.Sequence).All(gap => gap.From >= saved), "the sequence gap starts at or after the start of the downtime gap");
         AssertOnlyDowntime(result.Gaps, saved, restart);
+    }
+
+    /// <summary>
+    /// After a power loss with the backend behind, the backfill narrows the sequence gap, and the outage is listed once, as agent_not_running.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task QueryAsyncPowerLossWithBackendBehindListsOnlyAgentNotRunning()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        // Numbers 4 to 100 were captured from second 60 on but not sent before the power loss; the downtime starts at second 150, and the backfill arrives after the restart.
+        var stopped = At(0).AddSeconds(150);
+        var restart = At(0).AddSeconds(3600);
+
+        await WriteBatchesAsync(store,
+                                TimelineSamples.Run(1, 3, At(0).AddSeconds(60)),
+                                TimelineSamples.Batch(At(0).AddSeconds(3604),
+                                                      Downtime(200, restart, stopped),
+                                                      TimelineSamples.Metric(201, At(0).AddSeconds(3601)),
+                                                      TimelineSamples.Metric(202, At(0).AddSeconds(3602))),
+                                TimelineSamples.OldRun(4, 97, At(0).AddSeconds(60), At(0).AddSeconds(3610)));
+
+        // Act
+        var result = await RunAsync(store, At(3), At(0), At(2), 1000, null, _cpu);
+
+        // Assert
+        AssertOnlyDowntime(result.Gaps, stopped, restart);
     }
 
     /// <summary>
