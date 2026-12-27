@@ -298,6 +298,100 @@ public class SqliteStoreGapSpanTests
     }
 
     /// <summary>
+    /// The second copy of a number within a batch sets no bound, whether it follows the first copy or a gap record between them.
+    /// </summary>
+    /// <param name="gapRecordFirst">Whether the first copy of number 4 is a gap record, else a metric</param>
+    /// <param name="expected">The rest of the gap</param>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    [DataRow(false, "6-9 open sequence_missing 40..100")]
+    [DataRow(true, "6-9 open sequence_missing 3..100")]
+    public async Task SqliteStoreGapSpanSecondCopySetsNoBound(bool gapRecordFirst, string expected)
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await OpenWithGapAsync(directory);
+        var firstCopy = gapRecordFirst ? TimelineSamples.AgentGap(4, At(40), GapCause.SpoolDropped, 1, 2) : Metric(4, 40);
+
+        // Act
+        await WriteAsync(store, 200, firstCopy, Metric(4, 80), TimelineSamples.LogLine(5, At(50)));
+
+        // Assert
+        Assert.AreSequenceEqual([expected], await RemainingAsync(store), "the second copy of number 4 is no record of the run");
+    }
+
+    /// <summary>
+    /// A stored metric that is resent within a run that fills missing numbers bounds the rest of the gap.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public async Task SqliteStoreGapSpanResentMetricInRunSetsBound()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await WriteAsync(store, 55, Metric(2, 50), TimelineSamples.LogLine(3, At(3)));
+        await WriteAsync(store, 105, Metric(10, 100));
+
+        // Act
+        await WriteAsync(store, 200, Metric(2, 50), TimelineSamples.LogLine(3, At(3)), TimelineSamples.LogLine(4, At(4)), TimelineSamples.LogLine(5, At(5)));
+
+        // Assert
+        Assert.AreSequenceEqual(["6-9 open sequence_missing 50..100"], await RemainingAsync(store), "the resent metric is the last metric of the run");
+    }
+
+    /// <summary>
+    /// A run that ends with a number that was not missing narrows no gap below it.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC4")]
+    public async Task SqliteStoreGapSpanResentRunEndKeepsNeighbourGap()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await SqliteStore.OpenAsync(directory.Path, TestContext.CancellationToken);
+
+        await WriteAsync(store, 5, Metric(3, 3));
+        await WriteAsync(store, 95, TimelineSamples.LogLine(6, At(90)));
+        await WriteAsync(store, 105, Metric(10, 100));
+
+        var before = TimelineSamples.Fingerprint((await SequenceAsync(store)).Where(gap => gap.FirstSeq == 4));
+
+        // Act
+        await WriteAsync(store, 200, TimelineSamples.LogLine(6, At(90)), Metric(7, 40));
+
+        // Assert
+        var below = (await SequenceAsync(store)).Where(gap => gap.FirstSeq == 4).ToList();
+
+        Assert.AreSequenceEqual(["4-5 open sequence_missing 3..90"], below.Select(Describe).ToList(), "the gap below the resent number keeps its span");
+        Assert.AreEqual(before, TimelineSamples.Fingerprint(below), "the gap below the resent number is not written");
+    }
+
+    /// <summary>
+    /// A gap that touches the runs but whose bound the run does not move is not written again.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC5")]
+    public async Task SqliteStoreGapSpanTouchingGapWithUnmovedBoundStaysUnchanged()
+    {
+        // Arrange
+        using var directory = new TempDirectory();
+        await using var store = await OpenWithNamedPartAsync(directory);
+        var before = TimelineSamples.Fingerprint((await SequenceAsync(store)).Where(gap => gap.FirstSeq == 10));
+
+        // Act
+        await WriteAsync(store, 310, Metric(9, 300), Metric(15, 300));
+
+        // Assert
+        Assert.AreEqual(before, TimelineSamples.Fingerprint((await SequenceAsync(store)).Where(gap => gap.FirstSeq == 10)), "the named part 10-14 is not written");
+    }
+
+    /// <summary>
     /// Gets the instant a number of seconds after the base.
     /// </summary>
     /// <param name="seconds">The seconds</param>
