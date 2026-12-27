@@ -46,6 +46,6 @@ of the last save whatever the clock did since the boot. The rules are in
   the next successful start covers the whole span.
 - The saved `booted_at` is no longer the kernel's boot time but the boot time on the clock of the last save; nothing else reads it.
 - After a power loss with the backend behind, a `sequence_missing` gap starts before the downtime gap until the backfill has arrived; its
-  time span then follows the arrived records ([0238](0238-a-sequence-gaps-time-span-only-narrows-to-the-records-that-arrive-beside-it.md)).
+  time span then follows the arrived metrics ([0238](0238-a-sequence-gaps-time-span-only-narrows-to-the-records-that-arrive-beside-it.md)).
 - The gap records of a long stop are captured at the restart; a history range more than 7 days before it does not find the record
   ([0216](0216-time-series-context-is-read-in-fixed-windows-around-the-range.md)) and shows the backend's causes.
