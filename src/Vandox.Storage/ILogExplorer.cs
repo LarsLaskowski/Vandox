@@ -68,5 +68,14 @@ public interface ILogExplorer
     /// <exception cref="InvalidQueryException">The query breaks a rule</exception>
     Task<IReadOnlyList<TemplateHour>> TemplateHoursAsync(TemplateHourQuery query, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Returns the spans of a range in which log lines may be missing.
+    /// </summary>
+    /// <param name="query">The query</param>
+    /// <param name="cancellationToken">Cancels the call</param>
+    /// <returns>A task that returns the spans</returns>
+    /// <exception cref="InvalidQueryException">The query breaks a rule</exception>
+    Task<LogGapList> LogGapsAsync(LogGapQuery query, CancellationToken cancellationToken);
+
     #endregion // Methods
 }

@@ -92,6 +92,18 @@ internal static class LogFilterRules
     }
 
     /// <summary>
+    /// Checks a log gap query.
+    /// </summary>
+    /// <param name="query">The query</param>
+    /// <exception cref="InvalidQueryException">The query breaks a rule</exception>
+#pragma warning disable RH2003 // Skeleton: removed with the implementation
+    internal static void Validate(LogGapQuery query)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore RH2003
+
+    /// <summary>
     /// Checks the length of a source and a program.
     /// </summary>
     /// <param name="source">The source</param>

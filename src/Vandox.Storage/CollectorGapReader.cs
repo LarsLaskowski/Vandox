@@ -43,6 +43,22 @@ internal static class CollectorGapReader
     }
 
     /// <summary>
+    /// Streams the sequence gap rows and the gap records of a collector, without those of the agent's downtime, that overlap the range.
+    /// </summary>
+    /// <param name="connection">The reader connection</param>
+    /// <param name="collector">The collector</param>
+    /// <param name="from">The start of the range</param>
+    /// <param name="to">The end of the range</param>
+    /// <param name="cancellationToken">Cancels the read</param>
+    /// <returns>A task that returns the merged spans</returns>
+#pragma warning disable RH2003 // Skeleton: removed with the implementation
+    internal static Task<GapSpanSet> ReadLossAsync(SqliteConnection connection, string collector, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore RH2003
+
+    /// <summary>
     /// Adds a span clipped to the range, when it overlaps it.
     /// </summary>
     /// <param name="gaps">The spans</param>

@@ -110,6 +110,14 @@ public sealed class GatedLogExplorer : ILogExplorer, IDisposable
         return RunAsync(() => _inner.TemplateHoursAsync(query, cancellationToken), cancellationToken);
     }
 
+    /// <inheritdoc />
+#pragma warning disable RH2003 // Skeleton: removed with the implementation
+    public Task<LogGapList> LogGapsAsync(LogGapQuery query, CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore RH2003
+
     #endregion // ILogExplorer
 
     #region IDisposable

@@ -63,6 +63,32 @@ public static class TemplateHourSeries
     }
 
     /// <summary>
+    /// Adds a second series that repeats the count of every hour a gap span overlaps or that ends after the time the gaps are complete.
+    /// </summary>
+    /// <param name="chart">The chart of <see cref="Build"/></param>
+    /// <param name="gaps">The gaps of the range</param>
+    /// <returns>The chart, with one series when no hour is marked</returns>
+#pragma warning disable RH2003 // Skeleton: removed with the implementation
+    public static ChartData MarkUncertain(ChartData chart, LogGapList gaps)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore RH2003
+
+    /// <summary>
+    /// Gets the texts shown below the chart.
+    /// </summary>
+    /// <param name="chart">The chart of <see cref="MarkUncertain"/></param>
+    /// <param name="gaps">The gaps of the range</param>
+    /// <returns>The texts in the order they are shown</returns>
+#pragma warning disable RH2003 // Skeleton: removed with the implementation
+    public static IReadOnlyList<string> Notes(ChartData chart, LogGapList gaps)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore RH2003
+
+    /// <summary>
     /// Gets the point of an hour.
     /// </summary>
     /// <param name="hour">The start of the hour</param>

@@ -987,6 +987,14 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
         return QueryAsync(sql, parameters, reader => StorageTime.FromNanoseconds(reader.GetInt64(0)), LogsContext, cancellationToken);
     }
 
+    /// <inheritdoc />
+#pragma warning disable RH2003 // Skeleton: removed with the implementation
+    public Task<LogGapList> LogGapsAsync(LogGapQuery query, CancellationToken cancellationToken)
+    {
+        throw new NotImplementedException();
+    }
+#pragma warning restore RH2003
+
     /// <summary>
     /// Returns one page of the log lines matching every filter with an explicit selectivity bound.
     /// </summary>
