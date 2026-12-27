@@ -39,6 +39,7 @@ public class GatedLogExplorerTests
     [DataRow(FakeLogExplorer.Templates)]
     [DataRow(FakeLogExplorer.SourceHours)]
     [DataRow(FakeLogExplorer.TemplateHours)]
+    [DataRow(FakeLogExplorer.LogGaps)]
     public async Task GatedLogExplorerRunsAtMostTheGivenNumberOfCallsAtOnce(string method)
     {
         // Arrange
@@ -80,6 +81,7 @@ public class GatedLogExplorerTests
     [DataRow(FakeLogExplorer.Templates)]
     [DataRow(FakeLogExplorer.SourceHours)]
     [DataRow(FakeLogExplorer.TemplateHours)]
+    [DataRow(FakeLogExplorer.LogGaps)]
     public async Task GatedLogExplorerWaitEndsWithTheToken(string method)
     {
         // Arrange
@@ -190,6 +192,7 @@ public class GatedLogExplorerTests
                    FakeLogExplorer.Templates => explorer.TemplatesAsync(new TemplateListQuery(), cancellationToken),
                    FakeLogExplorer.SourceHours => explorer.SourceHoursAsync(new SourceHourQuery(), cancellationToken),
                    FakeLogExplorer.TemplateHours => explorer.TemplateHoursAsync(new TemplateHourQuery(), cancellationToken),
+                   FakeLogExplorer.LogGaps => explorer.LogGapsAsync(new LogGapQuery(), cancellationToken),
                    _ => throw new ArgumentOutOfRangeException(nameof(method), method, "unknown method")
                };
     }

@@ -505,6 +505,203 @@ public partial class LogTemplatesPageTests
     }
 
     /// <summary>
+    /// With marked hours the chart gets both series and both notes stand below it.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC5")]
+    [TestCategory("AC6")]
+    public async Task TemplatesPageMarksUncertainHours()
+    {
+        // Arrange
+        await using var harness = Charted($"{Address}?template=7&source=syslog&{Range}");
+
+        harness.Explorer.GapResult = new LogGapList
+                                     {
+                                         Spans = [Span(_from.AddMinutes(10), _from.AddMinutes(20))],
+                                         CompleteUntil = _from.AddHours(2)
+                                     };
+
+        // Act
+        await harness.AddAsync<LogTemplatesPage>();
+
+        // Assert
+        var create = harness.Runtime.Calls.Single(call => call.Identifier == "create");
+        var columns = (double?[][])create.Arguments[3]!;
+        var elements = harness.Renderer.Elements(LogPageHarness.RootId).ToList();
+        var chart = elements.FindIndex(element => element.Classes.Contains("chart"));
+        var note = elements.FindIndex(element => element.Classes.Contains("note"));
+
+        Assert.AreSequenceEqual([LogsView.ChartSeries, LogsView.UncertainSeries], (string[])create.Arguments[2]!, "both series labels");
+        Assert.AreSequenceEqual([3.0, 0.0, 5.0], columns[1], "the counts");
+        Assert.AreSequenceEqual([3.0, null, 5.0], columns[2], "the hour of the span and the hour after the bound");
+        Assert.AreSequenceEqual([
+                                    "Uncertain hours: 2. Log lines may be missing in each, so its count is only a lower bound.",
+                                    "Gaps after 2026-10-01 12:00:00 UTC are not read; the hours after it count as uncertain."
+                                ],
+                                Notes(harness),
+                                "the uncertain hours, then the unread gaps");
+        Assert.IsTrue(chart >= 0 && chart < note, "the notes stand below the chart");
+    }
+
+    /// <summary>
+    /// The page reads the gaps once, after the hours, from the start of the chart's first hour to the end of its last, and not for an empty chart.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task TemplatesPageReadsTheGapsOfTheChartHours()
+    {
+        // Arrange
+        const string inside = "from=2026-10-01T10:30&to=2026-10-02T11:30";
+
+        await using var whole = Charted($"{Address}?template=7&source=syslog&{inside}");
+        await using var narrow = Charted($"{Address}?template=7&source=syslog&{inside}");
+        await using var empty = Charted($"{Address}?template=7&source=syslog&{inside}");
+
+        whole.Explorer.Hours = [_from, _from.AddHours(25)];
+        whole.Explorer.Before = async (_, _) => await Task.Yield();
+        narrow.Explorer.Hours = [_from.AddHours(3), _from.AddHours(6)];
+        narrow.Explorer.TemplateHourList = [];
+        empty.Explorer.Hours = [];
+        empty.Explorer.TemplateHourList = [];
+
+        // Act
+        await whole.AddAsync<LogTemplatesPage>();
+        await narrow.AddAsync<LogTemplatesPage>();
+        await empty.AddAsync<LogTemplatesPage>();
+
+        // Assert
+        var wholeQuery = whole.Explorer.Queries<LogGapQuery>(FakeLogExplorer.LogGaps).Single();
+        var narrowQuery = narrow.Explorer.Queries<LogGapQuery>(FakeLogExplorer.LogGaps).Single();
+        var methods = whole.Explorer.Calls.Select(call => call.Method).ToList();
+
+        Assert.AreEqual(_from, wholeQuery.From, "from the start of the first hour");
+        Assert.AreEqual(_from.AddHours(26), wholeQuery.To, "to the end of the last hour");
+        Assert.AreEqual(_from.AddHours(3), narrowQuery.From, "from the first hour of the chart, not of the range");
+        Assert.AreEqual(_from.AddHours(7), narrowQuery.To, "to the end of the last hour of the chart, not of the range");
+        Assert.IsGreaterThan(methods.IndexOf(FakeLogExplorer.TemplateHours), methods.IndexOf(FakeLogExplorer.LogGaps), "after the template hours");
+        Assert.IsGreaterThan(methods.IndexOf(FakeLogExplorer.SourceHours), methods.IndexOf(FakeLogExplorer.LogGaps), "after the source hours");
+        Assert.AreEqual(1, whole.Explorer.MaxInFlight, "never beside another call");
+        Assert.IsEmpty(empty.Explorer.Queries<LogGapQuery>(FakeLogExplorer.LogGaps), "no gap read for a chart without points");
+    }
+
+    /// <summary>
+    /// A new address without marked hours shows one series and no note.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC6")]
+    public async Task TemplatesPageDropsTheMarksOfThePreviousAddress()
+    {
+        // Arrange
+        await using var harness = Charted($"{Address}?template=7&source=syslog&{Range}");
+
+        harness.Explorer.GapResult = new LogGapList
+                                     {
+                                         Spans = [Span(_from.AddMinutes(10), _from.AddMinutes(20))]
+                                     };
+
+        await harness.AddAsync<LogTemplatesPage>();
+
+        var before = Notes(harness);
+
+        harness.Explorer.GapResult = new LogGapList();
+
+        // Act
+        harness.Navigation.NavigateTo($"logs/templates?template=7&source=syslog&program=sshd&{Range}");
+
+        // Assert
+        var create = harness.Runtime.Calls.Where(call => call.Identifier == "create").ToArray();
+
+        Assert.HasCount(1, before, "the first address has a note");
+        Assert.HasCount(2, create, "a chart for each address");
+        Assert.AreSequenceEqual([LogsView.ChartSeries], (string[])create[1].Arguments[2]!, "one series for the new address");
+        Assert.IsEmpty(Notes(harness), "no note for the new address");
+    }
+
+    /// <summary>
+    /// When the gap read fails or passes the deadline, the page shows the fixed text and no chart.
+    /// </summary>
+    /// <returns>A task that completes when the test is done</returns>
+    [TestMethod]
+    [TestCategory("AC7")]
+    public async Task TemplatesPageShowsNoChartWhenTheGapReadFails()
+    {
+        // Arrange
+        await using var failing = Charted($"{Address}?template=7&source=syslog&{Range}");
+        await using var slow = Charted($"{Address}?template=7&source=syslog&{Range}");
+
+        failing.Explorer.Failures[FakeLogExplorer.LogGaps] = new InvalidOperationException("secret detail of the store");
+        slow.Explorer.Before = (method, token) => method == FakeLogExplorer.LogGaps ? Task.Delay(Timeout.Infinite, token) : Task.CompletedTask;
+
+        // Act
+        await failing.AddAsync<LogTemplatesPage>();
+
+        var running = slow.AddAsync<LogTemplatesPage>();
+
+        await slow.Explorer.WaitForCallsAsync(FakeLogExplorer.LogGaps, 1).WaitAsync(TimeSpan.FromSeconds(5), TestContext.CancellationToken);
+
+        slow.Clock.Advance(LogsView.Deadline);
+
+        await running.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken);
+
+        // Assert
+        Assert.Contains(Enc(LogsView.TemplatesReadFailed), failing.Html(), "the fixed failure text");
+        Assert.Contains(Enc(LogsView.QueryDeadline), slow.Html(), "the deadline text");
+
+        foreach (var harness in new[] { failing, slow })
+        {
+            Assert.IsEmpty(harness.Renderer.Elements(LogPageHarness.RootId).Where(element => element.Classes.Contains("chart")).ToArray(), "no chart");
+            Assert.IsEmpty(harness.Runtime.Calls.Where(call => call.Identifier == "create").ToArray(), "no chart was created");
+            Assert.IsEmpty(Notes(harness), "no note");
+        }
+    }
+
+    /// <summary>
+    /// Creates a harness of a selected template with counts of 3 and 5 in the first and third of three covered hours.
+    /// </summary>
+    /// <param name="address">The address</param>
+    /// <returns>The harness</returns>
+    private static LogPageHarness Charted(string address)
+    {
+        var template = Template(7, "user failed", 987);
+        var harness = new LogPageHarness(address);
+
+        harness.Explorer.TemplateResult = template;
+        harness.Explorer.TemplateList = [Counted(template, 321)];
+        harness.Explorer.Hours = [_from, _from.AddHours(1), _from.AddHours(2)];
+        harness.Explorer.TemplateHourList = [HourCount(_from, 3), HourCount(_from.AddHours(2), 5)];
+
+        return harness;
+    }
+
+    /// <summary>
+    /// Gets the texts of the notes of the page.
+    /// </summary>
+    /// <param name="harness">The harness</param>
+    /// <returns>The texts in document order</returns>
+    private static string[] Notes(LogPageHarness harness)
+    {
+        return [.. harness.Renderer.Elements(LogPageHarness.RootId).Where(element => element.Classes.Contains("note")).Select(element => element.Text.Trim())];
+    }
+
+    /// <summary>
+    /// Creates a gap span.
+    /// </summary>
+    /// <param name="from">The start of the span</param>
+    /// <param name="to">The end of the span</param>
+    /// <returns>The span</returns>
+    private static LogGapSpan Span(DateTimeOffset from, DateTimeOffset to)
+    {
+        return new LogGapSpan
+               {
+                   From = from,
+                   To = to
+               };
+    }
+
+    /// <summary>
     /// Creates the count of a template in an hour.
     /// </summary>
     /// <param name="hour">The start of the hour</param>
