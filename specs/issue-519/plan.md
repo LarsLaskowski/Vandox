@@ -1,0 +1,169 @@
+# Plan: Narrow a sequence gap's time span when backfilled records shrink it
+
+Source: Issue #519
+Tier: standard — the write path stores other gap times than today; no security control is created, changed or removed.
+Security areas touched: Ingest authentication (area 1 names `AgentTimeline`)
+
+## Problem / root cause
+
+`AgentTimeline.RemoveFrom` (`src/Vandox.Storage/AgentTimeline.cs`) changes only the numbers of a gap that lost some: `UpdateSequenceGap`
+and its statement `AgentTimelineQueries.UpdateSequenceGap` do not write `from_at`/`to_at`, and a split-off rest is inserted with the
+`FromAt`/`ToAt` of the old gap. So the rest keeps the span from `OpenGap`.
+
+Related, same cause: `FinalizePart` splits a gap at the numbers an agent `gap` record names (`spool_dropped`), each part with the whole
+span. When the open rests beside the named part fill, the part itself loses no number and keeps the whole outage as its span. Fixed here
+too, because it is a split gap whose neighbours arrived.
+
+## Verified facts
+
+| # | Claim | Evidence | Status |
+| - | ----- | -------- | ------ |
+| 1 | A shrunk or split gap keeps the opening span | `RemoveFrom`, `UpdateSequenceGap` in `AgentTimeline.cs`; the SQL constant sets no time column | confirmed |
+| 2 | The rest can poke out of the `agent_not_running` gap and be listed beside it | `SeriesGapCover.Rests` returns the uncovered part of a `sequence_missing` gap at any length; `docs/areas/time-series-query.md` (*Gaps*, residual) | confirmed |
+| 3 | The issue's stored neighbours can be sought in the write path | `SqliteStore.WriteBatchAsync` calls `Prepare` before the inserts, so the arriving neighbours are not in `records` yet; their times are in the batch, which the plan uses instead | refuted |
+| 4 | The new neighbour of a rest is always an end of the arrived run | `FillRange` removes `[max(first, gap.First), min(last, gap.Last)]`: a lower rest exists only if the run starts inside the gap, an upper rest only if it ends inside | confirmed |
+| 5 | Only `FinalizePart` makes gaps whose numbers touch | `RemoveFrom` leaves an arrived number between two rests; `OpenGap` starts above a stored number | confirmed |
+| 6 | A batch may hold one number twice; the first one is stored | `BatchValidator` has no such check; `Prepare` sorts stably; `BatchWriter` inserts with `ON CONFLICT DO NOTHING` | confirmed |
+| 7 | Readers do not show an empty or reversed span reliably | `docs/areas/log-exploration.md` (*Residual*); `SeriesGapCover` merges spans by `From`/`To` | confirmed |
+| 8 | No unique index covers a sequence gap's times | `gaps_time` in `SchemaMigrator` is `WHERE kind = 'time'`; `gaps_to_at` is not unique | confirmed |
+| 9 | The production files and the two existing test classes named here carry no diagnostic today | Release build of `tests/Vandox.Storage.Tests` with a SARIF log on a copy of the head | confirmed |
+
+## Acceptance criteria
+
+"Arrived run" means consecutive numbers of one batch that were missing. All times are raw capture times.
+
+- AC1: When a run fills the lower end of a sequence gap, open or final, the rest starts at the capture time of the run's last record; its
+  end is unchanged.
+- AC2: When a run fills the upper end of a gap, the rest ends at the capture time of the run's first record; its start is unchanged.
+- AC3: When a run splits a gap, the lower rest runs from the old start to the capture time of the run's first record, the upper rest from
+  the capture time of the run's last record to the old end; both keep cause, state and `detected_at`.
+- AC4: A gap whose numbers touch the run (the part an agent `gap` record made final) is narrowed the same way on the side of the run. A gap
+  that does not touch it, or a record whose number was not missing (a resend, a number twice in the batch), changes no span and no
+  `changed_at`.
+- AC5: A bound moves only to a time strictly between the gap's current start and end; for a time before, after or equal to either it stays.
+- AC6: After a power loss with the backend behind, once the backfill has arrived, the gap list shows the outage once, as
+  `agent_not_running`, with no `sequence_missing` entry.
+- AC7: A gap that closes keeps its last span.
+
+## Tests per criterion
+
+| AC | Test(s) | Test file |
+| -- | ------- | --------- |
+| AC1 | `SqliteStoreGapSpanLowerFillMovesStart` (rows: open, final) | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
+| AC2 | `SqliteStoreGapSpanUpperFillMovesEnd` | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
+| AC3 | `SqliteStoreGapSpanMiddleFillSplitsSpan` | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
+| AC4 | `SqliteStoreGapSpanNamedPartFollowsFilledNeighbours`, `SqliteStoreGapSpanRunAcrossTouchingGapsNarrowsBoth`, `SqliteStoreGapSpanDistantGapStaysUnchanged`, `SqliteStoreGapSpanRepeatedNumberChangesNothing` | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
+| AC5 | `SqliteStoreGapSpanTimeNotInsideKeepsBound` (rows: before, equal to start, equal to end, after; each for a lower and an upper fill) | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
+| AC6 | `QueryAsyncPowerLossWithBackendBehindListsOnlyAgentNotRunning` | `tests/Vandox.Storage.Tests/TimeSeriesServiceTests.cs` |
+| AC7 | `SqliteStoreGapSpanClosedGapKeepsSpan` | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
+
+Inputs only one guard rejects:
+
+- Touch check above the run: AC2's gap 4-9, run 7-9 arrives; the seek for number 10 finds the rest 4-6, whose start must stay.
+- Touch check below the run: `…DistantGapStaysUnchanged`, gaps 4-5 and 8-10 with 6-7 stored; 8 arrives, 4-5 keeps its end and `changed_at`.
+- "Was missing" check: `…RepeatedNumberChangesNothing`, open 11-19 and final 20-29; the batch holds 11 to 19 and 19 again with a later
+  capture time inside the span; 20-29 starts at the time of the first 19. A resend of that batch then changes no row.
+- Strictly inside: the AC5 rows "equal to end" for a lower fill and "equal to start" for an upper fill.
+
+AC6 input: numbers 1-3 stored until second 59; at the restart (second 3600) the downtime record (from second 150) has number 200, metrics
+follow; then the backfill brings 4-100, one a second from second 60. On today's code a `sequence_missing` rest from second 59 to 150 is listed.
+
+AC7 and the "unchanged" tests of AC4 pass before the fix as well, except the repeated number; that is expected in step 5.
+
+## Approach
+
+All in `AgentTimeline`, private members only:
+
+- Two fields beside `_runStart`/`_runEnd` hold the capture times (nanoseconds, `StorageTime.ToNanoseconds`) of the pending run's first and
+  last record. `ExtendRun` takes the record's time as well and sets them.
+- `UpdateSequenceGap` takes one `SequenceGapRow` instead of five values and writes its numbers, state, cause and both times; callers pass
+  `gap with { … }`. The SQL constant additionally sets `from_at = $from, to_at = $to` (`TimelineParameter.From`/`To` exist).
+  `FinalizePart` passes its spans unchanged.
+- One static helper returns the time a bound gets: the run's time if it is strictly between the row's `FromAt` and `ToAt`, else the old
+  bound. `RemoveFrom` uses it for the rests, always against the span of the gap before the change.
+- `FillRange`: when the gap it just handled contained the run's last number as its own last (`gap.Last == last`), seek `FindGap` at
+  `last + 1`; if the found gap's `First` is `last + 1`, narrow its start. When `gap.First == first`, seek at `first - 1`; if the found gap's
+  `Last` is `first - 1`, narrow its end. Write the row only if the bound moved. These conditions are the "was missing" check: a
+  number in no gap causes no seek.
+- Bound of the work: at most two more index seeks and two more updates per run, no new row, no new statement. No test counts seeks; the
+  existing `AgentTimelineQueriesUseIndexSearchesOnly` pins that every statement stays an index search.
+- Keep the loop's body in small methods (RH2008, S3776).
+
+Early draft PR: no
+
+## Options considered
+
+In record 0238: the ends of the arrived run with inward-only bounds (chosen); seeking the stored neighbours in `records`, as the issue
+words it (not stored yet, retention may have removed them); always taking the neighbour's time (widens, or hides a loss behind an empty
+span); narrowing only the gap that lost numbers (a named part keeps the whole outage).
+
+## Affected projects and types
+
+| Project | Type / file | Change |
+| ------- | ----------- | ------ |
+| `Vandox.Storage` | `AgentTimeline.cs` | as in *Approach* |
+| `Vandox.Storage` | `AgentTimelineQueries.cs` | `UpdateSequenceGap` SQL and its summary ("the number range, the time span, the state and the cause") |
+
+## Signatures (for the Dev's skeleton)
+
+None: only private members and the text of one constant change. The tests compile against today's code.
+
+## Test files
+
+- New: `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs`, using `TimelineSamples`.
+- Changed: `tests/Vandox.Storage.Tests/TimeSeriesServiceTests.cs` (AC6). The Tester also corrects the comment in
+  `QueryAsyncCrashWithNumberJumpListsOnlyAgentNotRunning`, which says that a shrunk gap keeps its first `from_at`; its input and
+  assertions stay.
+
+Existing test code that calls a changed signature: none. No existing assertion on a sequence gap's times follows a fill.
+
+Files no unit test can cover: none.
+
+## Areas
+
+- `docs/areas/storage-writing.md (+90 words)`: *Agent timeline*
+- `docs/areas/time-series-query.md (+10 words)`: *Gaps*
+- `docs/areas/detection-and-reports.md (+15 words)`: *Sequence gaps*
+- `docs/areas/storage.md (+10 words)`: the `gaps` row
+
+## Documentation updates
+
+Dev, once the code is green:
+
+- `docs/areas/storage-writing.md`, *Sequence gaps*: the rule of AC1 to AC5 and AC7 with a link to record 0238, and that a gap touching
+  another gap whose numbers never arrive keeps its bound there. "one indexed seek per gap the run touches" gains the two seeks at the run's
+  ends.
+- `docs/areas/time-series-query.md`, *Gaps*: replace the bullet "Residual: after a power loss …": a `sequence_missing` rest starts before
+  the downtime gap only until the backfill has arrived.
+- `docs/areas/detection-and-reports.md`, *Sequence gaps*: after "the gap shrinks, splits in two … or is `closed`", that the time span
+  narrows with it, linking *Agent timeline*.
+- `docs/areas/storage.md`, row `gaps`: `from_at`/`to_at` of a sequence gap are the times at its opening, narrowed as records arrive.
+- `CHANGELOG.md`, *Unreleased*, *Fixed*: the span of a partly filled gap now follows the missing records, so an outage after a power loss
+  is listed once; gaps that shrank before the upgrade keep their span.
+
+Swept and still true: `docs/areas/log-exploration.md` (*Log gaps*, residual), `docs/areas/web-ui-overview.md` (*Backfill*),
+`docs/areas/storage-reading.md`, `docs/areas/retention.md`, `docs/INSTALL.md`, `docs/ARCHITECTURE.md`, `.squad/project.md`.
+
+## Architecture check
+
+"No data gaps unless explicitly recorded" (0028) holds: every missing number stays in its row, and AC5 keeps a span from becoming empty or
+reversed by a fill. Classification uses numbers only, so live or backfilled does not change.
+
+## Security considerations
+
+- [x] Limits on parsed input: no limits added.
+- [x] Exceptions that can reach a user-visible message: none new. Times are only compared, and `last + 1` cannot overflow, because a run lies
+  below `max_seq`.
+- An agent holding the token already chooses its capture times; it can narrow its own gaps' spans, not remove a gap or touch another
+  agent's (every seek is by agent ID).
+
+## Decision records
+
+- `docs/decisions/0238-a-sequence-gaps-time-span-only-narrows-to-the-records-that-arrive-beside-it.md` (Proposed)
+- `docs/decisions/0231-the-agent-records-its-downtime-at-start-from-the-saved-uptime.md` (unreleased, edited in place: the residual this
+  change removes)
+
+## Out of scope / follow-ups
+
+- No migration of gaps that shrank before the upgrade: the times beside them may already be removed by retention.
+- No walk along a chain of touching gaps: it would not be bounded.
