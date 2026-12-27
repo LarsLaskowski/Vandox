@@ -3,7 +3,7 @@
 ## Scope
 
 The literal-term log search and the bounded log exploration that serve the logs view ([Logs view](web-ui-logs-view.md)): rules,
-index and scan modes, pages, template lines, sources and hours. Every read runs on a reader connection and is interrupted by a cancelled
+index and scan modes, pages, template lines, sources and hours, log gaps. Every read runs on a reader connection and is interrupted by a cancelled
 token or a passed deadline ([Storage](storage.md), *Database file and connections*).
 
 ## Behavior
@@ -117,6 +117,25 @@ of the source and returns fewer when that bound or the data ends. Errors: `recor
   [Log templates](log-templates.md). Both come from the template statistics, so lines stored before them (a database upgraded from schema
   7) have none until `vandoxd templates` has run.
 
+**Log gaps** (record [0237](../decisions/0237-the-template-chart-marks-an-hour-as-uncertain-only-for-gaps-that-can-lose-log-lines.md)).
+A request has a time range `[from, to)`, and the result is the spans of it in which log lines may be missing.
+
+- **Which gaps:** the sequence gaps that are not closed (open or final), and the `gap` records whose collector is `logs`, empty or one
+  the time-series query does not name, and whose cause is not `agent_not_running` (a record without a cause counts). Not returned:
+  records of another named collector (`systemd`), of the agent's downtime, and time gaps.
+- **Window:** records are read that were captured from 1 hour before `from` to 7 days after `to`, so a gap recorded later than that is
+  not seen; a record whose span does not parse or does not overlap the range is skipped. This is the streamed read of *Collector gaps*
+  ([Storage reading](storage-reading.md)) with the narrower filter above.
+- **Result:** the spans are clipped to the range, sorted by start and merged when they overlap or touch. At most **1,000** are kept;
+  past them the latest-starting span is dropped, the result names the start of the first dropped span as the time up to which it is
+  complete (else none) and every later span is ignored.
+- **After a crash or power loss** the agent's numbers jump, so the sequence gap returns the span of the outage, although the lines
+  written in it are usually shipped later.
+- **Residual:** a sequence gap runs from the capture time of the record before the missing numbers to that of the record after them.
+  With backlog log lines that span can be reversed or empty, and then returns nothing, and it need not cover the hours of the lost
+  lines.
+- **Errors:** `store: invalid query: from and to must be within the storable range` and `store: invalid query: from must be before to`.
+
 **Storage layout.** No table, column or index exists for the exploration alone; scan mode relies on the record indexes serving the order
 of the scan ([Storage](storage.md), *Schema*).
 
@@ -139,6 +158,7 @@ of the scan ([Storage](storage.md), *Schema*).
 - [0066](../decisions/0066-log-search-takes-literal-terms-only.md) — why log search takes literal terms only.
 - [0097](../decisions/0097-reader-statements-interrupted-by-a-progress-handler-bound-to-the-token.md) — why a cancelled token or deadline interrupts a reader statement.
 - [0106](../decisions/0106-logs-view-address-as-the-view-bounded-search-pages-template-lines-by-normalization.md) — why the logs view's search chooses between the index and a bounded scan and finds a template's lines by normalizing candidates.
+- [0237](../decisions/0237-the-template-chart-marks-an-hour-as-uncertain-only-for-gaps-that-can-lose-log-lines.md) — which gaps the log gap read returns and why it streams and merges them.
 
 ## Not here
 
@@ -152,5 +172,6 @@ of the scan ([Storage](storage.md), *Schema*).
 `Vandox.Storage`: `SqliteStore` implements `ILogSearcher` with `FtsQuery` and `ILogExplorer`. The exploration is `LogFinder`
 (`SelectiveMatches`, `ProbeBudget`, `PageBudget`; the page reports `ScanLimitReached`, `IndexCheckStopped` and `Next`), `LogFinderQueries`,
 `LineIndex`, `LogCriteria`, `LogFilterRules`, `LogExplorerQueries` (`LogContextAsync`, `LogSourcesAsync`, `TemplateAsync`,
-`TemplatesAsync`, `SourceHoursAsync`, `TemplateHoursAsync`) and `TemplateTerms`. A broken rule is an `InvalidQueryException`, a
+`TemplatesAsync`, `SourceHoursAsync`, `TemplateHoursAsync`) and `TemplateTerms`. The log gaps are `LogGapsAsync` with `LogGapQuery`,
+`LogGapList` and `LogGapSpan`, read by `CollectorGapReader.ReadLossAsync` into a `GapSpanSet`. A broken rule is an `InvalidQueryException`, a
 cancellation an `OperationCanceledException`, a missing string an `ArgumentNullException`.

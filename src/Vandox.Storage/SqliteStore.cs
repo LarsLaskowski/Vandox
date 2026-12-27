@@ -35,6 +35,8 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     /// </summary>
     private const string LogsContext = "store: reading logs";
 
+    private const string LogsCollector = "logs";
+
     /// <summary>
     /// The operation named in the error of an incident read.
     /// </summary>
@@ -985,6 +987,26 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
         var (sql, parameters) = LogExplorerQueries.Build(query);
 
         return QueryAsync(sql, parameters, reader => StorageTime.FromNanoseconds(reader.GetInt64(0)), LogsContext, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<LogGapList> LogGapsAsync(LogGapQuery query, CancellationToken cancellationToken)
+    {
+        LogFilterRules.Validate(query);
+
+        var gaps = await ReadAsync(connection => CollectorGapReader.ReadLossAsync(connection, LogsCollector, query.From, query.To, cancellationToken), LogsContext, cancellationToken).ConfigureAwait(false);
+
+        return new LogGapList
+               {
+                   Spans = [
+                               .. gaps.Spans.Select(span => new LogGapSpan
+                                                            {
+                                                                From = span.From,
+                                                                To = span.To
+                                                            })
+                           ],
+                   CompleteUntil = gaps.CompleteUntil
+               };
     }
 
     /// <summary>

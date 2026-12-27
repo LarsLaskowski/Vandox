@@ -66,6 +66,44 @@ function buildValueAxis(colors) {
     return axis;
 }
 
+// The points uPlot draws when it does not show all of them: the first value of every run between two gaps that is narrower
+// than a point, as its line is too short to see. A bridged (undefined) cell does not end a run, as the line is drawn across it.
+function shortRunValues(plot, seriesIndex, show) {
+    if (show) {
+        return null;
+    }
+
+    const times = plot.data[0];
+    const column = plot.data[seriesIndex];
+    const size = plot.series[seriesIndex].points.size;
+    const marked = [];
+    let first = null;
+    let last = null;
+
+    function closeRun() {
+        if (first !== null && plot.valToPos(times[last], "x") - plot.valToPos(times[first], "x") < size) {
+            marked.push(first);
+        }
+
+        first = null;
+    }
+
+    for (let index = 0; index < column.length; index++) {
+        const value = column[index];
+
+        if (value === null) {
+            closeRun();
+        } else if (value !== undefined) {
+            first ??= index;
+            last = index;
+        }
+    }
+
+    closeRun();
+
+    return marked.length === 0 ? null : marked;
+}
+
 function buildOptions(title, labels, width, colors) {
     const series = [{}];
 
@@ -73,7 +111,8 @@ function buildOptions(title, labels, width, colors) {
         series.push({
             label: label,
             stroke: colors.series[index % colors.series.length],
-            width: 2
+            width: 2,
+            points: { filter: shortRunValues }
         });
     });
 

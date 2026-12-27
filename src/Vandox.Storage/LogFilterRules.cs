@@ -92,6 +92,19 @@ internal static class LogFilterRules
     }
 
     /// <summary>
+    /// Checks a log gap query.
+    /// </summary>
+    /// <param name="query">The query</param>
+    /// <exception cref="InvalidQueryException">The query breaks a rule</exception>
+    internal static void Validate(LogGapQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        RecordQueries.Require(StorageTime.InStorableRange(query.From) && StorageTime.InStorableRange(query.To), "from and to must be within the storable range");
+        RecordQueries.Require(query.From < query.To, "from must be before to");
+    }
+
+    /// <summary>
     /// Checks the length of a source and a program.
     /// </summary>
     /// <param name="source">The source</param>

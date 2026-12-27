@@ -72,6 +72,9 @@ home network; the views ([Overview page](web-ui-overview.md), [Logs view](web-ui
   is drawn as a gap, never as zero or as a line across the gap.
 - Data with a series whose length differs from the times, times that are not strictly ascending, a value that is not a finite number, or
   no series is refused as a programming error before anything reaches the browser.
+- A run of values between two gaps (or the ends of the chart) that is narrower than a point, a single value included, is drawn with a
+  point at its first value when the chart is too dense to show all its points; bridged points do not end a run. This holds
+  for the line and the stacked chart, not for the history chart.
 - A chart takes its width from its container and follows its resizing; its colors come from the theme tokens and follow a theme change
   (the chart is redrawn with the same data; it keeps one resize observer for its lifetime).
 - A value axis of every chart is as wide as its longest tick label, at least 50 CSS pixels, and is measured again on new data and on

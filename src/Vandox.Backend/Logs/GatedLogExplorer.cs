@@ -110,6 +110,12 @@ public sealed class GatedLogExplorer : ILogExplorer, IDisposable
         return RunAsync(() => _inner.TemplateHoursAsync(query, cancellationToken), cancellationToken);
     }
 
+    /// <inheritdoc />
+    public Task<LogGapList> LogGapsAsync(LogGapQuery query, CancellationToken cancellationToken)
+    {
+        return RunAsync(() => _inner.LogGapsAsync(query, cancellationToken), cancellationToken);
+    }
+
     #endregion // ILogExplorer
 
     #region IDisposable

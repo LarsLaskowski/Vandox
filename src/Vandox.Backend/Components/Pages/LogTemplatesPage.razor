@@ -72,6 +72,10 @@
         @if (_chart is not null)
         {
             <TimeSeriesChart Title="@LogsView.ChartTitle" Data="_chart" />
+            @foreach (var note in _notes)
+            {
+                <p class="note">@note</p>
+            }
         }
     </section>
 }

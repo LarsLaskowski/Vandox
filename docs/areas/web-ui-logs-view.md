@@ -87,8 +87,20 @@ is written only from validated values: the parameters in this order, each percen
   the same `from` and `to`, and a chart of its lines per hour for the last 2,160 hours of the range (`to` minus 2,160 hours at the
   earliest). The chart has one point per hour from the first to the last hour of the range that holds a line of the template or is
   covered by the template's source: the count, **0** for an hour in which the source logged but the template did not, and a **gap** for an
-  hour in which the source logged nothing (unknown, never zero). Its title (`Lines per hour`) and series label (`Lines`) are fixed texts;
-  no log text goes into the chart.
+  hour in which the source logged nothing (unknown, never zero). Its title (`Lines per hour`) and series labels (`Lines`,
+  `Lines, uncertain`) are fixed texts; no log text goes into the chart.
+- **Uncertain hours** (record [0237](../decisions/0237-the-template-chart-marks-an-hour-as-uncertain-only-for-gaps-that-can-lose-log-lines.md)):
+  an hour with a count, 0 included, in which log lines may be missing has its count again in a second series `Lines, uncertain`; the
+  first series is unchanged, and an hour without a count stays a gap in both. Without such an hour the chart has its one series. An hour
+  is uncertain when a gap span overlaps it (a span that only touches it does not) or, when not all gaps were read (below), when it ends
+  after the time up to which they are. With uncertain hours, `Uncertain hours: <n>. Log lines may be missing in each, so its count is
+  only a lower bound.` stands below the chart.
+- **Which gaps count** are those in which log lines can be lost: `gap` records of the log shipper and those that name no collector
+  (a dropped spool file, a refused record), and missing sequence numbers. The agent's downtime (`Agent not running`), a gap of another
+  collector and a time gap do not ([Log search and exploration](log-exploration.md), *Log gaps*). A gap names no log source, so it marks
+  the hour for every source, also one that is only imported.
+- At most 1,000 merged gap spans are read. Past them `Gaps after <time> UTC are not read; the hours after it count as uncertain.` (time
+  as `yyyy-MM-dd HH:mm:ss`) stands below the chart, after the uncertain-hours note when there is one.
 
 ### External text
 
@@ -101,6 +113,9 @@ that are escaped, which are longer when written out. A page keeps the capped tex
 
 - Each page has at most one store call running: the calls of one action (opening an address, *Next page*, *Continue*, *Context*) run one
   after another, and a new action cancels the running call and waits for its end before the next one starts. Leaving the page cancels it.
+- The template page reads the gaps once for a selected template, after its hourly counts, from the start of the chart's first hour to
+  the end of its last; a chart without points reads none. When that read fails or passes the deadline, the page shows the template
+  page's text below and **no chart**, rather than one without its marks.
 - Every call runs under a deadline of **10 seconds**, which includes the wait for a slot of the shared read gate
   ([Web UI](web-ui.md), *Store reads of the views*). The search page then shows `The search took longer than 10 seconds and was stopped.
   Narrow the time range or add filters.`, the template page `The query took longer than 10 seconds and was stopped. Narrow the time range
@@ -115,7 +130,11 @@ that are escaped, which are longer when written out. A page keeps the capped tex
   program up to 24 KiB (bounds pinned by tests); the source is at most 128 ASCII characters, never escaped, one run. A line takes about
   104 KiB, so a search page of 100 lines with an expanded context of 11 lines is about **11 MiB** in the worst case (a typical line is
   a few hundred bytes), and the template page, with up to 200 rows of a template text and a program of up to 24 KiB each and a chart of
-  at most 2,160 points, about **9.5 MiB**. The number of circuits is not bounded ([Web UI](web-ui.md), *Limits and errors*).
+  at most 2,160 hours in one or two series, about **9.5 MiB**. The number of circuits is not bounded ([Web UI](web-ui.md), *Limits and
+  errors*).
+- **Cost of the gap read.** The chart's default range is its last 2,160 hours (90 days), and the time of the gap read grows linearly
+  with the gap records in it, so with many records a slow host may need a narrower range to stay within the deadline. No
+  reference-host figure exists for 90 days; that of the services view covers 30 days only.
 - Template numbers change when `vandoxd templates` rebuilds the statistics, so a stored template link can point to another template or to
   none; the page reports an unknown number.
 - Every stored source can be chosen in the form, because the data model allows a source only letters, digits and `. _ : / @ + -` and at
@@ -125,6 +144,7 @@ that are escaped, which are longer when written out. A page keeps the capped tex
 
 - [0106](../decisions/0106-logs-view-address-as-the-view-bounded-search-pages-template-lines-by-normalization.md) — why the logs view takes its filters from the address, searches in bounded pages and caps external text.
 - [0207](../decisions/0207-incidents-view-shows-each-external-text-in-at-most-16-runs-logs-view-keeps-256.md) — why the logs view keeps 256 runs a field while the incidents view takes 16, and the memory figures with the run cost.
+- [0237](../decisions/0237-the-template-chart-marks-an-hour-as-uncertain-only-for-gaps-that-can-lose-log-lines.md) — why the template chart marks an hour as uncertain only for gaps that can lose log lines.
 
 ## Not here
 
@@ -138,5 +158,6 @@ that are escaped, which are longer when written out. A page keeps the capped tex
 
 `Vandox.Backend`: `Components/Pages/LogsPage` and `LogTemplatesPage`; `Logs/` (`LogsAddress` with `Parse`, `Validate` and `ToQuery`,
 reading the query of `new Uri(NavigationManager.Uri).Query` through `QueryHelpers.ParseQuery`; `Severities`; `LogLineView`, which builds
-the capped runs; `TemplateRowView`, `TemplateHourSeries`, `LogsView` with the chart texts `ChartTitle` and `ChartSeries`;
+the capped runs; `TemplateRowView`, `TemplateHourSeries` with `Build`, `MarkUncertain` and `Notes`, `LogsView` with the chart texts
+`ChartTitle`, `ChartSeries`, `UncertainSeries`, `UncertainHoursFormat` and `GapsNotReadFormat`;
 `GatedLogExplorer`; `ActionRun`, `ActionSequence` and `PageRunner`, the deadline of an action).

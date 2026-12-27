@@ -45,6 +45,21 @@ public static class LogsView
     public const string ChartSeries = "Lines";
 
     /// <summary>
+    /// The fixed label of the template chart series of the uncertain hours.
+    /// </summary>
+    public const string UncertainSeries = "Lines, uncertain";
+
+    /// <summary>
+    /// The note about the uncertain hours; the argument is their number.
+    /// </summary>
+    public const string UncertainHoursFormat = "Uncertain hours: {0}. Log lines may be missing in each, so its count is only a lower bound.";
+
+    /// <summary>
+    /// The note about gaps that are not read; the argument is the time up to which they are read.
+    /// </summary>
+    public const string GapsNotReadFormat = "Gaps after {0} UTC are not read; the hours after it count as uncertain.";
+
+    /// <summary>
     /// The column header of the count in the range.
     /// </summary>
     public const string CountInRangeHeader = "Lines in range (whole hours)";

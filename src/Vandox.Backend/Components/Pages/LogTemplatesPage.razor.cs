@@ -53,6 +53,8 @@ public sealed partial class LogTemplatesPage : ComponentBase, IDisposable
 
     private ChartData? _chart;
 
+    private IReadOnlyList<string> _notes = [];
+
     #endregion // Fields
 
     #region Properties
@@ -150,6 +152,7 @@ public sealed partial class LogTemplatesPage : ComponentBase, IDisposable
             _selected = null;
             _selectedUnknown = false;
             _chart = null;
+            _notes = [];
 
             return;
         }
@@ -192,6 +195,7 @@ public sealed partial class LogTemplatesPage : ComponentBase, IDisposable
                                     _selected = null;
                                     _selectedUnknown = false;
                                     _chart = null;
+                                    _notes = [];
                                     StateHasChanged();
 
                                     if (_sources is null)
@@ -278,7 +282,37 @@ public sealed partial class LogTemplatesPage : ComponentBase, IDisposable
 
         token.ThrowIfCancellationRequested();
 
-        _chart = TemplateHourSeries.Build(hours, covered, from, to);
+        await ShowChartAsync(TemplateHourSeries.Build(hours, covered, from, to), token).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Reads the log gaps of the hours of a chart and shows the chart with the uncertain hours marked; a chart without points needs none.
+    /// </summary>
+    /// <param name="chart">The chart of the hourly counts</param>
+    /// <param name="token">Ends the call</param>
+    /// <returns>A task that completes when the call has ended</returns>
+    private async Task ShowChartAsync(ChartData chart, CancellationToken token)
+    {
+        if (chart.Times.Count == 0)
+        {
+            _chart = chart;
+
+            return;
+        }
+
+        var query = new LogGapQuery
+                    {
+                        From = StorableTime.Add(chart.Times[0], TimeSpan.Zero),
+                        To = StorableTime.Add(chart.Times[^1], TimeSpan.FromHours(1))
+                    };
+        var gaps = await Explorer.LogGapsAsync(query, token).ConfigureAwait(true);
+
+        token.ThrowIfCancellationRequested();
+
+        var marked = TemplateHourSeries.MarkUncertain(chart, gaps);
+
+        _chart = marked;
+        _notes = TemplateHourSeries.Notes(marked, gaps);
     }
 
     /// <summary>

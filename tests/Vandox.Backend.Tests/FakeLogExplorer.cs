@@ -45,6 +45,11 @@ internal sealed class FakeLogExplorer : ILogExplorer
     /// </summary>
     internal const string TemplateHours = "TemplateHours";
 
+    /// <summary>
+    /// The name of <see cref="LogGapsAsync"/> in <see cref="Calls"/>.
+    /// </summary>
+    internal const string LogGaps = "LogGaps";
+
     #endregion // Constants
 
     #region Fields
@@ -108,6 +113,11 @@ internal sealed class FakeLogExplorer : ILogExplorer
     /// Gets or sets the result of <see cref="TemplateHoursAsync"/>.
     /// </summary>
     internal IReadOnlyList<TemplateHour> TemplateHourList { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the result of <see cref="LogGapsAsync"/>.
+    /// </summary>
+    internal LogGapList GapResult { get; set; } = new();
 
     /// <summary>
     /// Gets the exceptions that a method throws (after <see cref="Before"/>), by method name.
@@ -346,6 +356,18 @@ internal sealed class FakeLogExplorer : ILogExplorer
                    };
 
         return RunAsync(TemplateHours, copy, () => TemplateHourList, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<LogGapList> LogGapsAsync(LogGapQuery query, CancellationToken cancellationToken)
+    {
+        var copy = new LogGapQuery
+                   {
+                       From = query.From,
+                       To = query.To
+                   };
+
+        return RunAsync(LogGaps, copy, () => GapResult, cancellationToken);
     }
 
     #endregion // ILogExplorer

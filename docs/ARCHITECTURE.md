@@ -131,7 +131,9 @@ way, and agents of the hosting provider are never disabled or changed
   [0128](decisions/0128-csharp-decoder-reads-the-gzip-framing-itself-to-match-the-go-decoder.md); rules: [Ingest endpoint](areas/ingest-endpoint.md)). The web UI loads only its own
   static assets and sends one self-only Content-Security-Policy ([0098](decisions/0098-web-ui-serves-only-its-own-static-web-assets.md),
   [0099](decisions/0099-web-listener-security-headers-one-self-only-csp.md)). The logs view (`/logs`, `/logs/templates`) searches the
-  stored log lines, shows the context of a hit and the templates with their hourly chart, takes every filter from the address and reads
+  stored log lines, shows the context of a hit and the templates with their hourly chart, which marks the hours in which lines may be
+  missing ([0237](decisions/0237-the-template-chart-marks-an-hour-as-uncertain-only-for-gaps-that-can-lose-log-lines.md)),
+  takes every filter from the address and reads
   the store through a gate of two concurrent calls ([0106](decisions/0106-logs-view-address-as-the-view-bounded-search-pages-template-lines-by-normalization.md)),
   which runs them off the dispatcher of the live connection ([0236](decisions/0236-store-reads-of-the-views-leave-the-dispatcher-of-the-circuit-at-the-shared-gate.md)).
   The incidents view (`/incidents`, `/incidents/<number>`) lists bounded summaries of the stored incidents, shows one incident with

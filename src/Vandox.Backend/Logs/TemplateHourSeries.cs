@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Vandox.Backend.Components.Charts;
 using Vandox.Storage;
 
@@ -60,6 +62,72 @@ public static class TemplateHourSeries
         }
 
         return new ChartData(times, [new ChartSeries(LogsView.ChartSeries, values)]);
+    }
+
+    /// <summary>
+    /// Adds a second series that repeats the count of every hour a gap span overlaps or that ends after the time the gaps are complete.
+    /// </summary>
+    /// <param name="chart">The chart of <see cref="Build"/></param>
+    /// <param name="gaps">The gaps of the range</param>
+    /// <returns>The chart, with one series when no hour is marked</returns>
+    public static ChartData MarkUncertain(ChartData chart, LogGapList gaps)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+        ArgumentNullException.ThrowIfNull(gaps);
+
+        var counts = chart.Series[0].Values;
+        var uncertain = new double?[counts.Count];
+        var span = 0;
+        var marked = false;
+
+        for (var index = 0; index < counts.Count; index++)
+        {
+            var hour = chart.Times[index];
+            var end = hour.AddHours(1);
+
+            while (span < gaps.Spans.Count && gaps.Spans[span].To <= hour)
+            {
+                span++;
+            }
+
+            var overlapped = span < gaps.Spans.Count && gaps.Spans[span].From < end;
+
+            if (counts[index] is not null && (overlapped || end > gaps.CompleteUntil))
+            {
+                uncertain[index] = counts[index];
+                marked = true;
+            }
+        }
+
+        return marked ? new ChartData(chart.Times, [chart.Series[0], new ChartSeries(LogsView.UncertainSeries, uncertain)]) : chart;
+    }
+
+    /// <summary>
+    /// Gets the texts shown below the chart.
+    /// </summary>
+    /// <param name="chart">The chart of <see cref="MarkUncertain"/></param>
+    /// <param name="gaps">The gaps of the range</param>
+    /// <returns>The texts in the order they are shown</returns>
+    public static IReadOnlyList<string> Notes(ChartData chart, LogGapList gaps)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+        ArgumentNullException.ThrowIfNull(gaps);
+
+        var notes = new List<string>();
+
+        if (chart.Series.Count > 1)
+        {
+            var hours = chart.Series[1].Values.Count(value => value is not null);
+
+            notes.Add(LogsView.Format(LogsView.UncertainHoursFormat, hours.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (gaps.CompleteUntil is { } bound)
+        {
+            notes.Add(LogsView.Format(LogsView.GapsNotReadFormat, LogsView.ShowSeconds(bound)));
+        }
+
+        return notes;
     }
 
     /// <summary>
