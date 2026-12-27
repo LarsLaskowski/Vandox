@@ -66,38 +66,42 @@ function buildValueAxis(colors) {
     return axis;
 }
 
-// The points uPlot draws when it does not show all of them: the values whose neighbours are both a gap or missing, which
-// no line reaches. A bridged (undefined) cell is no neighbour, as the line is drawn across it.
-function loneValues(plot, seriesIndex, show) {
+// The points uPlot draws when it does not show all of them: the first value of every run between two gaps that is narrower
+// than a point, as its line is too short to see. A bridged (undefined) cell does not end a run, as the line is drawn across it.
+function shortRunValues(plot, seriesIndex, show) {
     if (show) {
         return null;
     }
 
+    const times = plot.data[0];
     const column = plot.data[seriesIndex];
-    const lone = [];
-    let previous = null;
-    let candidate = null;
+    const size = plot.series[seriesIndex].points.size;
+    const marked = [];
+    let first = null;
+    let last = null;
+
+    function closeRun() {
+        if (first !== null && plot.valToPos(times[last], "x") - plot.valToPos(times[first], "x") < size) {
+            marked.push(first);
+        }
+
+        first = null;
+    }
 
     for (let index = 0; index < column.length; index++) {
         const value = column[index];
 
-        if (value === undefined) {
-            continue;
+        if (value === null) {
+            closeRun();
+        } else if (value !== undefined) {
+            first ??= index;
+            last = index;
         }
-
-        if (candidate !== null && value === null) {
-            lone.push(candidate);
-        }
-
-        candidate = value !== null && previous === null ? index : null;
-        previous = value;
     }
 
-    if (candidate !== null) {
-        lone.push(candidate);
-    }
+    closeRun();
 
-    return lone.length === 0 ? null : lone;
+    return marked.length === 0 ? null : marked;
 }
 
 function buildOptions(title, labels, width, colors) {
@@ -108,7 +112,7 @@ function buildOptions(title, labels, width, colors) {
             label: label,
             stroke: colors.series[index % colors.series.length],
             width: 2,
-            points: { filter: loneValues }
+            points: { filter: shortRunValues }
         });
     });
 
