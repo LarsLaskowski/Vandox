@@ -34,7 +34,9 @@ too, because it is a split gap whose neighbours arrived.
 
 ## Acceptance criteria
 
-"Arrived run" means consecutive numbers of one batch that were missing. All times are raw capture times. The run's "first metric" and
+"Arrived run" means consecutive numbers of one batch of which at least one was missing; a stored record resent among them belongs to the
+run, a second copy of a number in the batch does not. A gap touches the run when its numbers border a number of the run that was missing.
+All times are raw capture times. The run's "first metric" and
 "last metric" are its `metric` records with the lowest and the highest number; no other kind moves a bound.
 
 - AC1: When a run fills the lower end of a sequence gap, open or final, the rest starts at the capture time of the run's last metric; its
@@ -43,8 +45,8 @@ too, because it is a split gap whose neighbours arrived.
 - AC3: When a run splits a gap, the lower rest runs from the old start to the capture time of the run's first metric, the upper rest from
   the capture time of the run's last metric to the old end; both keep cause, state and `detected_at`.
 - AC4: A gap whose numbers touch the run (the part an agent `gap` record made final) is narrowed the same way on the side of the run. A gap
-  that does not touch it, or a record whose number was not missing (a resend, a number twice in the batch), changes no span and no
-  `changed_at`.
+  that does not touch it keeps its span and `changed_at`. Consecutive numbers of which none was missing (a resend) change nothing, and
+  neither does the second copy of a number in the batch. A stored metric resent within a run counts as a metric of the run.
 - AC5: A bound moves only to a time strictly between the gap's current start and end; for a time before, after or equal to either it stays.
 - AC6: After a power loss with the backend behind, once the backfill has arrived up to a metric at or after the start of the downtime gap,
   the gap list shows the outage once, as
@@ -60,8 +62,8 @@ too, because it is a split gap whose neighbours arrived.
 | AC1 | `SqliteStoreGapSpanLowerFillMovesStart` (rows: open, final) | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
 | AC2 | `SqliteStoreGapSpanUpperFillMovesEnd` | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
 | AC3 | `SqliteStoreGapSpanMiddleFillSplitsSpan` | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
-| AC4 | `SqliteStoreGapSpanNamedPartFollowsFilledNeighbours`, `SqliteStoreGapSpanRunAcrossTouchingGapsNarrowsBoth`, `SqliteStoreGapSpanDistantGapStaysUnchanged`, `SqliteStoreGapSpanRepeatedNumberChangesNothing` | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
-| AC5 | `SqliteStoreGapSpanTimeNotInsideKeepsBound` (rows: before, equal to start, equal to end, after; each for a lower and an upper fill) | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
+| AC4 | `SqliteStoreGapSpanNamedPartFollowsFilledNeighbours`, `SqliteStoreGapSpanRunAcrossTouchingGapsNarrowsBoth`, `SqliteStoreGapSpanDistantGapStaysUnchanged`, `SqliteStoreGapSpanRepeatedNumberChangesNothing`, `SqliteStoreGapSpanSecondCopySetsNoBound` (rows: metric, `gap` record as first copy), `SqliteStoreGapSpanResentMetricInRunSetsBound`, `SqliteStoreGapSpanResentRunEndKeepsNeighbourGap` | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
+| AC5 | `SqliteStoreGapSpanTimeNotInsideKeepsBound` (rows: before, equal to start, equal to end, after; each for a lower and an upper fill), `SqliteStoreGapSpanTouchingGapWithUnmovedBoundStaysUnchanged` | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
 | AC6 | `QueryAsyncPowerLossWithBackendBehindListsOnlyAgentNotRunning` | `tests/Vandox.Storage.Tests/TimeSeriesServiceTests.cs` |
 | AC7 | `SqliteStoreGapSpanClosedGapKeepsSpan` | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
 | AC8 | `SqliteStoreGapSpanLogLineAtRunEndSetsNoBound` (rows: start, end), `SqliteStoreGapSpanRunWithoutMetricKeepsSpan` (rows: log lines, `backup_run`) | `tests/Vandox.Storage.Tests/SqliteStoreGapSpanTests.cs` |
@@ -72,6 +74,14 @@ Inputs only one guard rejects:
 - Touch check below the run: `…DistantGapStaysUnchanged`, gaps 4-5 and 8-10 with 6-7 stored; 8 arrives, 4-5 keeps its end and `changed_at`.
 - "Was missing" check: `…RepeatedNumberChangesNothing`, open 11-19 and final 20-29; the batch holds 11 to 19 and 19 again with a later
   capture time inside the span; 20-29 starts at the time of the first 19. A resend of that batch then changes no row.
+- Second copy: `…SecondCopySetsNoBound`, gap 4-9 (3..100). Metric 4 (s 40), metric 4 (s 80), log line 5: 6-9 is 40..100. A `gap` record 4
+  naming 1-2, metric 4 (s 80), log line 5: 6-9 stays 3..100 (the `gap` record flushes the run between the copies).
+- Resent metric: `…ResentMetricInRunSetsBound`, metric 2 (s 50), log line 3 (s 3), gap 4-9 (3..100); metric 2, log lines 3 to 5 arrive: 6-9
+  is 50..100.
+- Run end that was not missing: `…ResentRunEndKeepsNeighbourGap`, metric 3 (s 3), log line 6 (s 90), metric 10 (s 100); log line 6 and
+  metric 7 (s 40) arrive: 4-5 keeps 3..90 and `changed_at`.
+- Write only if moved: `…TouchingGapWithUnmovedBoundStaysUnchanged`, the named part 10-14; metrics 9 and 15 (s 300 each) arrive: its row
+  keeps `changed_at`.
 - Strictly inside: the AC5 rows "equal to end" for a lower fill and "equal to start" for an upper fill.
 - Metrics only: AC8. Start: run 4-100 with metrics and, as number 100, a log line stamped shortly before the gap's end; the rest starts at
   the metric 99. End: run 101-199 whose number 101 is a log line stamped shortly after the gap's start; the rest ends at the metric 102.
@@ -88,7 +98,8 @@ All in `AgentTimeline`, private members only:
 
 - Two nullable fields beside `_runStart`/`_runEnd` hold the capture times (nanoseconds, `StorageTime.ToNanoseconds`) of the pending run's
   first and last metric (`record.Data is MetricPoint`, as `WriteSampleTimes` tests it). `ExtendRun` takes the record and sets them;
-  a new run starts with both `null`.
+  a new run starts with both `null`. It ignores a number equal to `_runEnd`, which `FlushRun` keeps, so a second copy is recognized after
+  a flush too.
 - `UpdateSequenceGap` takes one `SequenceGapRow` instead of five values and writes its numbers, state, cause and both times; callers pass
   `gap with { … }`. The SQL constant additionally sets `from_at = $from, to_at = $to` (`TimelineParameter.From`/`To` exist).
   `FinalizePart` passes its spans unchanged.
@@ -201,3 +212,9 @@ reversed by a fill. Classification uses numbers only, so live or backfilled does
 
 - No migration of gaps that shrank before the upgrade: the times beside them may already be removed by retention.
 - No walk along a chain of touching gaps: it would not be bounded.
+
+## Amendments
+
+| Criterion | Change | Reason | Step | Decided by |
+| --------- | ------ | ------ | ---- | ---------- |
+| AC4 (and "arrived run") | a run needs one missing number, not only missing ones; a stored metric resent within it may set a bound; touching is defined by a missing number; a second copy is named apart from a resend | an agent never issues a number twice, so a resent metric is the stored record with its time, and it lies on the correct side of the rest; excluding it would only keep the span wider | 8 | Lead |

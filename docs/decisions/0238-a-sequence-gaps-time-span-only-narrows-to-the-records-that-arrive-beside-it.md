@@ -41,6 +41,9 @@ run's metric nearest to it if that time lies strictly inside the gap's span, and
 - A run costs at most two more indexed seeks, for the gaps that touch its two ends.
 - A gap that touches another gap whose numbers never arrive keeps its bound on that side: too wide, never too narrow for that reason.
 - The rest can start up to the time since the last arrived metric too early, and a run without a metric moves no bound.
+- A stored metric resent among arriving numbers can set a bound with the time it is resent with. Numbers are never issued twice
+  ([Agent spool](../areas/agent-spool.md), *Sequence numbers*), so that is the stored time; an agent breaking this misplaces only bounds
+  of its own gaps, inside their spans. A second copy of a number within a batch is never stored and sets none.
 - A clock step, or a collector run that ends after a later one started, can still put a metric's time out of order; the span is then an
   approximation. The missing numbers stay recorded in any case.
 - The bounds a gap is opened with still come from records of any kind, log lines included; this decision does not change them.
