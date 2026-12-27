@@ -216,7 +216,8 @@ storable range`, `store: invalid query: at must be within the storable range`; e
   1 hour before `from` to 7 days after `to`, and skip a record whose span does not parse or does not overlap the range, and one whose collector the read's collector does not concern: a gap concerns a collector when
   it names it, names none, or names one the time-series query does not name. Each span is clipped to the range and merged with the overlapping and touching spans already read, in any order, so a month of per-run
   gaps of 2,880 a day is one span. At most **1,000 merged spans** are kept; past them the latest-starting span is dropped, the result's `GapsCompleteUntil` is lowered to its start and every later span is ignored.
-  The result also says whether a kept record names exactly the collector (`SystemdGaps`).
+  The result also says whether a kept record names exactly the collector (`SystemdGaps`). The log gap read is a third reader, with a
+  narrower filter ([Log search and exploration](log-exploration.md), *Log gaps*).
 - **Service availability** (`ServiceAvailabilityQuery`: `from`, `to`): one stream over the covering index `records_service_state` of the window `(from - 65 minutes, to)` in capture order (the start is excluded, so every streamed record lies
   in the range or carries its state into it), each with its unit and active state, folded per unit: a state holds from its record to the unit's next record, at most 65 minutes, minus the gap spans and the time after
   `GapsCompleteUntil`; *available* are `active`, `reloading` and `refreshing`; *unknown* is the range less the available and the not available time. At most **256 units** are kept, the first by ordinal name; a

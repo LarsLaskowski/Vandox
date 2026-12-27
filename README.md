@@ -404,7 +404,8 @@ import again, and the file is completed. Journal exports and RFC 3339 files carr
 The web UI shows the stored log lines under *Logs* (`/logs`) and the log templates under *Templates* (`/logs/templates`). All
 times are **UTC**. The search filters by text, source, program, severity and a time range and lists the lines oldest first;
 *Context* on a line shows the lines around it from the same log. The template page lists the message patterns of a range with
-their counts and charts a template's lines per hour. Every filter is in the address, so a search can be bookmarked and shared.
+their counts and charts a template's lines per hour; an hour in which log lines may be missing because of a recorded gap is marked as
+uncertain there. Every filter is in the address, so a search can be bookmarked and shared.
 Template numbers change when the template statistics are rebuilt (*Rebuild template statistics* below). The pages, their limits
 and their messages: [Logs view](docs/areas/web-ui-logs-view.md).
 
