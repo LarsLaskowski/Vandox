@@ -278,5 +278,5 @@ once in the [area document](../areas/README.md) of the record's area, and the re
 | 0234 | Backups are made with VACUUM INTO a staging file in the storage directory and copied into an exclusively created file | Accepted | 2026-12-01 |
 | 0235 | Free pages are returned by incremental vacuum in bounded steps, and an existing database converts only through `vandoxd compact` | Accepted | 2026-12-01 |
 | 0236 | Store reads of the views leave the dispatcher of the circuit at the shared read gate | Accepted | 2026-12-25 |
-| 0237 | The template chart marks an hour as uncertain only for gaps that can lose log lines | Proposed | 2026-12-27 |
+| 0237 | The template chart marks an hour as uncertain only for gaps that can lose log lines | Accepted | 2026-12-27 |
 <!-- project:end index -->

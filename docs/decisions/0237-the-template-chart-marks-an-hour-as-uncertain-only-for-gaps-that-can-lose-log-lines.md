@@ -1,6 +1,6 @@
 # 0237: The template chart marks an hour as uncertain only for gaps that can lose log lines
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-27
 - **Area:** Logs view
 - **Source:** Issue #518
