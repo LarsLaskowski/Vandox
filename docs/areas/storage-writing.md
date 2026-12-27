@@ -118,7 +118,8 @@ the agent's gaps, clock samples, sample times and stream row.
   the gap shrinks, splits in two (a split-off rest keeps the cause and state of its gap) or is `closed` when nothing is left, and a record
   arriving into an `open` gap restarts the wait. Consecutive numbers of the batch are applied as one run, one indexed seek per gap the run
   fills and at most two more for the gaps that touch its ends, and each changed row is written in place. The time span narrows with the
-  numbers ([0238](../decisions/0238-a-sequence-gaps-time-span-only-narrows-to-the-records-that-arrive-beside-it.md)): what is left above
+  numbers ([0238](../decisions/0238-a-sequence-gaps-time-span-only-narrows-to-the-records-that-arrive-beside-it.md); a stored metric
+  resent within a run counts as its metric, a second copy of a number in the batch does not): what is left above
   the run starts at the capture time of the run's last `metric` record (by `seq`), what is left below ends at that of its first, and so
   does a gap whose numbers touch a run that filled another gap up to that end. A bound moves only to a time strictly between the gap's
   `from_at` and `to_at`, and only a `metric` moves one, while the span a gap opens with takes records of any kind. A run without a metric

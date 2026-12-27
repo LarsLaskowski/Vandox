@@ -384,12 +384,17 @@ internal sealed class AgentTimeline : IDisposable
     }
 
     /// <summary>
-    /// Adds a number to the pending run of consecutive numbers, or starts a new run.
+    /// Adds a number to the pending run of consecutive numbers, or starts a new run; a second copy of a number is ignored.
     /// </summary>
     /// <param name="record">The record</param>
     /// <param name="seq">The number</param>
     private void ExtendRun(DataRecord record, long seq)
     {
+        if (seq == _runEnd)
+        {
+            return;
+        }
+
         if (_runStart < 0 || seq != _runEnd + 1)
         {
             FlushRun();
@@ -408,7 +413,7 @@ internal sealed class AgentTimeline : IDisposable
     }
 
     /// <summary>
-    /// Fills the gaps with the pending run of consecutive numbers.
+    /// Fills the gaps with the pending run of consecutive numbers and keeps its last number, so a second copy of it is still ignored.
     /// </summary>
     private void FlushRun()
     {
@@ -418,7 +423,6 @@ internal sealed class AgentTimeline : IDisposable
         }
 
         _runStart = -1;
-        _runEnd = -1;
     }
 
     /// <summary>
