@@ -96,12 +96,13 @@ internal static class LogFilterRules
     /// </summary>
     /// <param name="query">The query</param>
     /// <exception cref="InvalidQueryException">The query breaks a rule</exception>
-#pragma warning disable RH2003 // Skeleton: removed with the implementation
     internal static void Validate(LogGapQuery query)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(query);
+
+        RecordQueries.Require(StorageTime.InStorableRange(query.From) && StorageTime.InStorableRange(query.To), "from and to must be within the storable range");
+        RecordQueries.Require(query.From < query.To, "from must be before to");
     }
-#pragma warning restore RH2003
 
     /// <summary>
     /// Checks the length of a source and a program.

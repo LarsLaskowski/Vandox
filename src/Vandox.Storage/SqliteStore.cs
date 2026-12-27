@@ -35,6 +35,8 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     /// </summary>
     private const string LogsContext = "store: reading logs";
 
+    private const string LogsCollector = "logs";
+
     /// <summary>
     /// The operation named in the error of an incident read.
     /// </summary>
@@ -988,12 +990,24 @@ public sealed class SqliteStore : IRecordWriter, IRecordReader, ILogSearcher, IL
     }
 
     /// <inheritdoc />
-#pragma warning disable RH2003 // Skeleton: removed with the implementation
-    public Task<LogGapList> LogGapsAsync(LogGapQuery query, CancellationToken cancellationToken)
+    public async Task<LogGapList> LogGapsAsync(LogGapQuery query, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        LogFilterRules.Validate(query);
+
+        var gaps = await ReadAsync(connection => CollectorGapReader.ReadLossAsync(connection, LogsCollector, query.From, query.To, cancellationToken), LogsContext, cancellationToken).ConfigureAwait(false);
+
+        return new LogGapList
+               {
+                   Spans = [
+                               .. gaps.Spans.Select(span => new LogGapSpan
+                                                            {
+                                                                From = span.From,
+                                                                To = span.To
+                                                            })
+                           ],
+                   CompleteUntil = gaps.CompleteUntil
+               };
     }
-#pragma warning restore RH2003
 
     /// <summary>
     /// Returns one page of the log lines matching every filter with an explicit selectivity bound.

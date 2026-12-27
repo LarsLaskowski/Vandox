@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 
+using Vandox.Core.Model;
+
 namespace Vandox.Storage;
 
 /// <summary>
@@ -13,6 +15,12 @@ internal static class CollectorGapReader
 
     private const string RecordsStatement = "SELECT COALESCE(CAST(json_extract(data, '$.collector') AS TEXT), ''), CAST(json_extract(data, '$.from') AS TEXT), CAST(json_extract(data, '$.to') AS TEXT) "
                                             + "FROM records WHERE kind = 'gap' AND captured_at >= $from AND captured_at < $to";
+
+    private const string LossRowsStatement = RowsStatement + " AND kind = 'sequence'";
+
+    private const string LossRecordsStatement = RecordsStatement + " AND COALESCE(CAST(json_extract(data, '$.cause') AS TEXT), '') <> '" + GapCause.AgentNotRunning + "'";
+
+    private const int MaxKnownCollectors = 64;
 
     private const string FromParameter = "$from";
 
@@ -35,9 +43,9 @@ internal static class CollectorGapReader
     {
         var gaps = new GapSpanSet();
 
-        await ReadRowsAsync(connection, gaps, from, to, cancellationToken).ConfigureAwait(false);
+        await ReadRowsAsync(connection, RowsStatement, gaps, from, to, cancellationToken).ConfigureAwait(false);
 
-        var named = await ReadRecordsAsync(connection, gaps, collector, from, to, cancellationToken).ConfigureAwait(false);
+        var named = await ReadRecordsAsync(connection, RecordsStatement, gaps, collector, from, to, cancellationToken).ConfigureAwait(false);
 
         return (gaps, named);
     }
@@ -51,12 +59,15 @@ internal static class CollectorGapReader
     /// <param name="to">The end of the range</param>
     /// <param name="cancellationToken">Cancels the read</param>
     /// <returns>A task that returns the merged spans</returns>
-#pragma warning disable RH2003 // Skeleton: removed with the implementation
-    internal static Task<GapSpanSet> ReadLossAsync(SqliteConnection connection, string collector, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+    internal static async Task<GapSpanSet> ReadLossAsync(SqliteConnection connection, string collector, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        var gaps = new GapSpanSet();
+
+        await ReadRowsAsync(connection, LossRowsStatement, gaps, from, to, cancellationToken).ConfigureAwait(false);
+        await ReadRecordsAsync(connection, LossRecordsStatement, gaps, collector, from, to, cancellationToken).ConfigureAwait(false);
+
+        return gaps;
     }
-#pragma warning restore RH2003
 
     /// <summary>
     /// Adds a span clipped to the range, when it overlaps it.
@@ -93,7 +104,7 @@ internal static class CollectorGapReader
     }
 
     /// <summary>
-    /// Tells whether a gap of a recorded collector concerns the collector asked for, remembering the answer.
+    /// Tells whether a gap of a recorded collector concerns the collector asked for, remembering the answer for the first <see cref="MaxKnownCollectors"/> names.
     /// </summary>
     /// <param name="known">The answers so far by recorded collector</param>
     /// <param name="recorded">The collector of the gap record</param>
@@ -107,26 +118,33 @@ internal static class CollectorGapReader
                         {
                             Collector = recorded
                         }.ConcernsCollector(collector);
-            known[recorded] = concerned;
+
+            if (known.Count < MaxKnownCollectors)
+            {
+                known[recorded] = concerned;
+            }
         }
 
         return concerned;
     }
 
     /// <summary>
-    /// Streams the sequence and time gap rows that are not closed and overlap the range; they concern every collector.
+    /// Streams the gap rows of a statement that are not closed and overlap the range; they concern every collector.
     /// </summary>
     /// <param name="connection">The reader connection</param>
+    /// <param name="statement">The statement of the rows, one of the constants of this class</param>
     /// <param name="gaps">The spans; the new ones are added</param>
     /// <param name="from">The start of the range</param>
     /// <param name="to">The end of the range</param>
     /// <param name="cancellationToken">Cancels the read</param>
     /// <returns>A task that completes when the rows are read</returns>
-    private static async Task ReadRowsAsync(SqliteConnection connection, GapSpanSet gaps, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+    private static async Task ReadRowsAsync(SqliteConnection connection, string statement, GapSpanSet gaps, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
 
-        command.CommandText = RowsStatement;
+#pragma warning disable CA2100 // One of the constant statements of this class
+        command.CommandText = statement;
+#pragma warning restore CA2100
         command.Parameters.AddWithValue(FromParameter, StorageTime.ToNanoseconds(from));
         command.Parameters.AddWithValue(ToParameter, StorageTime.ToNanoseconds(to));
 
@@ -141,23 +159,26 @@ internal static class CollectorGapReader
     }
 
     /// <summary>
-    /// Streams the gap records captured from an hour before the range to a week after it and keeps those that concern the collector and overlap the range.
+    /// Streams the gap records of a statement, captured from an hour before the range to a week after it, and keeps those that concern the collector and overlap the range.
     /// </summary>
     /// <param name="connection">The reader connection</param>
+    /// <param name="statement">The statement of the records, one of the constants of this class</param>
     /// <param name="gaps">The spans; the new ones are added</param>
     /// <param name="collector">The collector</param>
     /// <param name="from">The start of the range</param>
     /// <param name="to">The end of the range</param>
     /// <param name="cancellationToken">Cancels the read</param>
     /// <returns>A task that returns whether a kept record names exactly the collector</returns>
-    private static async Task<bool> ReadRecordsAsync(SqliteConnection connection, GapSpanSet gaps, string collector, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
+    private static async Task<bool> ReadRecordsAsync(SqliteConnection connection, string statement, GapSpanSet gaps, string collector, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
     {
         var named = false;
         var concerns = new Dictionary<string, bool>(StringComparer.Ordinal);
 
         using var command = connection.CreateCommand();
 
-        command.CommandText = RecordsStatement;
+#pragma warning disable CA2100 // One of the constant statements of this class
+        command.CommandText = statement;
+#pragma warning restore CA2100
         command.Parameters.AddWithValue(FromParameter, StorageTime.ToNanoseconds(SeriesTime.Add(from, TimeSpan.FromHours(-1))));
         command.Parameters.AddWithValue(ToParameter, StorageTime.ToNanoseconds(SeriesTime.Add(to, TimeSpan.FromDays(7))));
 

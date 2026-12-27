@@ -66,6 +66,40 @@ function buildValueAxis(colors) {
     return axis;
 }
 
+// The points uPlot draws when it does not show all of them: the values whose neighbours are both a gap or missing, which
+// no line reaches. A bridged (undefined) cell is no neighbour, as the line is drawn across it.
+function loneValues(plot, seriesIndex, show) {
+    if (show) {
+        return null;
+    }
+
+    const column = plot.data[seriesIndex];
+    const lone = [];
+    let previous = null;
+    let candidate = null;
+
+    for (let index = 0; index < column.length; index++) {
+        const value = column[index];
+
+        if (value === undefined) {
+            continue;
+        }
+
+        if (candidate !== null && value === null) {
+            lone.push(candidate);
+        }
+
+        candidate = value !== null && previous === null ? index : null;
+        previous = value;
+    }
+
+    if (candidate !== null) {
+        lone.push(candidate);
+    }
+
+    return lone.length === 0 ? null : lone;
+}
+
 function buildOptions(title, labels, width, colors) {
     const series = [{}];
 
@@ -73,7 +107,8 @@ function buildOptions(title, labels, width, colors) {
         series.push({
             label: label,
             stroke: colors.series[index % colors.series.length],
-            width: 2
+            width: 2,
+            points: { filter: loneValues }
         });
     });
 

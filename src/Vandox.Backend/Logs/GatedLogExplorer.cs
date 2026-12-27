@@ -111,12 +111,10 @@ public sealed class GatedLogExplorer : ILogExplorer, IDisposable
     }
 
     /// <inheritdoc />
-#pragma warning disable RH2003 // Skeleton: removed with the implementation
     public Task<LogGapList> LogGapsAsync(LogGapQuery query, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        return RunAsync(() => _inner.LogGapsAsync(query, cancellationToken), cancellationToken);
     }
-#pragma warning restore RH2003
 
     #endregion // ILogExplorer
 
