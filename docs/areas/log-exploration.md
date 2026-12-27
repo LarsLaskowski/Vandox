@@ -131,9 +131,9 @@ A request has a time range `[from, to)`, and the result is the spans of it in wh
   complete (else none) and every later span is ignored.
 - **After a crash or power loss** the agent's numbers jump, so the sequence gap returns the span of the outage, although the lines
   written in it are usually shipped later.
-- **Residual:** a sequence gap runs from the capture time of the record before the missing numbers to that of the record after them.
-  With backlog log lines that span can be reversed or empty, and then returns nothing, and it need not cover the hours of the lost
-  lines.
+- **Residual:** a sequence gap is opened from the capture time of the record before the missing numbers to that of the record after
+  them, and only narrows as records arrive ([Storage writing](storage-writing.md), *Agent timeline*). With backlog log lines that span
+  can be reversed or empty, and then returns nothing, and it need not cover the hours of the lost lines.
 - **Errors:** `store: invalid query: from and to must be within the storable range` and `store: invalid query: from must be before to`.
 
 **Storage layout.** No table, column or index exists for the exploration alone; scan mode relies on the record indexes serving the order

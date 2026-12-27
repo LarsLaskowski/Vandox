@@ -55,6 +55,8 @@ internal sealed class AgentTimeline : IDisposable
     private bool? _crossing;
     private long _runStart = -1;
     private long _runEnd = -1;
+    private long? _runFirstMetricAt;
+    private long? _runLastMetricAt;
 
     #endregion // Fields
 
@@ -255,6 +257,18 @@ internal sealed class AgentTimeline : IDisposable
     }
 
     /// <summary>
+    /// Gets the time a bound of a gap's span gets from a metric that arrived beside it: a span only narrows, so only a time strictly inside counts.
+    /// </summary>
+    /// <param name="metricAt">The capture time of the metric in nanoseconds, or <see langword="null"/> when the run has none</param>
+    /// <param name="gap">The gap before the change</param>
+    /// <param name="bound">The bound the gap has</param>
+    /// <returns>The bound</returns>
+    private static long NarrowedBound(long? metricAt, SequenceGapRow gap, long bound)
+    {
+        return metricAt is not null && metricAt.Value > gap.FromAt && metricAt.Value < gap.ToAt ? metricAt.Value : bound;
+    }
+
+    /// <summary>
     /// Gets a statement of this transaction, creating it on first use.
     /// </summary>
     /// <param name="sql">The statement</param>
@@ -365,26 +379,32 @@ internal sealed class AgentTimeline : IDisposable
         }
         else if (seq >= _floor && seq < _max)
         {
-            ExtendRun(seq);
+            ExtendRun(record, seq);
         }
     }
 
     /// <summary>
     /// Adds a number to the pending run of consecutive numbers, or starts a new run.
     /// </summary>
+    /// <param name="record">The record</param>
     /// <param name="seq">The number</param>
-    private void ExtendRun(long seq)
+    private void ExtendRun(DataRecord record, long seq)
     {
-        if (_runStart >= 0 && seq == _runEnd + 1)
+        if (_runStart < 0 || seq != _runEnd + 1)
         {
-            _runEnd = seq;
-
-            return;
+            FlushRun();
+            _runStart = seq;
+            _runFirstMetricAt = null;
+            _runLastMetricAt = null;
         }
 
-        FlushRun();
-        _runStart = seq;
         _runEnd = seq;
+
+        if (record.Data is MetricPoint)
+        {
+            _runLastMetricAt = StorageTime.ToNanoseconds(record.CapturedAt);
+            _runFirstMetricAt ??= _runLastMetricAt;
+        }
     }
 
     /// <summary>
@@ -436,12 +456,14 @@ internal sealed class AgentTimeline : IDisposable
             }
 
             RemoveFrom(gap.Value, Math.Max(first, gap.Value.First), Math.Min(last, gap.Value.Last));
+            NarrowTouching(gap.Value, first, last);
             cursor = gap.Value.First - 1;
         }
     }
 
     /// <summary>
-    /// Removes the numbers that arrived from a gap: the gap shrinks, splits in two, or closes when none are left.
+    /// Removes the numbers that arrived from a gap: the gap shrinks, splits in two, or closes when none are left. The span of what is
+    /// left narrows to the metrics of the run beside it.
     /// </summary>
     /// <param name="gap">The gap</param>
     /// <param name="from">The first number that arrived</param>
@@ -454,23 +476,105 @@ internal sealed class AgentTimeline : IDisposable
 
         if (from == gap.First && to == gap.Last)
         {
-            UpdateSequenceGap(gap.Id, gap.First, gap.Last, GapState.Closed, gap.Cause);
+            UpdateSequenceGap(gap with
+                                  {
+                                      State = GapState.Closed
+                                  });
             _closed++;
             _openGaps -= isOpen ? 1 : 0;
         }
         else if (from == gap.First)
         {
-            UpdateSequenceGap(gap.Id, to + 1, gap.Last, gap.State, gap.Cause);
+            UpdateSequenceGap(gap with
+                                  {
+                                      First = to + 1,
+                                      FromAt = NarrowedBound(_runLastMetricAt, gap, gap.FromAt)
+                                  });
         }
         else if (to == gap.Last)
         {
-            UpdateSequenceGap(gap.Id, gap.First, from - 1, gap.State, gap.Cause);
+            UpdateSequenceGap(gap with
+                                  {
+                                      Last = from - 1,
+                                      ToAt = NarrowedBound(_runFirstMetricAt, gap, gap.ToAt)
+                                  });
         }
         else
         {
-            UpdateSequenceGap(gap.Id, gap.First, from - 1, gap.State, gap.Cause);
-            InsertSequenceGap(to + 1, gap.Last, gap.State, gap.Cause, gap.FromAt, gap.ToAt, gap.DetectedAt);
+            UpdateSequenceGap(gap with
+                                  {
+                                      Last = from - 1,
+                                      ToAt = NarrowedBound(_runFirstMetricAt, gap, gap.ToAt)
+                                  });
+            InsertSequenceGap(to + 1, gap.Last, gap.State, gap.Cause, NarrowedBound(_runLastMetricAt, gap, gap.FromAt), gap.ToAt, gap.DetectedAt);
             _openGaps += isOpen ? 1 : 0;
+        }
+    }
+
+    /// <summary>
+    /// Narrows the gaps whose numbers touch a run that reaches an end of a gap it filled.
+    /// </summary>
+    /// <param name="filled">The filled gap as it was before</param>
+    /// <param name="first">The first number of the run</param>
+    /// <param name="last">The last number of the run</param>
+    private void NarrowTouching(SequenceGapRow filled, long first, long last)
+    {
+        if (filled.Last == last)
+        {
+            NarrowGapAbove(last);
+        }
+
+        if (filled.First == first)
+        {
+            NarrowGapBelow(first);
+        }
+    }
+
+    /// <summary>
+    /// Narrows the start of the gap that begins with the number after a run.
+    /// </summary>
+    /// <param name="last">The last number of the run</param>
+    private void NarrowGapAbove(long last)
+    {
+        var above = Seek(AgentTimelineQueries.FindGap, last + 1);
+
+        if (above is null || above.Value.First != last + 1)
+        {
+            return;
+        }
+
+        var fromAt = NarrowedBound(_runLastMetricAt, above.Value, above.Value.FromAt);
+
+        if (fromAt != above.Value.FromAt)
+        {
+            UpdateSequenceGap(above.Value with
+                                          {
+                                              FromAt = fromAt
+                                          });
+        }
+    }
+
+    /// <summary>
+    /// Narrows the end of the gap that ends with the number before a run.
+    /// </summary>
+    /// <param name="first">The first number of the run</param>
+    private void NarrowGapBelow(long first)
+    {
+        var below = Seek(AgentTimelineQueries.FindGap, first - 1);
+
+        if (below is null || below.Value.Last != first - 1)
+        {
+            return;
+        }
+
+        var toAt = NarrowedBound(_runFirstMetricAt, below.Value, below.Value.ToAt);
+
+        if (toAt != below.Value.ToAt)
+        {
+            UpdateSequenceGap(below.Value with
+                                          {
+                                              ToAt = toAt
+                                          });
         }
     }
 
@@ -519,12 +623,21 @@ internal sealed class AgentTimeline : IDisposable
 
         if (from > open.First)
         {
-            UpdateSequenceGap(open.Id, open.First, from - 1, GapState.Open, open.Cause);
+            UpdateSequenceGap(open with
+                                   {
+                                       Last = from - 1
+                                   });
             InsertSequenceGap(from, to, GapState.Final, cause, open.FromAt, open.ToAt, open.DetectedAt);
         }
         else
         {
-            UpdateSequenceGap(open.Id, from, to, GapState.Final, cause);
+            UpdateSequenceGap(open with
+                                   {
+                                       First = from,
+                                       Last = to,
+                                       State = GapState.Final,
+                                       Cause = cause
+                                   });
             _openGaps--;
         }
 
@@ -711,20 +824,18 @@ internal sealed class AgentTimeline : IDisposable
     }
 
     /// <summary>
-    /// Changes the number range, state and cause of a sequence gap.
+    /// Changes the number range, time span, state and cause of a sequence gap.
     /// </summary>
-    /// <param name="id">The ID</param>
-    /// <param name="first">The first missing number</param>
-    /// <param name="last">The last missing number</param>
-    /// <param name="state">The state</param>
-    /// <param name="cause">The cause</param>
-    private void UpdateSequenceGap(long id, long first, long last, string state, string cause)
+    /// <param name="gap">The gap as it is to be stored</param>
+    private void UpdateSequenceGap(SequenceGapRow gap)
     {
-        Statement(AgentTimelineQueries.UpdateSequenceGap).Set(TimelineParameter.Id, id)
-                                                         .Set(TimelineParameter.First, first)
-                                                         .Set(TimelineParameter.Last, last)
-                                                         .Set(TimelineParameter.State, state)
-                                                         .Set(TimelineParameter.Cause, cause)
+        Statement(AgentTimelineQueries.UpdateSequenceGap).Set(TimelineParameter.Id, gap.Id)
+                                                         .Set(TimelineParameter.First, gap.First)
+                                                         .Set(TimelineParameter.Last, gap.Last)
+                                                         .Set(TimelineParameter.From, gap.FromAt)
+                                                         .Set(TimelineParameter.To, gap.ToAt)
+                                                         .Set(TimelineParameter.State, gap.State)
+                                                         .Set(TimelineParameter.Cause, gap.Cause)
                                                          .Set(TimelineParameter.Changed, _receivedNs)
                                                          .Execute();
     }

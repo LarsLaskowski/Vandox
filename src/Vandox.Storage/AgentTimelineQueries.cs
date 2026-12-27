@@ -50,9 +50,9 @@ internal static class AgentTimelineQueries
                                       + "VALUES ($agent, $kind, $cause, $state, $first, $last, $fromSeq, $toSeq, $from, $to, $detected, $changed) ON CONFLICT DO NOTHING";
 
     /// <summary>
-    /// Changes the number range, the state and the cause of a sequence gap.
+    /// Changes the number range, the time span, the state and the cause of a sequence gap.
     /// </summary>
-    internal const string UpdateSequenceGap = "UPDATE gaps SET first_seq = $first, last_seq = $last, state = $state, cause = $cause, changed_at = $changed WHERE id = $id";
+    internal const string UpdateSequenceGap = "UPDATE gaps SET first_seq = $first, last_seq = $last, from_at = $from, to_at = $to, state = $state, cause = $cause, changed_at = $changed WHERE id = $id";
 
     /// <summary>
     /// Makes every open sequence gap of an agent final.

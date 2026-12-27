@@ -47,7 +47,8 @@ that reads the classification (the incident mark only displays it); the rule eng
   opens a gap (`sequence_missing`, state `open`) for the numbers between; numbers below the first number the backend received from the agent
   are never missing (the agent's first number is large, and an agent whose numbers jumped after a fresh start or an unclean stop leaves a gap
   that way). A record arriving into a gap removes its number: the gap shrinks, splits in two (the rest has the same cause and state) or is
-  `closed` when nothing is left. A gap is **open** (its data may still arrive), **closed** (all of it arrived) or **final** (it will not
+  `closed` when nothing is left; the time span of what is left narrows to the metrics that arrived beside it
+  ([Storage writing](storage-writing.md), *Agent timeline*). A gap is **open** (its data may still arrive), **closed** (all of it arrived) or **final** (it will not
   arrive). A record that arrives into a final gap is stored backfilled and shrinks it like an open one. An agent `gap` record with `first_seq`
   and `last_seq` makes the numbers it names **below its own number** final at once, with its cause (`spool_dropped`, `unknown`, ...), so they
   never hold back later records; numbers at or above its own number are ignored.

@@ -64,8 +64,9 @@ no HTTP route, page, option or listener belongs to it.
   state and cause of its gap. The points of the lines still break at the uncut gaps. Rests can outnumber the input, so the cut keeps at
   most 1,000 rows, in order of start, and lowers the completeness time to the start of the first row it drops. A covering gap beyond the read
   windows is not seen, so the backend gap then shows with its own cause ([0232](../decisions/0232-the-gap-list-shows-a-backend-gap-only-where-no-more-specific-gap-explains-it.md)).
-- Residual: after a power loss with the backend behind, a sequence gap that later records shrank keeps its first time span, so a
-  `sequence_missing` rest may still start before the agent's downtime gap.
+- Residual: after a power loss with the backend behind, a `sequence_missing` rest starts before the agent's downtime gap until the
+  backfill has arrived; afterwards, for numbers that never arrive, by at most the time from the last arrived metric to the last save of
+  the uptime ([Storage writing](storage-writing.md), *Agent timeline*).
 - `GapsAsync(start, end)` returns the same cut list without a series: it refuses a range like `RestartsAsync`, clamps the end to the query
   time, returns an empty list for a range that does not start before now and otherwise reads the gaps and cuts them.
 - Gap records are read from 1 hour before `from` to 7 days after the end ([0216](../decisions/0216-time-series-context-is-read-in-fixed-windows-around-the-range.md)).
