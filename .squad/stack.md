@@ -77,7 +77,7 @@ Cloud session notes (found when a cloud image lacked the .NET SDK):
 | *Coverage gate* | `python3 .squad/tools/coverage-check.py` |
 | *Analyzer gate* | `python3 .squad/tools/analyzer-check.py` |
 | *Sonar gate* | `python3 .squad/tools/sonar-check.py pr <number>` (step 11, on the draft pull request once its CI has finished; see *Sonar gate* below) |
-| *Image build check* | .NET: `docker build -f deploy/backend/Dockerfile .` where Docker runs, otherwise the restore-order reproduction under *Image build check* below (`.squad/routing.md`, *Criteria verified only in CI*); Go: none, the agent builds no image |
+| *Image build check* | .NET: `docker build -f deploy/backend/Dockerfile .` where Docker runs (in a cloud session the block with the proxy CA under *Image build check* below), otherwise the restore-order reproduction under *Image build check* below (`.squad/routing.md`, *Criteria verified only in CI*); Go: none, the agent builds no image |
 
 `reihitsu-format` needs `DOTNET_ROOT` when dotnet is not installed in a default location (for example
 `DOTNET_ROOT=/usr/lib/dotnet`), for *Format* and *Format check* alike. Without `--force` it asks for confirmation
@@ -215,7 +215,7 @@ locally, <authoritative check>" once in `log.md` and does not repeat it as an op
 | shell scripts (`.github/scripts/*.sh`, `deploy/**/*.sh`) | `shfmt` (`shellcheck` runs in the *Analyzer gate*) | `bash -n <script>`; the *Analyzer gate* runs shellcheck and checks the shell pitfalls below | SonarQube Cloud (`shelldre:*`, step 11) and the CI step that runs the script |
 | `deploy/agent/*.sh` and `deploy/agent/vandox-agent.service` (record 0188) | systemd as PID 1, systemd 249 (the cloud session has none, and its `systemd-analyze` is 255), root, `useradd` and the real user and file changes | the Go tests in `deploy/agent` (sourced functions with stubs, no root or systemd), `bash -n`, the *Analyzer gate* (shellcheck), `systemd-analyze verify` of the unit (255) | the CI job `agent-install` (`.github/scripts/check-agent-install.sh` on `ubuntu-22.04`, systemd 249, installing from the packaged install bundle) and the Product Manager's run on the server |
 | workflows (`.github/workflows/*.yml`) | a GitHub Actions runner (`actionlint` runs in the *Analyzer gate*) | the *Analyzer gate* (actionlint) | the workflow's own run on the pull request |
-| `deploy/backend/Dockerfile`, `docker-compose.yml`, `.dockerignore`, image contents | a Docker daemon (`hadolint` runs in the *Analyzer gate* on the Dockerfile) | the *Image build check* (restore-order reproduction below), `.github/scripts/check-base-image-pinning.sh`, `.github/scripts/check-builder-dotnet-version.sh`, `bash -n` on the smoke script | CI job *Release build check*, steps "Build and verify image" and "Smoke test backend container" |
+| `deploy/backend/Dockerfile`, `docker-compose.yml`, `.dockerignore`, image contents | a running Docker daemon until one is started (`hadolint` runs in the *Analyzer gate* on the Dockerfile) | the *Image build check* below, `.github/scripts/check-base-image-pinning.sh`, `.github/scripts/check-builder-dotnet-version.sh`, `bash -n` on the smoke script | CI job *Release build check*, steps "Build and verify image" and "Smoke test backend container" |
 | own browser scripts and style sheets (`src/Vandox.Backend/wwwroot/js/*.js`, `wwwroot/*.css`) | a JavaScript and CSS analyzer | `WebUiContentTests` (`WebSourceScanner` rules) | SonarQube Cloud (step 11) |
 | C# conditions on a local that a lambda assigns (SonarQube Cloud `csharpsquid:S2583`, "condition always evaluates to False", and the other symbolic-execution rules) | the local SonarAnalyzer.CSharp build does not report them (run #27: the quality gate failed in CI with a C reliability rating on a local assigned only inside a callback passed to `PageRunner.RunAsync`) | the captured-local rule under *Writing code*, checked by reading every new lambda that assigns an outer local | SonarQube Cloud (step 11) |
 | values passed to a logger or other sink (CodeQL "Clear text storage of sensitive information") | CodeQL runs only in CI | the logger-argument rule below, checked by grepping the new logger calls | CodeQL code scanning on the pull request |
@@ -264,8 +264,8 @@ and the four `.csproj` files first, restores `src/Vandox.Backend/Vandox.Backend.
 publishes with `--no-restore`. The .NET SDK decides at restore time what the publish output holds (content
 items, static web assets, the `_framework/` scripts of a Blazor app), so a publish from the full working tree
 can contain files the image never gets (Vandox#24: `_framework/blazor.web.js` was in the local publish and
-missing from the image, because no `.razor` file existed at restore time). Where Docker runs, build the image.
-Where it does not (the cloud sessions), reproduce the Dockerfile's order in a scratch directory; every change
+missing from the image, because no `.razor` file existed at restore time). Where Docker runs, build the image
+(cloud sessions: the second block below). Where it does not, reproduce the Dockerfile's order in a scratch directory; every change
 to a `.csproj`, `Directory.*.props`, `Vandox.slnx`, `global.json`, a `.razor` or other content item, a static
 web asset under `wwwroot/` or the Dockerfile runs it before the review. The image build needs both global configs
 of `.squad/` that `Directory.Build.props` names: a Dockerfile that copies files by name copies them into the build
@@ -289,6 +289,23 @@ equal to the `COPY` lines before `RUN dotnet restore` in the Dockerfile and the 
 `COPY src/ src/` (`.dockerignore` lets nothing else into the build context). A `--no-restore` publish that
 fails, or an output that is missing, is the defect the CI job *Release build check* would report after the PR
 is open.
+
+A cloud session has `docker` but no running daemon, and its proxy can re-sign TLS with a CA the build stage does not
+trust: `dotnet restore` then fails with `NU1301` and `UntrustedRoot`. As root, run this block from the repository root.
+It passes the CA as a build secret to the restore step of a Dockerfile derived on standard input, so the repository's
+Dockerfile stays unchanged and no layer holds the CA; never commit the CA or turn certificate checks off. Only when the
+daemon does not start does the reproduction above take its place:
+
+```bash
+dockerd --iptables=false --bridge=none >/tmp/dockerd.log 2>&1 &
+daemon=$!
+timeout 60 bash -c 'until docker info >/dev/null 2>&1; do sleep 1; done'
+sed 's|^RUN dotnet restore |RUN --mount=type=secret,id=ca,required=true SSL_CERT_FILE=/run/secrets/ca dotnet restore |' \
+  deploy/backend/Dockerfile | docker build --network host --build-arg HTTPS_PROXY="$HTTPS_PROXY" \
+  --secret id=ca,src=/root/.ccr/ca-bundle.crt -t vandox:check -f - .
+echo "image build exit code: $?"
+kill "$daemon"
+```
 
 ## Coverage gate
 
